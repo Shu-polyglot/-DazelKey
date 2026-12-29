@@ -1,0 +1,1 @@
+{"name":"phone-demo","private":true,"type":"commonjs","scripts":{"phrases":"node scripts/phrases.js","test":"node --test test/*.test.js"},"dependencies":{"@vercel/functions":"4.0.8"}}

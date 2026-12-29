@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#171714">
+<title>THE MODERN IZAKAYA｜居酒屋の電話受付AIデモ｜DazelKey AI</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preload" as="image" href="/img/grill.webp">
+<link rel="stylesheet" href="/fonts/mincho.css">
+<style>
+:root{--sumi:#171714;--washi:#f3f0e9;--shu:#b94c35;--min:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif;--got:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic Medium","Noto Sans JP","Noto Sans CJK JP",sans-serif;--m:clamp(20px,4vw,64px);--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--washi);color:var(--sumi);font:16px/1.8 var(--got);line-break:strict}
+button,input{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}
+a{color:inherit}:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+h1,h2,p,ul,dl,dd{margin:0;padding:0}ul{list-style:none}
+.nb{display:inline-block}
+
+/* 場面：idle → ring → call → bye → end */
+.scene{position:relative;height:100svh;min-height:680px;overflow:hidden;background:var(--sumi);color:var(--washi);transition:color .6s .25s}
+.photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:30% 60%;transform:scale(1.02);transition:transform 9s linear,filter 1.2s}
+.veil{position:absolute;inset:0;background:linear-gradient(90deg,rgba(23,23,20,.86) 0,rgba(23,23,20,.62) 42%,rgba(23,23,20,.2) 75%),linear-gradient(0deg,rgba(23,23,20,.7),transparent 45%);transition:background-color 1s}
+.live .photo{transform:scale(1.12);filter:brightness(.5) saturate(.8)}
+.live .veil{background-color:rgba(23,23,20,.45)}
+.paper{position:absolute;inset:0;background:var(--washi);transform:translateY(101%);transition:transform .95s var(--ease)}
+.end .paper{transform:none}.end{color:var(--sumi)}
+
+.bar{position:absolute;z-index:5;inset:0 0 auto;display:flex;align-items:center;gap:28px;padding:22px var(--m)}
+.dk{display:block;height:34px;width:auto}
+.bar a{text-decoration:none}.bar>a:first-child{margin-right:20px}
+.bar .t{font-size:14px;background:none;border:0;padding:10px 0;min-height:44px;display:inline-flex;align-items:center}
+.bar .t:hover{text-decoration:underline;text-underline-offset:6px}
+
+.voice{position:absolute;z-index:2;left:var(--m);top:96px;bottom:48px;right:calc(var(--m) + 440px)}
+.voice>*{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s}
+.idle .greet,.live .cap,.end .result{opacity:1;visibility:visible}
+.greet{display:flex;gap:clamp(24px,4vw,64px);align-items:flex-start}
+h1{writing-mode:vertical-rl;font:500 min(12.6vh,8.6vw)/1.24 var(--min);letter-spacing:.02em;white-space:nowrap;font-feature-settings:"vert","vpal"}
+h1 span{display:block}
+.lead{align-self:flex-end;max-width:21em;padding-bottom:6px}
+.lead b{display:block;font:500 15px/1.6 var(--min);letter-spacing:.06em;margin-bottom:12px}
+.cap{display:flex;flex-direction:column;justify-content:center;max-width:820px}
+.you{min-height:2em;font-size:18px;color:#d9d3c6;margin-bottom:20px}
+.you:not(:empty)::before{content:"";display:inline-block;width:28px;height:1px;background:var(--shu);vertical-align:middle;margin-right:14px}
+.ai{font:500 clamp(34px,4.5vw,72px)/1.5 var(--min);word-break:auto-phrase}
+.ai.m{font-size:clamp(30px,3.5vw,56px)}.ai.l{font-size:clamp(25px,2.8vw,44px);line-height:1.6}
+.ai b{font-weight:500}.ai span{opacity:0;transition:opacity .5s}.ai span.on{opacity:1}
+.result{display:flex;flex-direction:column;justify-content:center}
+.result p{font-size:18px}
+.result h2{font:500 clamp(44px,7.4vw,124px)/1.18 var(--min);letter-spacing:-.01em;margin:18px 0 0;font-feature-settings:"palt"}
+.result h2.s{font-size:clamp(36px,5vw,78px)}
+.result h2 span{display:block}.result em{font-style:normal;color:var(--shu)}
+.acts{display:flex;flex-wrap:wrap;gap:14px 28px;margin-top:40px;align-items:center}
+.go{background:var(--shu);color:#fff;border:0;min-height:58px;padding:0 34px;font-weight:600;font-size:17px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.go:hover{background:#a23f2a}
+.quiet{background:none;border:0;padding:10px 0;min-height:44px;text-decoration:underline;text-underline-offset:6px}
+
+/* 端末 */
+.device{position:absolute;z-index:3;right:var(--m);top:50%;width:372px;height:min(752px,calc(100svh - 72px));margin-top:14px;transform:translateY(-50%);background:#0c0c0a;border:1px solid #4a4840;border-radius:46px;padding:10px;box-shadow:0 40px 90px rgba(0,0,0,.5)}
+.screen{position:relative;height:100%;border-radius:36px;overflow:hidden;background:var(--sumi);color:var(--washi)}
+.screen>div{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .35s,visibility .35s;display:flex;flex-direction:column}
+.idle .p-idle,.ring .p-ring,.call .p-call,.bye .p-call,.end .p-lock{opacity:1;visibility:visible}
+.end .device{animation:arrive .8s var(--ease) both;box-shadow:0 30px 70px rgba(23,23,20,.28)}
+@keyframes arrive{from{transform:translateY(20%);opacity:0}to{transform:translateY(-50%);opacity:1}}
+.device.buzz{animation:buzz .5s linear}
+@keyframes buzz{0%,100%{transform:translateY(-50%)}15%,45%,75%{transform:translate(-4px,-50%)}30%,60%,90%{transform:translate(4px,-50%)}}
+.p-idle{padding:40px 24px 26px;background:var(--washi);color:var(--sumi)}
+.shop{font:500 34px/1.3 var(--min)}
+.no{font-size:14px;color:#5d5a50;margin-top:4px}
+.p-idle ul{margin-top:auto}
+.p-idle li button{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid #cfc9bb;padding:14px 0;line-height:1.55}
+.p-idle li:last-child button{border-bottom:1px solid #cfc9bb}
+.p-idle li b{display:block;font:500 20px/1.4 var(--min)}.p-idle li span{font-size:13px;color:#5d5a50}
+.p-idle li button:hover b{color:var(--shu)}
+.p-idle .go{margin-top:22px;width:100%}
+.note{font-size:12px;line-height:1.65;color:#5d5a50;margin-top:10px;text-align:center}
+.p-ring{align-items:center;justify-content:center;text-align:center;gap:6px}
+.rings{position:relative;width:150px;height:150px;margin-bottom:28px;display:grid;place-items:center}
+.rings i{position:absolute;inset:0;border:1px solid var(--shu);border-radius:50%;animation:ring 2s ease-out infinite}
+.rings i:nth-child(2){animation-delay:.65s}.rings i:nth-child(3){animation-delay:1.3s}
+.rings svg{width:64px;height:64px;padding:17px;border-radius:50%;background:var(--shu);fill:#fff}
+@keyframes ring{from{transform:scale(.45);opacity:1}to{transform:scale(1.35);opacity:0}}
+.p-call{padding:22px 0 0}
+.who{padding:0 22px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.who b{display:block;font:500 19px/1.4 var(--min)}.who small{font-size:13px;color:#bdb7a9;font-variant-numeric:tabular-nums}
+.hang{background:var(--shu);color:#fff;border:0;border-radius:24px;min-height:44px;padding:0 18px;font-weight:600;white-space:nowrap}
+.hang:disabled{opacity:.4}
+.steps{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:0 22px 12px;font-size:11px;line-height:1.4;color:#a39d90}
+.steps li{border-top:2px solid #45433b;padding-top:6px}.steps .done{border-color:#a39d90}.steps .now{border-color:var(--shu);color:var(--washi)}
+.log{flex:1;overflow-y:auto;padding:14px 22px;border-top:1px solid #34322c;overscroll-behavior:contain;font-size:14px;line-height:1.75}
+.log p{margin-bottom:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.log .me{margin-left:36px;padding-left:12px;border-left:2px solid var(--shu);color:#d9d3c6}
+.log .sys{text-align:center;color:#bdb7a9}
+.auto{display:flex;justify-content:space-between;align-items:center;padding:4px 22px 0;font-size:13px;color:#bdb7a9}
+.auto button{background:none;border:0;color:var(--washi);text-decoration:underline;text-underline-offset:4px;min-height:44px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:8px 22px 2px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;background:none;border:1px solid #7b766a;color:var(--washi);border-radius:22px;min-height:44px;padding:0 16px;font-size:14px}
+.chips button:hover{border-color:var(--washi)}
+.say{display:flex;gap:8px;padding:10px 22px 24px}
+.say input{flex:1;min-width:0;height:48px;border:0;border-radius:24px;background:var(--washi);color:var(--sumi);padding:0 18px;font-size:16px}
+.say button{flex:none;height:48px;border:0;border-radius:24px;background:var(--washi);color:var(--sumi);padding:0 16px;font-weight:600}
+.say :disabled{opacity:.45;cursor:default}
+.say .mic{width:48px;padding:0;display:grid;place-items:center}.say .mic[hidden]{display:none!important}
+.say .mic[aria-pressed=true]{background:var(--shu);color:#fff}
+.say .mic.live{animation:mic 1.2s ease-out infinite}
+@keyframes mic{from{box-shadow:0 0 0 0 rgba(185,76,53,.7)}to{box-shadow:0 0 0 16px rgba(185,76,53,0)}}
+.p-lock{background:var(--sumi) url(/img/sake.webp) 50% 60%/cover}
+.p-lock::before{content:"";position:absolute;inset:0;background:rgba(23,23,20,.5)}
+.clock{position:relative;text-align:center;padding:54px 0 24px;line-height:1.3}
+.clock b{display:block;font:500 84px/1 var(--min);font-variant-numeric:lining-nums tabular-nums}
+.feed{position:relative;flex:1;overflow-y:auto;padding:0 12px 20px}
+.n{background:var(--washi);color:var(--sumi);border-radius:20px;margin-bottom:10px;animation:drop .7s var(--ease) both}
+@keyframes drop{from{transform:translateY(-46px) scale(.96);opacity:0}to{transform:none;opacity:1}}
+.n summary{list-style:none;padding:14px 18px 16px;cursor:pointer}.n summary::-webkit-details-marker{display:none}
+.n small{display:flex;justify-content:space-between;font-size:12px;color:#5d5a50}
+.n b{display:block;font-size:15px;line-height:1.6}.n .big{display:block;font:500 21px/1.45 var(--min);white-space:pre-line;margin-top:2px}
+.n i{font-style:normal;font-size:13px;color:#a23f2a}.n[open] i{display:none}
+.n div{padding:0 18px 18px;font-size:14px;line-height:1.7}
+.n dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;padding-top:12px;border-top:1px solid #cfc9bb}
+.n dt{color:#5d5a50}.n dd{overflow-wrap:anywhere}
+.n h3{font-size:13px;margin:16px 0 4px;color:#5d5a50;font-weight:400}.n div p{margin-bottom:6px;font-size:13px}
+
+/* 紙の上 */
+.about{padding:clamp(88px,13vw,200px) var(--m);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:56px clamp(40px,8vw,140px)}
+.about h2,.last h2{font:500 clamp(40px,5.3vw,92px)/1.28 var(--min);font-feature-settings:"palt"}
+.about dl{align-self:end}
+.about dt{font:500 26px/1.4 var(--min)}.about dd{margin:4px 0 34px;color:#47453d}.about dd:last-child{margin-bottom:0}
+.last{position:relative;background:var(--sumi) url(/img/sake.webp) 50%/cover;color:var(--washi);padding:clamp(96px,14vw,220px) var(--m)}
+.last::before{content:"";position:absolute;inset:0;background:rgba(23,23,20,.62)}.last>*{position:relative}
+footer{background:var(--sumi);color:#bdb7a9;padding:44px var(--m) 56px;font-size:13px;line-height:1.9}
+footer p{max-width:70em;margin-top:16px}footer .dk{color:var(--washi)}
+
+@media(max-width:940px){
+  .bar{padding:14px 20px;gap:18px}.bar>a:first-child{margin-right:auto}.dk{height:26px}.bar .t{font-size:13px}
+  .scene{height:auto;min-height:0}
+  .idle .voice{position:relative;inset:auto;height:100svh;min-height:560px;margin:0 20px}
+  .greet{inset:76px 0 28px;flex-direction:column;justify-content:space-between;gap:16px}
+  h1{font-size:min(11.4svh,19vw);align-self:flex-end;line-height:1.2}
+  .lead{align-self:flex-start}.lead .go{display:inline-flex}
+  .photo{height:100svh;object-position:38% 60%}
+  .veil{background:linear-gradient(0deg,rgba(23,23,20,.92),rgba(23,23,20,.45) 60%,rgba(23,23,20,.6))}
+  .device{position:relative;right:auto;top:auto;transform:none;margin:0;width:auto;height:auto;border:0;border-radius:0;padding:0;box-shadow:none;background:none}
+  .screen{border-radius:0;height:auto;background:none}
+  .idle .screen{background:var(--washi)}
+  .screen>div{display:none}
+  .idle .p-idle{display:flex;position:relative;padding:48px 20px 56px}.p-idle ul{margin-top:28px}
+  /* 通話中と通知は、手元のスマホがそのまま画面になる */
+  .live,.end{height:100svh;min-height:520px}
+  .live .device,.end .device,.live .screen,.end .screen{position:absolute;inset:0;height:100%}
+  .live .device{pointer-events:none}.live .device *{pointer-events:auto}
+  .ring .p-ring,.call .p-call,.bye .p-call{display:flex;background:none}
+  .live .bar{display:none}
+  .p-call{padding-top:max(20px,env(safe-area-inset-top))}
+  .log{visibility:hidden;border:0}
+  .live .voice{left:20px;right:20px;top:128px;bottom:182px}
+  .ring .voice{display:none}
+  .you{font-size:15px;margin-bottom:12px}
+  .ai{font-size:32px;line-height:1.55}.ai.m{font-size:26px}.ai.l{font-size:20px;line-height:1.75}
+  .say{padding-bottom:max(20px,env(safe-area-inset-bottom))}
+  .end{display:flex;flex-direction:column;height:auto;overflow:visible;background:var(--washi)}.end .paper{display:none}.end .photo,.end .veil{display:none}
+  .end .voice{position:relative;inset:auto;margin:0 20px;padding:0 0 64px;order:2}.end .result{position:relative}.greet,.cap{position:absolute}
+  .end .voice>.greet,.end .voice>.cap{display:none}
+  .end .device{position:relative;inset:auto;height:calc(100svh - 136px);min-height:480px;margin:76px 20px 52px;border-radius:36px;overflow:hidden}
+  .end .p-lock{display:flex}.end .screen{border-radius:36px}
+  @keyframes arrive{from{transform:translateY(60px);opacity:0}to{transform:none;opacity:1}}
+  @keyframes buzz{0%,100%{transform:none}15%,45%,75%{transform:translateX(-4px)}30%,60%,90%{transform:translateX(4px)}}
+  .result h2{font-size:12.6vw;white-space:nowrap}.last h2{font-size:8.6vw}.result h2.s{font-size:11vw}.acts{margin-top:26px}
+  .about{grid-template-columns:1fr}
+}
+@media(min-width:941px){.lead .go{display:none}}
+@media(min-width:941px) and (max-width:1200px){.voice{right:calc(var(--m) + 400px)}.lead{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+</style>
+<style>.dk{height:104px;width:104px;aspect-ratio:1;object-fit:contain;filter:invert(1)}.bar .dk{margin:-22px 0 -38px -9px}footer .dk{height:168px;width:168px;margin:-32px 0 -14px -15px}@media(max-width:760px){.bar .dk{height:88px;width:88px;margin:-14px 0 -30px -8px}}</style>
+</head>
+<body>
+<main>
+<section class="scene idle" id="scene" aria-label="電話受付AIの体験">
+  <img class="photo" src="/img/grill.webp" alt="" width="1600" height="1067">
+  <div class="veil"></div><div class="paper"></div>
+  <header class="bar"><a href="https://dazelkey-ai.vercel.app/"><img class="dk" src="/dazelkey-logo.webp" width="1200" height="1200" alt="DazelKey Unlock Unlived Moments"></a><a class="t" href="https://ai-phone-reception-demo.vercel.app/suido/">水道修理版</a><button class="t" id="snd" aria-pressed="true">音声オン</button></header>
+
+  <div class="voice">
+    <div class="greet">
+      <h1><span>はい、</span><span>とまり凪で</span><span>ございます。</span></h1>
+      <div class="lead"><b lang="en">THE MODERN IZAKAYA</b><p>手が離せない夜も、最初のひと声はていねいに。居酒屋の電話に、AIが出ます。</p><a class="go" href="#phone" style="margin-top:20px">電話をかける</a></div>
+    </div>
+    <div class="cap"><p class="you" id="you"></p><p class="ai" id="ai" aria-hidden="true"></p></div>
+    <div class="result" id="result" aria-live="polite"></div>
+  </div>
+
+  <div class="device" id="phone"><div class="screen">
+    <div class="p-idle">
+      <p class="shop">炭火酒場<br>とまり凪</p><p class="no">03-0000-0000（架空の店舗です）</p>
+      <ul>
+        <li><button data-s="reserve"><b>予約を取る</b><span>日時と人数を伝えて、復唱で確定</span></button></li>
+        <li><button data-s="avail"><b>空席を尋ねる</b><span>満席なら、近い時間のご案内</span></button></li>
+        <li><button data-s="hours"><b>営業時間を聞く</b><span>よくある質問にその場で回答</span></button></li>
+      </ul>
+      <button class="go" id="free">自分で電話をかける</button>
+      <p class="note" id="micnote">マイクを許可すると声で話せます。文字でも話せます。</p>
+    </div>
+    <div class="p-ring" role="status"><div class="rings"><i></i><i></i><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg></div><p class="shop">とまり凪</p><p>呼び出しています</p></div>
+    <div class="p-call">
+      <div class="who"><div><b>炭火酒場 とまり凪</b><small id="timer">0:00</small></div><button class="hang" id="hang">電話を切る</button></div>
+      <ul class="steps" id="steps"><li>挨拶</li><li>用件</li><li>日時</li><li>名前</li><li>復唱</li><li>完了</li></ul>
+      <div class="log" id="log" role="log" aria-live="polite" tabindex="0" aria-label="通話内容"></div>
+      <div class="auto" id="auto" hidden><span>お客様の声を自動再生中</span><button id="take">自分で話す</button></div>
+      <div class="chips" id="chips"></div>
+      <form class="say" id="form"><input id="inp" autocomplete="off" maxlength="120" aria-label="お客様の発話" placeholder="話す内容を入力"><button id="send">話す</button></form>
+    </div>
+    <div class="p-lock"><p class="clock"><span id="lday"></span><b id="lclock"></b></p><div class="feed" id="feed"></div></div>
+  </div></div>
+</section>
+
+<section class="about">
+  <h2><span class="nb">忙しい夜ほど、</span><span class="nb">声はていねいに。</span></h2>
+  <dl>
+    <dt>ご予約</dt><dd>日時、人数、お名前、お電話番号を伺い、復唱してから確定します。</dd>
+    <dt>空席</dt><dd>満席のときは、近い時間をご案内します。</dd>
+    <dt>よくある質問</dt><dd>営業時間、駐車場、お支払い、コース、お子様連れ、場所にお答えします。</dd>
+    <dt>人におつなぎするとき</dt><dd>聞き取れないときや担当者をご希望のときは、折り返しをお約束して、お店へ知らせます。</dd>
+  </dl>
+</section>
+<section class="last"><h2><span class="nb">あなたのお店の声に、</span><span class="nb">仕立てます。</span></h2><div class="acts"><a class="go" href="https://dazelkey-ai.vercel.app/#contact">相談する</a></div></section>
+</main>
+<footer><img class="dk" src="/dazelkey-logo.webp" width="1200" height="1200" alt="DazelKey Unlock Unlived Moments">
+<p>これは営業用のデモです。店名、番号、料金、空席はすべて架空です。お客様の声は、ブラウザの音声認識か文字入力で受け取ります。返答は生成AIではなく、ブラウザ内の会話シナリオで再現しています。実際の電話回線、LINE、メールには接続せず、当社が会話を保存することはありません。マイクを使うと、音声はブラウザの提供元で文字に変換される場合があります。実在の個人情報は入力しないでください。LINEはLINEヤフー株式会社の商標で、本デモは同社と関係ありません。</p>
+<p>写真：<a href="https://www.pakutaso.com/">ぱくたそ</a>（Photo by すしぱく、kissaten）。写真はイメージで、撮影店舗と本デモは関係ありません。</p></footer>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), W="日月火水木金土";
+/* ===== 店舗設定：ここを差し替えると別の店のデモになります ===== */
+const SHOP={
+  name:"炭火酒場 とまり凪", yomi:"とまりなぎ", open:17*60, last:21*60+30,
+  hoursText:"17時から23時30分まで、ラストオーダーは22時45分", closedDay:1, closedText:"毎週月曜日と、年末年始の12月31日から1月3日まで",
+  maxParty:20, maxDays:90, callerId:"090-0000-0000",
+  seats:[22,20,16,14,8,10,16,18,22,24], // 17:00から30分ごとの残席（平日）
+  faq:[
+    [/駐車|車で/,"駐車場","すみません、専用の駐車場はないんです。近くのコインパーキングをご利用ください。"],
+    [/支払|カード|電子マネー|キャッシュレス|ペイ/,"お支払い方法","はい、使えますよ。現金のほか、クレジットカードとQRコード決済が使えます。"],
+    [/コース|飲み放題/,"コース","はい、炭火焼きのコースがお一人様4,000円からあります。プラス1,500円で、2時間の飲み放題も付けられますよ。"],
+    [/子ども|子供|こども|赤ちゃん/,"お子様連れ","もちろん、お子様連れも大歓迎です。お座敷もありますよ。"],
+    [/場所|どこにあ|アクセス|行き方|最寄/,"場所","駅の南口から歩いて3分ほどです。藍色の大きなのれんが目印ですよ。"]
+  ]
+};
+/* ===== 日付と空席 ===== */
+const day0=(d=new Date())=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const key=d=>d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+const fd=d=>`${d.getMonth()+1}月${d.getDate()}日`, fdw=d=>`${fd(d)}${W[d.getDay()]}曜日`, fds=d=>`${fd(d)}（${W[d.getDay()]}）`;
+const ft=m=>`${Math.floor(m/60)}時${m%60?m%60+"分":""}`, fc=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;
+const isClosed=d=>{const m=d.getMonth()+1,x=d.getDate();return d.getDay()===SHOP.closedDay||(m===12&&x===31)||(m===1&&x<=3)};
+const nowMin=()=>{const n=new Date();return n.getHours()*60+n.getMinutes()};
+function nextOpen(test=()=>true){let d=add(day0(),1);while(isClosed(d)||!test(d))d=add(d,1);return d}
+const isWeekend=d=>d.getDay()===5||d.getDay()===6;
+let booked={};
+function remain(d,i){
+  let n=SHOP.seats[i]; if(isWeekend(d)) n=(i===4||i===5)?0:n-8;
+  return Math.max(0,n-((booked[key(d)]||[])[i]||0));
+}
+const slotOf=m=>Math.floor((m-SHOP.open)/30);
+const slotMin=i=>SHOP.open+i*30;
+const isPast=(d,m)=>+d===+day0()&&m<=nowMin();
+function freeSlots(d,n){return SHOP.seats.map((_,i)=>i).filter(i=>remain(d,i)>=n&&!isPast(d,slotMin(i)))}
+function near(d,n,m){const f=freeSlots(d,n),b=f.filter(i=>slotMin(i)<m).pop(),a=f.find(i=>slotMin(i)>m);return [b,a].filter(i=>i!==undefined).map(slotMin)}
+function book(d,m,n){const k=key(d),a=booked[k]=booked[k]||Array(10).fill(0),i=slotOf(m);for(let j=i;j<Math.min(10,i+4);j++)a[j]+=n;}
+let ledgerDate=nextOpen(), mine=null;
+/* ===== 発話の読み取り ===== */
+const KAN={一:1,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
+function kan(s){const i=s.indexOf("十");if(i<0)return [...s].map(c=>KAN[c]).join("");return String((i?KAN[s[0]]:1)*10+(s[i+1]?KAN[s[i+1]]:0))}
+function norm(t){return t.normalize("NFKC").trim().replace(/[一二三四五六七八九十]+(?=人|名|時|日(?!曜)|月(?!曜)|分)/g,kan).replace(/ひとり/g,"1人").replace(/ふたり/g,"2人").replace(/[ー−–—‐](?=\d)/g,"-")}
+function mk(y,m,d){const x=new Date(y,m-1,d);return x.getMonth()===m-1&&x.getDate()===d?x:null}
+function parse(t,aw){
+  const r={}, T=day0(); let m,s=t;
+  if(/明後日|あさって/.test(t))r.date=add(T,2);
+  else if(/明日|あした/.test(t))r.date=add(T,1);
+  else if(/今日|本日|今夜|今晩|これから/.test(t))r.date=T;
+  else if((m=t.match(/(\d{1,2})月(\d{1,2})日?/))||(m=t.match(/(\d{1,2})\/(\d{1,2})/))){
+    let x=mk(T.getFullYear(),+m[1],+m[2]); if(x&&x<T)x=mk(T.getFullYear()+1,+m[1],+m[2]);
+    if(x)r.date=x;else r.badDate=true; s=s.replace(m[0]," ");
+  }
+  else if(m=t.match(/(\d{1,2})日後/)){r.date=add(T,+m[1])}
+  else if(m=t.match(/(?:(再来週|来週|今週|次)の?)?([日月火水木金土])曜/)){
+    const w=W.indexOf(m[2]);
+    if(m[1]&&m[1]!=="次"){const mon=add(T,-((T.getDay()+6)%7));r.date=add(mon,(w+6)%7+({今週:0,来週:7,再来週:14})[m[1]])}
+    else r.date=add(T,(w-T.getDay()+7)%7||(m[1]?7:0));
+    if(r.date<T){delete r.date;r.badDate=true}
+  }
+  else if(/週末/.test(t))r.date=add(T,(6-T.getDay()+7)%7);
+  else if((m=t.match(/(\d{1,2})日(?!間)/))||(aw==="date"&&(m=t.match(/^(\d{1,2})$/)))){
+    let x=null;for(let k=0;k<4&&!x;k++){const c=mk(T.getFullYear(),T.getMonth()+1+k,+m[1])||null;const b=new Date(T.getFullYear(),T.getMonth()+k,1);const y=mk(b.getFullYear(),b.getMonth()+1,+m[1]);if(y&&y>=T)x=y}
+    if(x)r.date=x;else r.badDate=true;
+  }
+  if((m=s.match(/(\d{1,2}):(\d{2})/))||(m=s.match(/(\d{1,2})時(?!間)(半|(\d{1,2})分)?/))||(aw==="time"&&(m=s.match(/^(\d{1,2})$/)))){
+    let h=+m[1],mi=m[2]==="半"?30:+(m[3]||(/^\d+$/.test(m[2]||"")?m[2]:0));
+    if(h<12&&!/午前|朝|昼/.test(t))h+=12;
+    if(h<=24&&mi<60)r.time=h*60+mi;
+  }
+  const ps=[...s.matchAll(/(\d{1,3})\s*(?:人|名(?!前))/g)];
+  if(ps.length)r.party=/大人|子/.test(s)?ps.reduce((a,x)=>a+ +x[1],0):+ps[ps.length-1][1];
+  else if(aw==="party"&&(m=s.match(/^(\d{1,3})(です|で.*)?$/)))r.party=+m[1];
+  if(r.party===0)delete r.party;
+  return r;
+}
+const parseTel=t=>{const m=t.replace(/[\s()\-の]/g,"").match(/0\d{9,10}/);if(!m)return null;const x=m[0];return x.length===11?x.replace(/(\d{3})(\d{4})(\d{4})/,"$1-$2-$3"):x.replace(/(\d{2})(\d{4})(\d{4})/,"$1-$2-$3")};
+function parseName(t){
+  let x=t.replace(/[\d\-]{6,}.*/,"").replace(/^(?:(?:えっと|えーと|あの|はい|ええ|私は|私|名前は|予約名は)[、,\s]*)+/,"").replace(/(と申します|ともうします|といいます|と言います|でございます|です|でお願い|になります|、|。).*$/,"").replace(/(様|さん)$/,"").trim();
+  return x&&x.length<=16&&!/[?？]|予約|電話|番号|時|ですか|ません|お願い|大丈夫|ありがとう|よろしく|もしもし/.test(x)?x:null;
+}
+const YES=/^(はい|ええ|うん|そう|お願い|それで|大丈夫|OK|ok|合って|間違いな|間違いあり|よろしく|オーケー)/, NO=/^(いいえ|いえ|違|ちが|いや|やっぱ|結構|なし|ない|特に|大丈夫|ありがとう|以上)/;
+/* ===== 会話の進行（居酒屋）：挨拶→用件→日時・人数→名前・番号→復唱→完了。共通部品は voice.js ===== */
+let S=null, calls=[], unread=0, inboxTab="chat", token=0, sound=true;
+const newState=()=>({intent:null,await:"purpose",slots:{},alts:[],misses:0,lines:[],topics:[],done:null,start:Date.now(),step:0,script:null,busy:true,live:false,fresh:{}});
+const ask={
+  date:"ご希望の日はいつですか。", time:"何時ごろがいいですか。", party:"何名様ですか。",
+  name:"お名前をお願いします。", tel:"お電話番号をお願いします。",
+  more:"ほかに何かありますか。", purpose:"はい、どうぞ。", confirm:"先ほどの内容で、合っていますか。",
+  offer:"このままご予約もお取りしましょうか。", change:"失礼しました。どこを直しましょうか。"
+};
+function setAsk(k){S.await=k;return ask[k]}
+const readback=()=>{const s=S.slots;return `確認しますね。${fullDate(s.date)}、${ft(s.time)}から、${s.party}名様。お名前は${s.name}様。お電話は${s.tel}。${s.note?`ご要望は「${s.note}」。`:""}合っていますか。`};
+const echo=()=>{const s=S.slots,x=[isNew("date")&&heardDate(s.date),isNew("time")&&ft(s.time),isNew("party")&&s.party+"名様"].filter(Boolean);return (x.length?x.join("、")+"ですね。":"")+echoPerson()};
+function dateProblem(d){
+  if(isClosed(d))return `すみません、${fullDate(d)}はお休みなんです。`;
+  if(d>add(day0(),SHOP.maxDays))return "すみません、ご予約は3か月先までなんです。";
+  if(+d===+day0()&&nowMin()>=SHOP.last)return "すみません、今日のご予約はもう締め切ってしまいました。";
+}
+/* 足りない項目を一つだけ聞く。分かっている項目は聞かない */
+function flow(pre=""){
+  const s=S.slots;S.misses=0;
+  if(!S.opened){S.opened=true;pre=(Object.values(S.fresh).some(Boolean)?"ご予約ありがとうございます。":"はい、ご予約ですね。ありがとうございます。")+pre}
+  const drop=(k,q,msg)=>{const d=s[k];delete s[k];S.await=k;const e=echo();return pre+e+msg(d)+q};
+  if(s.date){ledgerDate=s.date;const p=dateProblem(s.date);if(p)return drop("date","別の日はいかがですか。",()=>p)}
+  if(s.party>SHOP.maxParty)return callback(`${s.party}名様でのご利用`,`ありがとうございます。${s.party}名様ですね。${SHOP.maxParty}名様を超えるときは、担当者がご案内しています。折り返しお電話しますね。`);
+  if(s.time!==undefined){
+    if(s.time<SHOP.open||s.time>SHOP.last)return drop("time","何時ごろがいいですか。",t=>`すみません、${ft(t)}はお受けできないんです。ご予約は17時から21時30分までです。`);
+    if(s.date&&isPast(s.date,s.time))return drop("time","ほかの時間はいかがですか。",()=>"すみません、その時間は過ぎてしまいました。");
+  }
+  if(s.date&&s.time!==undefined&&s.party&&remain(s.date,slotOf(s.time))<s.party){
+    const t=s.time,a=S.alts=near(s.date,s.party,t);S.fresh.date=S.fresh.party=false;
+    if(!a.length)return drop("date","別の日はいかがですか。",d=>`すみません、${sayDate(d)}は${s.party}名様のお席が埋まってしまいました。`);
+    return drop("time",`${a.map(ft).join("か")}なら空いていますが、いかがですか。`,()=>`すみません、${sayDate(s.date)}の${ft(t)}は、${s.party}名様のお席が埋まっているんです。`);
+  }
+  const need=["date","time","party","name","tel"].find(k=>s[k]===undefined);
+  if(["date","time","party"].includes(need))return pre+echo()+setAsk(need);
+  const seat=S.checked?"":"お席を確認しますね。はい、ご用意できます。";S.checked=true;
+  if(need)return pre+echo()+seat+setAsk(need);
+  S.await="confirm";return (pre||"ありがとうございます。")+seat+readback();
+}
+function callback(topic,pre){
+  S.intent="callback";S.topics.push(topic);const s=S.slots;
+  if(!s.name)return pre+setAsk("name");
+  if(!s.tel)return pre+setAsk("tel");
+  return finishCallback(pre);
+}
+function finishCallback(pre=""){S.done="callback";S.step=5;notify("callback");return pre+`${S.slots.name}様、${S.slots.tel}ですね。のちほど担当者からお電話します。`+setAsk("more")}
+function finishReserve(){
+  const s=S.slots;book(s.date,s.time,s.party);mine={k:key(s.date),i:slotOf(s.time)};ledgerDate=s.date;S.done="reserve";S.step=5;notify("reserve");
+  const r=`ありがとうございます。${s.note?/アレルギー/.test(s.note)?"アレルギーのこと、お店に伝えておきますね。":"ご要望も、お店に伝えておきますね。":""}${sayDate(s.date)}の${ft(s.time)}、${s.party}名様でお取りしました。お待ちしています。`;
+  S.intent=null;return r+setAsk("more");
+}
+function availability(){
+  S.topics.push("空席確認");const s=S.slots;S.intent="reserve";S.opened=true;
+  if(!s.date){S.intent="avail";return "はい、空席ですね。"+echo()+setAsk("date")}
+  ledgerDate=s.date;const bad=dateProblem(s.date);
+  if(bad){delete s.date;S.intent="avail";S.await="date";return bad+"別の日はいかがですか。"}
+  if(s.time!==undefined&&s.party){
+    const ok=s.time>=SHOP.open&&s.time<=SHOP.last&&!isPast(s.date,s.time)&&s.party<=SHOP.maxParty&&remain(s.date,slotOf(s.time))>=s.party;if(!ok)return flow();
+    S.checked=true;return "はい。"+echo()+"お席を確認しますね。はい、ご用意できます。"+setAsk("offer")}
+  if(s.time!==undefined){if(s.time<SHOP.open||s.time>SHOP.last||isPast(s.date,s.time))return flow();
+    const n=remain(s.date,slotOf(s.time));if(n)return "はい。"+echo()+`お席を確認しますね。いま${n}席空いています。`+setAsk("offer");
+    const a=S.alts=near(s.date,1,s.time),t=s.time;delete s.time;return `すみません、${sayDate(s.date)}の${ft(t)}は満席なんです。${a.map(ft).join("と")}なら空いています。`+setAsk("offer")}
+  const f=freeSlots(s.date,s.party||1),full=SHOP.seats.map((_,i)=>i).filter(i=>!f.includes(i)&&!isPast(s.date,slotMin(i)));
+  if(!f.length){delete s.date;S.intent="avail";S.await="date";return "すみません、その日は満席なんです。別の日はいかがですか。"}
+  return "はい。"+echo()+`お席を確認しますね。${full.length?`${full.map(i=>ft(slotMin(i))).join("と")}は満席ですが、ほかの時間なら`:"どの時間も"}空いています。`+setAsk("offer");
+}
+const pick=p=>{const o={};for(const k of["date","time","party"])if(p[k]!==undefined)o[k]=p[k];return o};
+const has=p=>Object.keys(pick(p)).length>0;
+function resume(){
+  if(S.await==="purpose"||S.await==="more"){S.await="more";return S.topics.length%2?ask.more:"ほかに気になることはありますか。"}
+  return ask[S.await];
+}
+function answerHours(t,p){
+  S.topics.push(/定休|休み/.test(t)?"定休日":"営業時間");
+  if(p.date)return `はい、${sayDate(p.date)}は${isClosed(p.date)?"お休みです。":`営業しています。時間は${SHOP.hoursText}です。`}`;
+  if(/定休|休み/.test(t))return `はい、お休みは、${SHOP.closedText}です。`;
+  return `はい、${SHOP.hoursText}です。お休みは、${SHOP.closedText}です。`;
+}
+function think(raw){
+  const t=norm(raw), a=S.await, s=S.slots, inPerson=a==="name"||a==="tel", p=parse(t,a), q=/ですか|ますか|でしょうか|[?？]|教えて/.test(t), g={name:nameIn(t),tel:telIn(t)};
+  S.ended=false;
+  // 名前と番号は、聞く前に言われても受け取っておく
+  const person=()=>{for(const k of["name","tel"])if(g[k]&&!s[k])keep({[k]:g[k]})};
+  if(/AI(です|なん)|人工知能|ロボット|機械です/i.test(t))return "はい、AIがお話ししています。担当者からの折り返しもできますよ。"+resume();
+  if(/担当|店長|スタッフ|代わって|人間|オペレータ/.test(t)&&S.intent!=="callback"){person();return callback("担当者との会話を希望","はい。いま手が離せないので、担当者から折り返しお電話しますね。")}
+  if(S.intent!=="reserve"&&S.intent!=="callback"&&/キャンセル|取り消|予約.*変更|変更.*予約|遅れ|遅刻/.test(t)){
+    person();return callback(/遅/.test(t)?"到着が遅れるご連絡":/変更/.test(t)?"ご予約の変更":"ご予約のキャンセル",(/遅/.test(t)?"ご連絡ありがとうございます。":"かしこまりました。")+"担当者が確認して、折り返しお電話しますね。")}
+  if(S.intent==="reserve"&&/キャンセル|予約.*(やめ|取り消)|やっぱり?(いい|やめ)/.test(t)){S.slots={name:s.name,tel:s.tel};S.intent=null;S.checked=S.opened=false;return "かしこまりました。今回はお取りせずにおきますね。"+setAsk("more")}
+  const want=S.intent==="reserve"||/予約|席.*(取|お願い)|伺いたい|行きたい|飲み会|宴会/.test(t)||!!p.party;
+  const hours=/営業時間|何時まで|何時から(?!.*空)|定休|休み|開いて|営業して|やって(い)?ます/.test(t)&&(q||!/予約/.test(t));
+  const f=!hours&&SHOP.faq.find(x=>x[0].test(t));
+  if((!inPerson||q)&&(hours||f&&(q||!has(p)&&!/予約/.test(t)&&a!=="confirm"))){
+    if(f)S.topics.push(f[1]);
+    const r=hours?answerHours(t,p):f[2];
+    if(S.intent==="callback"||a==="confirm"||a==="change")return r+resume();
+    person();
+    if(want||p.time!==undefined){if(!(hours&&p.date&&isClosed(p.date)))keep(pick(p));else keep({...pick(p),date:undefined});S.intent="reserve";S.opened=true;return r+flow()}
+    if(p.date&&!isClosed(p.date))s.date=p.date;
+    return r+resume();
+  }
+  if(S.intent==="callback"){
+    const tel=g.tel||(a==="tel"&&/同じ/.test(t)?SHOP.callerId:null);if(tel)keep({tel});
+    if(!s.name){const n=g.name||a==="name"&&parseName(t);if(n)keep({name:n});else return a==="name"?miss(AGAIN.name):setAsk("name")}
+    if(!s.tel)return a==="tel"?miss(AGAIN.tel):echo()+setAsk("tel");
+    if(a!=="more"&&S.done!=="callback")return finishCallback();
+  }
+  if(a==="more"){
+    if((NO.test(t)||/ありがとう|大丈夫/.test(t))&&!has(p)&&!/予約/.test(t)){S.ended=true;return "はい。お電話ありがとうございました。失礼します。"}
+    if(YES.test(t)&&t.length<8)return setAsk("purpose");
+    if(S.done){S.done=null;S.slots={name:s.name,tel:s.tel};S.checked=S.opened=false;S.intent=null}
+  }
+  person();
+  if(a==="offer"){
+    if(!has(p)&&(NO.test(t)&&!/予約/.test(t)||/また|検討|確認だけ/.test(t))){S.intent=null;return "はい、大丈夫ですよ。"+setAsk("more")}
+    if(YES.test(t)||has(p)||/予約|お願い/.test(t)){keep(pick(p));S.intent="reserve";return flow()}
+  }
+  if(S.intent==="avail"&&has(p)){keep(pick(p));return availability()}
+  if((S.intent!=="reserve"||a==="date"&&!has(p))&&/空き|空いて|空席|あいて|入れます|入れる|席.*(ありま|ある)/.test(t)){S.intent=null;keep(pick(p));return availability()}
+  if(want||S.intent===null&&has(p))return reserve(t,p,a,g);
+  return miss("すみません、うまく聞き取れませんでした。ご予約のお電話ですか。");
+}
+function reserve(t,p,a,g){
+  const s=S.slots,first=S.intent!=="reserve";S.intent="reserve";
+  if((a==="name"||a==="tel")&&!first){
+    if(has(p))keep(pick(p));
+    if(a==="name"&&!s.name){const n=!g.tel&&!has(p)||/です|申し|いいます/.test(t)?parseName(t):null;if(n)keep({name:n});else if(!has(p)&&!g.tel)return miss(AGAIN.name)}
+    if(a==="tel"&&!s.tel){if(/同じ/.test(t))keep({tel:SHOP.callerId});else if(g.name&&g.name!==s.name)keep({name:g.name});else if(!has(p))return miss(AGAIN.tel)}
+    return flow();
+  }
+  if(a==="confirm"||a==="change"){
+    const nt=/アレルギー|個室|座敷|掘り|カウンター|席が|席で|誕生日|記念|車椅子|車いす|ベビー|子ども|禁煙/.test(t), nm=t.match(/名前[はを]?(.+)/);
+    if(nt){s.note=t.replace(/^(はい|ええ|いえ|いいえ)[、。\s]*/,"").replace(/^(合っています|大丈夫です|お願いします|間違いありません)[、。\s]*/,"").replace(/。$/,"");if(YES.test(t))return finishReserve();S.await="confirm";return "かしこまりました。"+readback()}
+    if(has(p)){keep(pick(p));return flow("かしこまりました。")}
+    if(g.tel&&g.tel!==s.tel){s.tel=g.tel;return flow("かしこまりました。")}
+    if(YES.test(t)&&a==="confirm")return finishReserve();
+    if(/名前/.test(t)||g.name&&g.name!==s.name){const n=nm&&!/違|変更|間違/.test(nm[1])&&parseName(nm[1])||!/名前/.test(t)&&g.name;if(n){s.name=n;return flow("失礼しました。")}delete s.name;return "失礼しました。"+setAsk("name")}
+    if(/番号|電話/.test(t)){delete s.tel;return "失礼しました。"+setAsk("tel")}
+    if(/人数|何名/.test(t)){delete s.party;return "かしこまりました。"+setAsk("party")}
+    if(/時間/.test(t)){delete s.time;return "かしこまりました。"+setAsk("time")}
+    if(/日/.test(t)){delete s.date;return "かしこまりました。"+setAsk("date")}
+    if(NO.test(t))return setAsk("change");
+    return miss("すみません、うまく聞き取れませんでした。この内容で、お取りしていいですか。");
+  }
+  if(p.badDate){keep(pick(p));S.await="date";return "すみません、日にちをもう一度、「何月何日」で教えてください。"}
+  if(a==="time"&&S.alts.length&&!has(p)){
+    if(/早い|前|先/.test(t))p.time=S.alts[0];
+    else if(/遅い|後/.test(t))p.time=S.alts[S.alts.length-1];
+    else if(YES.test(t)&&S.alts.length===1)p.time=S.alts[0];
+    else if(YES.test(t))return `はい。${S.alts.map(ft).join("と")}、どちらがいいですか。`;
+  }
+  if(has(p)||first||Object.values(S.fresh).some(Boolean)){keep(pick(p));return flow()}
+  return miss("すみません、うまく聞き取れませんでした。"+(ask[a]||""));
+}
+
+/* ===== 会話の共通部品：居酒屋と水道修理で同じものを使う（話速・間・読み方辞書・相槌・質問は一つ・聞き取り） ===== */
+const VOICE={rate:.95,gap:{aizuchi:350,line:450,readback:650,question:750,check:1400,beat:380}};
+/* ---- 日付の言い方 ---- */
+const dayDiff=d=>Math.round((d-day0())/864e5), REL=["今日","明日","明後日"];
+const sayDate=d=>REL[dayDiff(d)]||fds(d), fullDate=d=>(REL[dayDiff(d)]?REL[dayDiff(d)]+"、":"")+fds(d);
+const heardDate=d=>S.rel?sayDate(d):fullDate(d); // お客様が「明日」と言えば「明日」、日付で言えば日付も添える
+/* ---- 時刻の言い方：19時→夜7時、19時30分→夜7時半（お客様の言葉の引用「」は変えない） ---- */
+const zone=h=>h%24<5?"深夜":h<11?"朝":h<12?"午前":h<13?"昼":h<16?"午後":h<18?"夕方":"夜";
+const clock=(h,m,z=zone(h))=>z+(h>12?h%24%12:h)+"時"+(!+m?"":+m===30?"半":+m+"分");
+const ZONE="(?:深夜|早朝|午前|午後|夕方|朝|昼|夜)", HM="(\\d{1,2})時(?!間)(?:(半)|(\\d{1,2})分)?";
+function natural(t){
+  const min=(a,b)=>a?30:b||0;
+  return t.split(/(「[^」]*」)/).map((x,i)=>i%2?x:x
+    .replace(new RegExp(`(${ZONE})?${HM}から(${ZONE})?${HM}`,"g"),(_,z1,h1,a1,b1,z2,h2,a2,b2)=>{h1=+h1;h2=+h2;
+      const near=(h1<12)===(h2<12)&&h2-h1<=3;return "\u0001"+clock(h1,min(a1,b1),z1||zone(h1))+"から"+clock(h2,min(a2,b2),near?"":z2||zone(h2))+"\u0002"})
+    .split(/(\u0001[^\u0002]*\u0002)/).map((y,j)=>j%2?y.slice(1,-1):y.replace(new RegExp(`(${ZONE})?${HM}`,"g"),(_,z,h,a,b)=>clock(+h,min(a,b),z||zone(+h)))).join("")).join("");
+}
+/* ---- 読み方辞書：音声合成へ渡す直前に、数字と固有名詞をかなへ直す ---- */
+const DIGIT=["ゼロ","いち","に","さん","よん","ご","ろく","なな","はち","きゅう"];
+const HOUR=["れい","いち","に","さん","よ","ご","ろく","しち","はち","く","じゅう","じゅういち","じゅうに"];
+const DAY={1:"ついたち",2:"ふつか",3:"みっか",4:"よっか",5:"いつか",6:"むいか",7:"なのか",8:"ようか",9:"ここのか",10:"とおか",14:"じゅうよっか",17:"じゅうしちにち",19:"じゅうくにち",20:"はつか",24:"にじゅうよっか",27:"にじゅうしちにち",29:"にじゅうくにち"};
+const MONTH=["","いち","に","さん","し","ご","ろく","しち","はち","く","じゅう","じゅういち","じゅうに"];
+const WORDS=[["とまり凪","とまりなぎ"],["とめ吉","とめきち"],["明後日","あさって"],["明日","あした"],["今日","きょう"],["何名様","なんめいさま"],["止水栓","しすいせん"],["元栓","もとせん"],["AI","エーアイ"],["QRコード","キューアールコード"],["炭火焼き","すみびやき"]];
+const ZYOMI={深夜:"しんや",早朝:"そうちょう",午前:"ごぜん",午後:"ごご",夕方:"ゆうがた",朝:"あさ",昼:"ひる",夜:"よる"}, WYOMI={日:"にち",月:"げつ",火:"か",水:"すい",木:"もく",金:"きん",土:"ど"};
+function kana(n){n=+n;if(!n)return "ゼロ";let r="";const m=Math.floor(n/1e4),s=Math.floor(n/1e3)%10,h=Math.floor(n/100)%10,j=Math.floor(n/10)%10,i=n%10;
+  if(m)r+=kana(m)+"まん";if(s)r+=({1:"せん",3:"さんぜん",8:"はっせん"})[s]||DIGIT[s]+"せん";if(h)r+=({1:"ひゃく",3:"さんびゃく",6:"ろっぴゃく",8:"はっぴゃく"})[h]||DIGIT[h]+"ひゃく";if(j)r+=(j>1?DIGIT[j]:"")+"じゅう";return r+(i?DIGIT[i]:"")}
+/* 促音になる助数詞：1、6、8、10 */
+const soku=(n,set)=>{n=+n;const i=n%10,base=n-i;if(set.includes(10)&&n&&!i)return kana(n).replace(/じゅう$/,"じゅっ");return i&&set.includes(i)?(base?kana(base):"")+({1:"いっ",6:"ろっ",8:"はっ"})[i]:kana(n)};
+const fun=n=>n%10===0||[1,3,4,6,8].includes(n%10)?soku(n,[1,6,8,10])+"ぷん":kana(n)+"ふん";
+const day=n=>DAY[n]||kana(n)+"にち", digits=x=>[...x].map(c=>DIGIT[c]).join(" ");
+function yomi(t){
+  for(const [a,b] of WORDS)t=t.split(a).join(b);
+  return t.replace(/0\d{1,3}-\d{2,4}-\d{3,4}/g,x=>x.split("-").map(digits).join("、｜"))
+    .replace(new RegExp(`(${ZONE})?(\\d{1,2})時(?!間)(?:(半)|(\\d{1,2})分)?`,"g"),(_,z,h,a,m)=>(z?" "+ZYOMI[z]+" ":"")+(HOUR[h]||kana(h))+"じ"+(a?"はん":m?fun(+m):""))
+    .replace(/(\d{1,2})月(\d{1,2})日/g,(_,m,d)=>MONTH[m]+"がつ "+day(d)).replace(/（([日月火水木金土])）/g,(_,w)=>" "+WYOMI[w]+"ようび")
+    .replace(/(\d+)時間/g,(_,n)=>(n%10===4?kana(n).replace(/よん$/,"よ"):kana(n))+"じかん").replace(/(\d+)分/g,(_,n)=>fun(+n)).replace(/(\d+)か月/g,(_,n)=>soku(n,[1,6,8,10])+"かげつ").replace(/(\d+)日/g,(_,d)=>day(d))
+    .replace(/(\d+)(?:人|名)(?=様)/g,(_,n)=>kana(n)+"めい").replace(/(\d+)人/g,(_,n)=>({1:"ひとり",2:"ふたり",4:"よにん"})[n]||kana(n)+"にん").replace(/(\d+)名/g,(_,n)=>kana(n)+"めい")
+    .replace(/(\d+)席/g,(_,n)=>soku(n,[1,8,10])+"せき").replace(/(\d+)丁目/g,(_,n)=>soku(n,[1,8,10])+"ちょうめ ").replace(/(\d+)号室/g,(_,n)=>digits(n)+" ごうしつ")
+    .replace(/(\d{1,3}(?:,\d{3})+|\d+)円/g,(_,n)=>kana(n.replace(/,/g,""))+"えん").replace(/\d+/g,n=>n.length>4||n[0]==="0"?digits(n):kana(n))
+    .replace(/[「」]/g,"").replace(/か。$/,"か？");
+}
+/* ---- 相槌と、質問は一回に一つ ---- */
+const AIZUCHI=["はい。","かしこまりました。","ありがとうございます。"];
+const OPEN=/^(はい|かしこまりました|ありがとう|すみません|わかりました|失礼|よかった|大丈夫|もちろん|お電話|ご連絡|うまく|ご心配|ガス)/, ASK=/(か|お願いします|教えてください|どうぞ)。$/;
+function polish(t){
+  if(!OPEN.test(t)){S.az=(S.az??-1)+1;t=AIZUCHI[S.az%AIZUCHI.length]+t}
+  const x=natural(t).match(/[^。]+。?/g)||[], last=x.reduce((a,y,i)=>ASK.test(y)?i:a,-1);
+  return x.filter((y,i)=>i===last||!ASK.test(y)).join("");
+}
+/* ---- 聞き取り：どの質問の途中でも、言われた名前・番号・住所をすべて拾う ---- */
+const NOTNAME=/予約|願|大丈夫|修理|水漏|漏水|断水|故障|交換|台所|風呂|洗面|洗濯|給湯|天井|便所|元栓|急|至|明日|明後|今日|本日|今夜|今晩|昨日|午前|午後|夕方|平日|週末|祝日|曜|個室|座敷|禁煙|喫煙|住所|番号|電話|携帯|駐車|場所|料金|無理|結構|賃貸|記念|誕生|年会|迎会|送別|宴会|満席|空席|全員|同じ|以上|間違|変更|大人|子供|不明|普通|人数|時間|窓際|当日|一階|二階|確認|検討|担当|店長|^(夜|昼|朝|床|壁|庭|外|犬|猫|家|店|私|僕|俺)$/;
+function nameIn(t){
+  const c=x=>x.replace(/^(?:えっと|えーと|あの|はい|ええ|すみません|私は?|僕は?|わたくし|予約の|名前は|代表の|こちら|[はがでにのをも])+/,"").replace(/(様|さん)$/,"");
+  let m=t.match(/(?:名前|予約名|名義|代表者?)[はが]([^\s、。\d]{1,10}?)(?:です|と申|と言|とい|で|になり|[、。\s]|$)/)||t.match(/([^\s、。\d]{1,12}?)と(?:申し|もうし|言い|いい)ます/);
+  if(m){const n=c(m[1]);if(n&&n.length<=8&&!/予約|番号|違|変更|間違/.test(n))return n}
+  const u=t.replace(/0[\d\-\s]{8,}/g,"、").replace(/\d{1,2}月\d{1,2}日?|\d{1,2}:\d{2}|\d{1,2}時(半|\d{1,2}分)?|\d{1,3}(人|名様?)|明後日|明日|今日/g,"、");
+  for(const seg of u.split(/[、。,\s]+/)){m=c(seg).match(/^([一-龠々]{1,4})(?:です|で(?:予約|お願い|取))/);if(m&&!NOTNAME.test(m[1]))return m[1]}
+  return null;
+}
+function addrIn(t){
+  const m=t.replace(/0\d{1,3}-?\d{2,4}-?\d{4}/g,"、").replace(/^.*住所は/,"").match(/[一-龠々ぁ-んァ-ヶー]{1,14}?[市区町村][^、。\s]*?\d[^、。\s]*(?:[、\s]+[^、。\s]*?\d+(?:号室?|階))?/);
+  if(!m||/\d+(月|時)/.test(m[0]))return null;
+  return m[0].replace(/^(?:えっと|はい|場所は|うちは|[はがでにのを])+/,"").replace(/(まで|に|へ)?(来て|お願い|伺|です|でお願い|になり|なんです).*$/,"").replace(/[でにへ]$/,"");
+}
+const telIn=t=>parseTel(t)||(!/[?？]|ですか/.test(t)&&/この番号|今の番号|この電話|今かけて(い)?る番号/.test(t)?SHOP.callerId:null);
+/* 新しく分かった項目だけを S.fresh に残し、返事の中で一度だけ短く復唱する */
+function keep(o){const s=S.slots;S.fresh=S.fresh||{};for(const k in o){const v=o[k];if(v===undefined||v===null||+s[k]===+v&&s[k]!==undefined&&typeof v!=="string"||s[k]===v)continue;s[k]=v;S.fresh[k]=true}}
+const isNew=k=>S.fresh&&S.fresh[k]&&S.slots[k]!==undefined;
+const echoPerson=()=>(isNew("addr")?`${S.slots.addr}ですね。`:"")+(isNew("name")?`${S.slots.name}様ですね。`:"")+(isNew("tel")?`${S.slots.tel}ですね。`:"");
+function miss(msg){if(++S.misses>=3&&S.intent!=="callback"){S.misses=0;return callback("AIで対応できなかったご用件","うまくお答えできず、すみません。担当者から折り返しお電話しますね。")}return msg}
+const AGAIN={name:"すみません、お名前をもう一度お願いします。",tel:"すみません、番号をもう一度お願いします。",addr:"すみません、ご住所をもう一度お願いします。"};
+/* ---- 声と間 ---- */
+let utt;
+const jaVoice=()=>window.speechSynthesis&&speechSynthesis.getVoices().find(v=>/^ja/i.test(v.lang));
+const utter=text=>new Promise(res=>{
+  utt=new SpeechSynthesisUtterance(text);utt.lang="ja-JP";utt.rate=VOICE.rate;const v=jaVoice();if(v)utt.voice=v;
+  let ok=false,on=false;const t0=performance.now(),fin=()=>{if(!ok){ok=true;res()}},wait=()=>setTimeout(fin,readTime(text)); // 音声が出せないときも、読む速さで進める
+  utt.onstart=()=>on=true;utt.onend=()=>!on&&performance.now()-t0<100?wait():fin();utt.onerror=e=>/cancel|interrupt/.test(e.error)?fin():wait();
+  setTimeout(fin,4000+text.length*280);speechSynthesis.speak(utt)});
+const readTime=t=>Math.min(7000,(420+t.length*70)/VOICE.rate);
+async function speak(text,gone=()=>false){
+  if(!sound||!jaVoice())return sleep(readTime(text));
+  const x=yomi(text).split("｜");
+  for(let i=0;i<x.length;i++){await utter(x[i]);if(gone())return;if(i<x.length-1)await sleep(VOICE.gap.beat)}
+}
+const rest=(a,b)=>{const g=VOICE.gap;return /席を確認しますね。$/.test(a)?g.check:Math.max(a.length<16&&OPEN.test(a)?g.aizuchi:g.line,/(ですね|確認しますね)。$/.test(a)||/ですね。$/.test(b)?g.readback:0,ASK.test(b)?g.question:0)};
+async function reply(raw,me){
+  const st=S,text=polish(raw);st.lines.push(["ai",text]);bubble("ai-line","");const line=$("log").lastChild;drawStep();st.busy=!!st.ended;ui();
+  const turn=st.turn=(st.turn||0)+1,parts=caption(text),gone=()=>me!==token||turn!==st.turn;
+  for(let i=0;i<parts.length;i++){
+    $("ai").children[i].classList.add("on");line.textContent+=parts[i];$("log").scrollTop=1e6;
+    await speak(parts[i],gone);if(gone()){line.textContent=text;return}
+    if(i<parts.length-1){await sleep(rest(parts[i],parts[i+1]));if(gone()){line.textContent=text;return}}
+  }
+  st.greeting=false;drawStep();
+  if(st.ended)return end(me);
+  pipe(0,"お客様の発話を待っています");
+  if(st.script)auto(me);
+}
+async function auto(me){
+  const st=S;let x=st.script.shift();if(!x){st.script=null;return ui()}
+  if(typeof x==="function")x=x();
+  await sleep(600+Math.random()*500);
+  for(let i=1;i<=x.length;i++){if(me!==token||!st.script)return;$("you").textContent=x.slice(0,i);await sleep(/[、。]/.test(x[i-1])?260:42+Math.random()*30)}
+  await sleep(300);if(me!==token||!st.script)return;hear(x);
+}
+const answer=text=>{S.fresh={};S.rel=/今日|本日|今夜|今晩|明日|あした|明後日|あさって/.test(text);return think(text)};
+async function hear(text){
+  text=text.trim();if(!text||!S||!S.live||S.busy)return;
+  const me=token,st=S;st.busy=true;st.greeting=false;st.turn=(st.turn||0)+1;try{speechSynthesis.cancel()}catch(e){}
+  capN++;$("inp").value="";$("you").textContent=text;$("ai").innerHTML="";st.lines.push(["me",text]);bubble("me",text);ui();pipe(3);
+  await sleep(text.length>14?850:600);if(me!==token)return;
+  await reply(answer(text),me);
+}
+
+/* ===== 音 ===== */
+let AC=null,ringN=[];
+function audio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}
+  try{if(sound&&window.speechSynthesis){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(""))}}catch(e){}}
+function tone(f,at,len,vol,mod){if(!sound||!AC)return;const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+at;o.frequency.value=f;g.gain.setValueAtTime(vol,t);g.gain.setValueAtTime(vol,t+len-.03);g.gain.linearRampToValueAtTime(0,t+len);
+  if(mod){const l=AC.createOscillator(),lg=AC.createGain();l.frequency.value=16;lg.gain.value=vol*.8;l.connect(lg).connect(g.gain);l.start(t);l.stop(t+len);ringN.push(l)}
+  o.connect(g).connect(AC.destination);o.start(t);o.stop(t+len);if(mod)ringN.push(o)}
+const chime=()=>{tone(880,0,.16,.07);tone(1175,.16,.3,.07)};
+function hush(){ringN.forEach(o=>{try{o.stop()}catch(e){}});ringN=[];try{speechSynthesis.cancel()}catch(e){}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const okDay=()=>nextOpen(d=>!isWeekend(d)), wkDay=()=>nextOpen(isWeekend);
+function drawChips(){
+  const d=okDay(),w=wkDay(),c=!S||!S.live||S.script||S.busy?[]:({purpose:["予約をお願いします","営業時間を教えてください",`${fd(w)}は空いていますか`],
+    date:[`${fd(d)}の19時に4人です`,`${fd(d)}です`,`${fd(w)}です`],time:S.alts.length?S.alts.map(m=>ft(m)+"でお願いします"):["19時です","18時半です"],party:["2人です","4人です","8人です"],
+    name:["田中です"],tel:["この番号で大丈夫です","090-0000-0000です"],confirm:["はい、お願いします","人数を5人に変更してください"],change:["時間を変更したいです","人数を変更したいです"],
+    offer:["お願いします","いえ、確認だけです"],more:["大丈夫です","駐車場はありますか","定休日はいつですか"]})[S.await]||[];
+  $("chips").innerHTML="";$("chips").hidden=!c.length;
+  c.forEach(t=>{const b=document.createElement("button");b.type="button";b.textContent=t;b.onclick=()=>hear(t);$("chips").append(b)});
+}
+const SCN={
+  reserve:()=>["予約をお願いしたいのですが",`${fd(okDay())}の19時でお願いします`,"4人です","田中です","090-0000-0000です","はい、合っています。えびアレルギーの者が一人います","大丈夫です、ありがとうございます"],
+  avail:()=>[`${fd(wkDay())}の19時、6人で入れますか`,()=>`じゃあ、${ft(S.alts[S.alts.length-1])}で予約をお願いします`,"佐藤です","この番号で大丈夫です","はい、お願いします","大丈夫です。ありがとうございました"],
+  hours:()=>["営業時間を教えてください","駐車場はありますか","カードは使えますか","大丈夫です。ありがとうございました"]
+};
+
+/* ===== 画面：通話中は声を大きな文字で見せ、切れたあとにお店のスマホへ通知する ===== */
+let pending=[],shown=[];
+const scene=$("scene"),calm=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc=x=>String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const mode=m=>{scene.className="scene "+m+(["ring","call","bye"].includes(m)?" live":"")};
+function drawLedger(){}
+function notify(kind){
+  const s={...S.slots},n={kind,s,call:S,at:new Date()},topics=[...new Set(S.topics)];
+  if(kind==="reserve"){n.title="新しいご予約";n.big=`${fds(s.date)} ${fc(s.time)}\n${s.party}名様　${s.name}様`;n.rows=[["電話番号",s.tel],["ご要望",s.note||"なし"]];n.lead="ご予約を、承りました。";n.head=[fd(s.date)+`（${W[s.date.getDay()]}）`,`<em>${fc(s.time)}</em>`,`${s.party}名様`]}
+  if(kind==="callback"){n.title="折り返しのお願い";n.big=`${s.name}様\n${s.tel}`;n.rows=[["ご用件",topics[topics.length-1]]];n.lead="折り返しを、お約束しました。";n.head=[esc(s.name)+"様へ","<em>折り返し</em>"]}
+  if(kind==="memo"){n.title="通話メモ";n.big="お問い合わせに回答しました";n.rows=[["内容",topics.join("、")||"用件を伺う前に終了"],["対応","折り返し不要"]];n.lead="手を止めずに、すみました。";n.head=topics.length?topics.slice(0,3).map(esc):["通話のみ"];n.small=true}
+  if(kind==="lost"){n.title="途中で切れた通話";n.big="ご予約は確定していません";n.rows=[["聞き取り",[s.date&&fds(s.date),s.time!==undefined&&fc(s.time),s.party&&s.party+"名",s.name&&s.name+"様"].filter(Boolean).join(" ")||"日時の確認前"],["着信番号",s.tel||SHOP.callerId]];n.lead="切れた電話も、残ります。";n.head=["途中で切れた","通話"];n.small=true}
+  pending.push(n);
+}
+function card(n,how){
+  const d=document.createElement("details");d.className="n";
+  d.innerHTML=`<summary><small><span>${how}</span><span>いま</span></small><b>${n.title}</b><span class="big">${esc(n.big)}</span><i>タップして詳しく見る</i></summary><div><dl>${n.rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join("")}</dl><h3>通話の文字起こし</h3>${n.call.lines.map(l=>`<p>${l[0]==="ai"?"AI":"お客様"}：${esc(l[1])}</p>`).join("")}</div>`;
+  $("feed").prepend(d);$("feed").scrollTop=0;chime();
+  const v=$("phone");v.classList.remove("buzz");if(!calm){void v.offsetWidth;v.classList.add("buzz")}
+  try{navigator.vibrate&&navigator.vibrate([120,80,120])}catch(e){}
+}
+async function arrive(me){
+  const list=pending;pending=[];const n=list[list.length-1],now=new Date();
+  $("feed").innerHTML="";$("phone").classList.remove("buzz");$("lday").textContent=fdw(now);$("lclock").textContent=fc(now.getHours()*60+now.getMinutes());
+  $("result").innerHTML=`<p>${n.lead}</p><h2 class="${n.small?"s":""}">${n.head.map(x=>`<span>${x}</span>`).join("")}</h2><div class="acts"><button class="go" id="again">もう一度かける</button></div>`;
+  $("again").onclick=home;mode("end");if(innerWidth<=940)scrollTo(0,0);
+  await sleep(1100);
+  for(const x of list){if(me!==token)return;card(x,"LINE風の通知");await sleep(1500)}
+  if(me===token)card(n,"メール風の通知");
+}
+function bubble(c,t){const p=document.createElement("p");p.className=c;p.textContent=t;$("log").append(p);$("log").scrollTop=1e6}
+/* AIの声を、話す速さに合わせて一文ずつ大きく出す */
+let capN=0;
+function caption(t){
+  const a=$("ai"),parts=t.match(/[^。]+。?/g)||[t];a.className="ai"+(t.length>72?" l":t.length>34?" m":"");
+  a.innerHTML=parts.map(x=>`<span>${esc(x).replace("とまり凪",'<b class="nb">とまり凪</b>')}</span>`).join("");if(calm)[...a.children].forEach(e=>e.classList.add("on"));return parts;
+}
+function pipe(){}
+function drawStep(){
+  let n={purpose:1,offer:2,date:2,time:2,party:2,name:3,tel:3,confirm:4,change:4,more:S.done?5:1}[S.await]??0;if(S.greeting)n=0;
+  [...$("steps").children].forEach((l,i)=>{l.className=i<n||(S.ended&&S.done)?"done":i===n?"now":"";if(i===n)l.setAttribute("aria-current","step");else l.removeAttribute("aria-current")})}
+function ui(){const l=S&&S.live;$("hang").disabled=!l;$("inp").disabled=!l||!!S.script;$("send").disabled=!l||S.busy||!!S.script;$("auto").hidden=!(l&&S.script);$("form").hidden=!!(l&&S.script);drawChips()}
+async function dial(sc){
+  const me=++token;audio();hush();S=newState();S.greeting=true;pending=[];booked={};S.script=sc?SCN[sc]():null;
+  $("log").innerHTML="";$("you").textContent="";$("ai").innerHTML="";$("timer").textContent="0:00";mode("ring");if(innerWidth<=940)scrollTo(0,0);drawStep();ui();
+  tone(400,0,1,.09,true);tone(400,2,1,.09,true);
+  await sleep(3400);if(me!==token)return;
+  S.live=true;S.start=Date.now();mode("call");ui();
+  await reply(`お電話ありがとうございます。とまり凪、AI受付です。ご用件をどうぞ。`,me);
+}
+async function end(me){
+  if(me!==token||!S.live)return;S.live=false;S.script=null;me=++token;capN++;hush();
+  if(!S.done)notify(S.intent==="reserve"&&!S.ended?"lost":"memo");
+  if(!pending.length)notify("memo");
+  const sec=Math.round((Date.now()-S.start)/1000),t=`${Math.floor(sec/60)}分${sec%60}秒`;
+  $("timer").textContent="通話終了";$("you").textContent="";$("ai").className="ai";$("ai").innerHTML=`<span class="on">通話を終えました。<br>${t}</span>`;bubble("sys",`通話終了（${t}）`);pipe(-1);ui();mode("bye");
+  tone(480,0,.18,.05);tone(480,.3,.18,.05);
+  await sleep(1500);if(me===token)arrive(me);
+}
+function home(){token++;capN++;hush();S=null;$("inp").value="";mode("idle");ui()}
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>dial(b.dataset.s));
+$("free").onclick=()=>dial();
+$("hang").onclick=()=>end(token);
+$("take").onclick=()=>{S.script=null;$("you").textContent="";ui();$("inp").focus()};
+$("form").onsubmit=e=>{e.preventDefault();hear($("inp").value)};
+$("snd").onclick=()=>{sound=!sound;$("snd").textContent="音声"+(sound?"オン":"オフ");$("snd").setAttribute("aria-pressed",sound);if(!sound)hush()};
+setInterval(()=>{if(S&&S.live){const n=Math.floor((Date.now()-S.start)/1000);$("timer").textContent=`通話中 ${Math.floor(n/60)}:${String(n%60).padStart(2,"0")}`}},500);
+ui();
+
+</script>
+<script src="/mic.js"></script>
+</body>
+</html>

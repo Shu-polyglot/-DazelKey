@@ -1,0 +1,1 @@
+{"buildCommand":"npm run build","outputDirectory":"dist","regions":["hnd1"],"functions":{"api/tts.js":{"maxDuration":15}},"headers":[{"source":"/voice/(.*)","headers":[{"key":"Cache-Control","value":"public, max-age=31536000, immutable"}]}]}
