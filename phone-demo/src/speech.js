@@ -95,6 +95,12 @@ function revise(t){
   const diff=Object.keys(FACTS).filter(k=>(now[k]!==was[k]||isNew(k))&&!covered(k)).map(k=>FACTS[k](S.slots));
   return t.slice(0,at)+(diff.length?diff.join("、")+"ですね。":"")+lines.join("")+t.slice(end);
 }
+/* ---- 「明日香」「今日子」などの名前：日付の言葉と取り違えないよう、読み取る間だけ一文字の印に替え、名前として返すときに戻す ---- */
+const DAYNAME=/(明日|今日)(?=(?:見|[香子美花菜奈葉海実里佳華加果夏翔斗真希輝凪葵音羽乃之介輔平郎太朗馬樹]{1,2})(?:さん|様)?(?:です|でござ|で(?:予約|お願い|取|[、。\s]|$)|と(?:申|もうし|言い|いい)|にな|じゃな|では?な|[、。\s]|$))/g;
+const veil=t=>t.replace(DAYNAME,x=>x==="明日"?"龖":"龗"), unveil=n=>n&&n.replace(/龖/g,"明日").replace(/龗/g,"今日");
+{const p=parse,n=nameIn,m=parseName;
+  parse=(t,aw)=>p(veil(t),aw);nameIn=t=>unveil(n(veil(t)));
+  parseName=t=>{const x=m(veil(t));return x&&/明日|明後日|今日/.test(x)?null:unveil(x)}} // 「明日です」は日付のまま。名前にしない
 /* 「7時じゃなくて8時」は、後ろを新しい希望として聞く */
 const FIX=/(?:じゃ|では|で)なくて(?!も)/, CORRECTS=/やっぱり?|じゃなく|ではなく|間違|違って|違う|違い|変更|訂正|変えて/;
 function latest(t){const x=t.split(FIX),y=x.length>1?x.pop().replace(/^[、。\s]+/,""):"";return y.length>1?y:t}
