@@ -10,7 +10,7 @@ const pass = (frag: string, uniforms: Record<string, unknown>) => new THREE.Shad
 
 export class Lens {
   private r: THREE.WebGLRenderer; private main: THREE.WebGLRenderTarget; private a: THREE.WebGLRenderTarget; private b: THREE.WebGLRenderTarget; private s: THREE.WebGLRenderTarget; private quad = new FullScreenQuad(); private lite: boolean; private t = 0;
-  /** 0 = everything, 1 = no shafts and no focus, for slow devices */
+  /** 0 = everything, 1 = no shafts and a smaller blur, 2 = only the last pass with its colours */
   level = 0;
   private down = pass(`uniform sampler2D c,d; uniform vec2 px; void main(){ vec3 k=min(vec3(6.),(texture2D(c,u+px*vec2(-1.,-1.)).rgb+texture2D(c,u+px*vec2(1.,-1.)).rgb+texture2D(c,u+px*vec2(-1.,1.)).rgb+texture2D(c,u+px*vec2(1.,1.)).rgb)*.25); float l=dot(k,vec3(.3,.6,.1)), z=texture2D(d,u).r; gl_FragColor=vec4(k,smoothstep(.45,1.3,l)*smoothstep(.985,.9995,z)); }`, { c: null, d: null, px: new THREE.Vector2() });
   private blur = pass(`uniform sampler2D c; uniform vec2 px; void main(){ vec4 k=texture2D(c,u)*.227; k+=(texture2D(c,u+px*1.385)+texture2D(c,u-px*1.385))*.316; k+=(texture2D(c,u+px*3.231)+texture2D(c,u-px*3.231))*.0705; gl_FragColor=k; }`, { c: null, px: new THREE.Vector2() });
@@ -31,8 +31,8 @@ export class Lens {
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, k: Look, dt: number) {
     const r = this.r, size = r.getDrawingBufferSize(new THREE.Vector2()), W = Math.max(4, size.x), H = Math.max(4, size.y); this.t += dt; if (this.main.width !== W || this.main.height !== H) { this.main.setSize(W, H); for (const x of [this.a, this.b, this.s]) x.setSize(W >> 2, H >> 2); }
     r.setRenderTarget(this.main); r.clear(); r.render(scene, cam); const auto = r.shadowMap.needsUpdate, d = this.main.depthTexture, U = (m: THREE.ShaderMaterial, o: Record<string, unknown>) => { for (const [n, v] of Object.entries(o)) { const x = m.uniforms[n]; if (x.value instanceof THREE.Vector2 && Array.isArray(v)) x.value.set(v[0], v[1]); else x.value = v; } }; void auto; const px = 4 / W, py = 4 / H;
-    U(this.down, { c: this.main.texture, d, px: [1 / W, 1 / H] }); this.draw(this.down, this.a); for (const s of this.level ? [1] : [1, 2.1]) { U(this.blur, { c: this.a.texture, px: [px * s, 0] }); this.draw(this.blur, this.b); U(this.blur, { c: this.b.texture, px: [0, py * s] }); this.draw(this.blur, this.a); }
-    if (!this.level) { U(this.rays, { c: this.a.texture, sun: k.sun, t: this.t }); this.draw(this.rays, this.s); }
-    U(this.last, { c: this.main.texture, b: this.a.texture, s: this.s.texture, d, res: [W, H], t: this.t, n: cam.near, f: cam.far, focus: k.focus, nearK: this.level ? 0 : k.near, farK: this.level ? 0 : k.far, exposure: k.exposure, shafts: this.level ? 0 : k.shafts, bloom: k.bloom, vig: k.vignette, mist: k.mist, bars: k.bars ?? 0, con: k.contrast ?? 0.22 }); this.draw(this.last, null);
+    if (this.level < 2) { U(this.down, { c: this.main.texture, d, px: [1 / W, 1 / H] }); this.draw(this.down, this.a); for (const s of this.level ? [1] : [1, 2.1]) { U(this.blur, { c: this.a.texture, px: [px * s, 0] }); this.draw(this.blur, this.b); U(this.blur, { c: this.b.texture, px: [0, py * s] }); this.draw(this.blur, this.a); } }
+    const rays = !this.level && k.shafts > 0; if (rays) { U(this.rays, { c: this.a.texture, sun: k.sun, t: this.t }); this.draw(this.rays, this.s); }
+    U(this.last, { c: this.main.texture, b: this.a.texture, s: this.s.texture, d, res: [W, H], t: this.t, n: cam.near, f: cam.far, focus: k.focus, nearK: this.level > 1 ? 0 : k.near, farK: this.level > 1 ? 0 : k.far, exposure: k.exposure, shafts: rays ? k.shafts : 0, bloom: this.level > 1 ? 0 : k.bloom, vig: k.vignette, mist: k.mist, bars: k.bars ?? 0, con: k.contrast ?? 0.22 }); this.draw(this.last, null);
   }
 }

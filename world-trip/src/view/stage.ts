@@ -3,7 +3,8 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { bent } from "./bend.ts";
 import { Land } from "./land.ts";
-import { closeLeaves, sparks } from "./foliage.ts";
+import { Air } from "./air.ts";
+import { closeLeaves } from "./foliage.ts";
 import type { Grove } from "./grove.ts";
 import { Lens } from "./lens.ts";
 import { Sky } from "./sky.ts";
@@ -15,8 +16,8 @@ export const ease = { io: (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2
 export interface Shot { view: number; pitch: number; yaw?: number }
 export const SHOT = { turn: { view: 4.1, pitch: 0.31 }, walk: { view: 3.6, pitch: 0.29 }, fork: { view: 4.6, pitch: 0.66 }, event: { view: 2.6, pitch: 0.32 }, ride: { view: 6.2, pitch: 0.46 }, look: { view: 6.5, pitch: 0.95 }, map: { view: 17, pitch: 1.2 } } satisfies Record<string, Shot>;
 /** Late morning sun, about 5400 K: from the front left, 40 degrees to the side and 42 degrees high, so shadows fall to the back right */
-/* The sun stands behind the scene, up on the right: long soft shadows come toward the camera and every edge gets a warm line of light. */
-const AZ = (142 * Math.PI) / 180, EL = (38 * Math.PI) / 180, SUN = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL)).multiplyScalar(60);
+/* The sun stands behind the scene, up on the left: long soft shadows come toward the camera and every edge gets a warm line of light. */
+const AZ = (-142 * Math.PI) / 180, EL = (38 * Math.PI) / 180, SUN = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL)).multiplyScalar(60);
 /** Haze for the camera distance d: 2 % at the middle of the picture, 18 % three times as far */
 const HAZE = 0.2;
 type Target = THREE.Vector3 | (() => THREE.Vector3);
@@ -24,24 +25,25 @@ type Target = THREE.Vector3 | (() => THREE.Vector3);
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(40, 1, 0.5, 400); land: Land; readonly lite: boolean;
   /** playback speed */
-  speed = 1; maxStep = 0.05; private sun = new THREE.DirectionalLight("#ffd59a", 5.6); private jobs = new Set<(dt: number) => void>(); private last = 0; private fog = new THREE.FogExp2("#b9d6bd", 0.004); private sky: Sky;
+  speed = 1; maxStep = 0.05; private sun = new THREE.DirectionalLight("#ffe2b0", 6.4); private jobs = new Set<(dt: number) => void>(); private last = 0; private fog = new THREE.FogExp2("#b9d6bd", 0.004); private sky: Sky;
   focus = new THREE.Vector3(-7, 0, -8); private target: Target = this.focus.clone(); private to: Required<Shot> = { ...SHOT.map, yaw: 0 }; private now: Required<Shot> = { ...SHOT.map, yaw: 0 }; private saved: { target: Target; to: Required<Shot> } | null = null;
   /** what the player changed by hand; the next camera move clears it */
   private look = { x: 0, z: 0, zoom: 1 }; private resetting = false; moved = () => {}; mapMode = false; private drift = false; private t = 0;
   /** screen area left free by the panels */
-  box = { l: 0, t: 0, r: 0, b: 0 }; cx = 0; cy = 0; private pr = 1; private first = true; private slow = 0; private tick = 0; private skip = 1; private ratio: number; private lens: Lens; grove: Grove | null = null; private leaves: HTMLElement; private flies: THREE.Points;
+  box = { l: 0, t: 0, r: 0, b: 0 }; cx = 0; cy = 0; private pr = 1; private first = true; private tick = 0; private skip = 1; private ratio: number; private lens: Lens; grove: Grove | null = null; private leaves: HTMLElement; private air: Air; /** 0 = high, 1 = balanced, 2 = performance */ tier = 0; private pin = false; private cap: number; private sum = 0; private num = 0; private calm = 0; private raised = 0; private meter: HTMLElement | null = null; private log = { n: 0, ms: 0, c: 0, t: 0 };
   /** black bars at the top and the bottom, for a moment that matters: 0..1 */
   cinema = 0; /** true while a curtain hides the whole view: nothing is drawn then */
   covered = () => false; private bars = 0;
   constructor(host: HTMLElement) {
-    this.lite = matchMedia("(pointer:coarse)").matches || innerWidth < 760; this.ratio = Math.min(devicePixelRatio, 1.5);
+    this.lite = matchMedia("(pointer:coarse)").matches || innerWidth < 760; this.cap = Math.min(devicePixelRatio, this.lite ? 1.25 : 1.75); this.ratio = this.cap;
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" })); r.setPixelRatio(this.ratio); r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; this.skip = this.lite ? 2 : 1; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 0.78; host.append(r.domElement); r.domElement.setAttribute("aria-label", "3D world map. Drag to look around, pinch or scroll to zoom."); r.domElement.setAttribute("role", "img");
     this.sky = new Sky(noise(), SUN); this.scene.add(this.sky.mesh); this.scene.fog = this.fog;
     const pm = new THREE.PMREMGenerator(r); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.32; pm.dispose();
-    this.scene.add(new THREE.HemisphereLight("#8fc9cc", "#5d6a48", 0.85)); const s = this.sun, fill = new THREE.DirectionalLight("#a9d6d2", 0.95); fill.position.set(-3, 4, 6); this.scene.add(fill); s.castShadow = true; s.shadow.mapSize.setScalar(this.lite ? 1536 : 2048); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.radius = 2.5; s.shadow.camera.near = 1; s.shadow.camera.far = 160; this.scene.add(s, s.target);
-    this.fog.color.setRGB(0.70, 0.88, 0.72); this.lens = new Lens(r, this.lite); this.flies = sparks(this.lite ? 60 : 100, [-6, 0.25, -7, 6, 3.4, 4.5], "#ffe0a0", 70); this.scene.add(this.flies); this.scene.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(1); });
+    this.scene.add(new THREE.HemisphereLight("#a3c4c0", "#4c4a34", 1.0)); const s = this.sun, fill = new THREE.DirectionalLight("#a9d6d2", 0.95); fill.position.set(-3, 4, 6); this.scene.add(fill); s.castShadow = true; s.shadow.mapSize.setScalar(this.lite ? 1024 : 2048); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.radius = 2.5; s.shadow.camera.near = 1; s.shadow.camera.far = 160; this.scene.add(s, s.target);
+    this.fog.color.setRGB(0.40, 0.50, 0.42); this.lens = new Lens(r, this.lite); this.air = new Air(SUN, this.lite); this.scene.add(this.air.group); this.scene.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(1); });
     this.leaves = document.createElement("div"); this.leaves.className = "leaves"; [3, 9, 14, 21].forEach((n, i) => { const c = closeLeaves(n, i === 1 ? 1 : 0).image as HTMLCanvasElement; c.className = "l" + i; this.leaves.append(c); }); host.append(this.leaves);
-    this.land = new Land(this.lite); this.scene.add(this.land.group, this.camera); this.input(r.domElement); addEventListener("resize", () => this.resize()); this.resize(); r.setAnimationLoop((t) => this.frame(t));
+    this.land = new Land(this.lite); this.scene.add(this.land.group, this.camera); this.input(r.domElement); addEventListener("resize", () => this.resize()); this.resize(); r.info.autoReset = false; const Q = new URLSearchParams(location.search), q = ["high", "balanced", "performance"].indexOf(Q.get("quality") ?? ""); if (q >= 0) { this.quality(q); this.pin = true; } if (Q.has("perf")) { this.meter = document.createElement("pre"); this.meter.className = "perf"; document.body.append(this.meter); }
+    r.setAnimationLoop((t) => this.frame(t));
   }
   inset(l: number, t: number, r: number, b: number) { this.box = { l, t, r: innerWidth - r, b: innerHeight - b }; }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.grove?.resize(w, h); if (!this.box.r) this.box = { l: 0, t: 0, r: w, b: h }; }
@@ -67,16 +69,21 @@ export class Stage {
   cut() { this.first = true; }
   private frame(ms: number) {
     const raw = (ms - this.last) / 1000 || 0.016, dt = Math.min(this.maxStep, raw); this.last = ms; this.t += dt;
-    // slow device: lower the resolution step by step, never the frame rate
-    if (raw < 0.5) { this.slow = damp(this.slow, raw > 0.027 ? 1 : 0, 0.5, dt); if (this.slow > 0.85 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.25); this.renderer.setPixelRatio(this.ratio); this.slow = 0; } else if (this.slow > 0.85 && !this.lens.level) { this.lens.level = 1; this.slow = 0; } else if (this.slow > 0.85 && this.skip < 4) { this.skip++; this.slow = 0; } }
+    this.measure(raw);
     for (const f of [...this.jobs]) f(dt); const r = this.renderer, g = this.grove, px = innerHeight * r.getPixelRatio() / 900;
     if (g?.on) { g.update(dt, px); if (this.covered()) return; if (g.fresh) { r.shadowMap.needsUpdate = true; g.fresh = false; } this.lens.render(g.scene, g.camera, g.look, dt); return; }
     if (!(this.tick++ % this.skip)) r.shadowMap.needsUpdate = true; // on phones the shadows are redrawn every second frame, on slow ones less often
-    this.place(dt); this.land.update(dt, this); this.sky.update(dt, this.now.pitch); this.flies.position.copy(this.focus); this.flies.visible = !this.mapMode; const u = (this.flies.material as THREE.ShaderMaterial).uniforms; u.t.value = this.t; u.px.value = px; this.bars = damp(this.bars, this.cinema, 2.4, dt); this.leaves.classList.toggle("off", this.mapMode);
+    this.place(dt); this.land.update(dt, this); this.sky.update(dt, this.now.pitch); this.air.update(dt, this.focus, px, this.tier, !this.mapMode); this.sun.intensity = 6.4 * (1 + 0.025 * Math.sin(this.t * 0.31) + 0.018 * Math.sin(this.t * 0.13 + 1)); // thin clouds pass this.bars = damp(this.bars, this.cinema, 2.4, dt); this.leaves.classList.toggle("off", this.mapMode);
     const d = this.dist, c = this.camera, v = SUN.clone().transformDirection(c.matrixWorldInverse), k = (0.5 * this.f) / (innerHeight / 2), sun: [number, number] = v.z < -0.05 ? [this.cx / innerWidth + ((v.x / -v.z) * k) / c.aspect, 1 - this.cy / innerHeight + (v.y / -v.z) * k] : [0.8, 1.2]; sun[0] = Math.max(-0.2, Math.min(1.2, sun[0])); sun[1] = Math.max(0.9, Math.min(1.5, sun[1]));
-    if (this.covered()) return; this.lens.render(this.scene, c, { exposure: this.mapMode ? 0.62 : 0.50, sun, shafts: this.mapMode ? 0 : 0.42, bloom: 0.34, contrast: 0.7, focus: d, near: this.mapMode ? 0 : 1, far: this.mapMode ? 0 : 0.8, vignette: this.mapMode ? 0.3 : 0.8, mist: this.mapMode ? 0 : 0.22, bars: this.bars * 0.075 }, dt);
+    if (this.covered()) return; this.lens.render(this.scene, c, { exposure: this.mapMode ? 0.62 : 0.50, sun, shafts: this.mapMode || this.lite ? 0 : 0.3, bloom: 0.34, contrast: 0.7, focus: d, near: this.mapMode ? 0 : 1, far: this.mapMode ? 0 : 0.8, vignette: this.mapMode ? 0.3 : 0.8, mist: this.mapMode ? 0 : 0.22, bars: this.bars * 0.075 }, dt);
     // names, marks and the die are drawn on top, untouched by blur and grade
     c.layers.set(1); r.autoClear = false; r.clearDepth(); r.render(this.scene, c); r.autoClear = true; c.layers.set(0);
+  }
+  /** Three levels of quality. Slow for 2.5 seconds: one level down. Calm for ten seconds: one level up again, at most twice, so it never flickers between two. */
+  private quality(t: number) { this.tier = t; const P = [this.cap, Math.min(this.cap, this.lite ? 1.1 : 1.25), 1][t]; if (P !== this.ratio) { this.ratio = P; this.renderer.setPixelRatio(P); } this.lens.level = t; const S = (this.lite ? [1024, 1024, 512] : [2048, 1536, 1024])[t], s = this.sun.shadow; if (s.mapSize.x !== S) { s.mapSize.setScalar(S); s.map?.dispose(); s.map = null; } this.skip = [this.lite ? 2 : 1, 2, 3][t]; this.sum = this.num = this.calm = 0; }
+  private measure(raw: number) {
+    const i = this.renderer.info; if (this.meter) { const L = this.log; L.n++; L.ms += raw; L.c += i.render.calls; L.t += i.render.triangles; if (L.ms > 0.5) { this.meter.textContent = `${Math.round(L.n / L.ms)} fps  ${((L.ms / L.n) * 1000).toFixed(1)} ms\n${Math.round(L.c / L.n)} draws  ${Math.round(L.t / L.n / 1000)}k tris\n${["High", "Balanced", "Performance"][this.tier]}  DPR ${this.ratio}`; this.log = { n: 0, ms: 0, c: 0, t: 0 }; } } i.reset();
+    if (this.pin || raw > 0.4 || this.covered()) return; this.sum += raw; this.num++; if (this.sum < 2.5) return; const avg = this.sum / this.num; this.sum = this.num = 0; if (avg > 0.028 && this.tier < 2) this.quality(this.tier ? 2 : 1); else if (avg > 0.022 && this.tier < 2) this.quality(this.tier + 1); else if (avg < 0.0185 && this.tier && this.raised < 2) { this.calm += 2.5; if (this.calm >= 10) { this.raised++; this.quality(this.tier - 1); } } else this.calm = 0;
   }
   /** draw the forest once, right now */
   shoot() { const g = this.grove!; g.update(0, innerHeight / 900); this.renderer.shadowMap.needsUpdate = true; this.lens.render(g.scene, g.camera, g.look, 0); }
@@ -90,7 +97,7 @@ export class Stage {
     n.view = Math.exp(Math.log(n.view) + (Math.log(this.to.view * l.zoom) - Math.log(n.view)) * k); n.pitch += (this.to.pitch - n.pitch) * k; n.yaw += (this.to.yaw - n.yaw) * k;
     this.cx += ((b.l + b.r) / 2 - this.cx) * k2; this.cy += ((b.t + b.b) / 2 - this.cy) * k2; this.pr += (Math.max(70, Math.min(b.r - b.l, (b.b - b.t) * 1.15) / 2) - this.pr) * k2;
     const d = (n.view * this.f) / this.pr, W = innerWidth, H = innerHeight, c = this.camera, cp = Math.cos(n.pitch); c.position.set(this.focus.x + Math.sin(n.yaw) * cp * d, this.focus.y + Math.sin(n.pitch) * d, this.focus.z + Math.cos(n.yaw) * cp * d); c.near = Math.max(0.3, d * 0.1); c.lookAt(this.focus); c.setViewOffset(W, H, W / 2 - this.cx, H / 2 - this.cy, W, H); c.updateMatrixWorld();
-    this.fog.density = HAZE / d; const e = Math.max(9, Math.min(30, n.view * 2.3)), s = this.sun.shadow.camera; if (Math.abs(s.right - e) > e * 0.06) { s.left = s.bottom = -e; s.right = s.top = e; s.updateProjectionMatrix(); }
+    this.fog.density = HAZE / d; const e = Math.max(6.5, Math.min(30, n.view * 2)), s = this.sun.shadow.camera; if (Math.abs(s.right - e) > e * 0.06) { s.left = s.bottom = -e; s.right = s.top = e; s.updateProjectionMatrix(); }
     this.sun.target.position.copy(this.focus); this.sun.position.copy(this.focus).add(SUN); this.sun.target.updateMatrixWorld();
   }
   get dist() { return this.camera.position.distanceTo(this.focus); }

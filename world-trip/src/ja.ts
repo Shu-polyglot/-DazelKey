@@ -424,7 +424,7 @@ export const JA: Record<string, string> = {
   "Roll the die": "サイコロをふる",
   "Walk on, or stay in this town.": "先へ進むか、この街にとどまろう。",
   "Roll the die, or pick 1 card.": "サイコロをふるか、カードを1枚えらぼう。",
-  "Roll the die, or pick cards and walk that far.": "サイコロをふるか、カードをえらんで進もう。",
+  "Roll the die or pick cards.": "サイコロかカードで進もう。",
   "More": "ほかの行動",
   "What else?": "ほかの行動",
   "Ride to {n}": "{n}へ乗って行ける",

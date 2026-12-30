@@ -3,6 +3,7 @@ import { BOARD, PATHS, placeId, segment, type Road } from "../core/board.ts";
 import type { Mode } from "../core/types.ts";
 import { FERRIES, RAILS } from "../core/world.ts";
 import { groundAt, lonlat, spot } from "./land.ts";
+import { lay, M } from "./matter.ts";
 
 /* The shape of every road, rail, ferry lane and flight in 3D. Roads follow the ground and arch over water. */
 const N = 80, LIFT = 0.17;
@@ -27,17 +28,27 @@ export const TILE = 0.1; for (const p of SPOT) p.y += TILE;
 /** the walk between two neighbouring spaces */
 export function between(a: number, b: number): Way { const s = segment(a, b)!, n = s.road.ids.length - 1; return { len: 1.68, at: (t, o = new THREE.Vector3()) => { onRoad(s.road, (s.i + (s.dir === 1 ? t : 1 - t)) / n, o); o.y += TILE; return o; } }; }
 
-/** A flat strip with a rectangular profile that follows a line */
-export function strip(P: THREE.Vector3[], x0: number, x1: number, y0: number, y1: number, color: string) {
-  const pos: number[] = [], q = new THREE.Vector3(), d = new THREE.Vector3(), at = (i: number, x: number, y: number) => { d.copy(P[Math.min(P.length - 1, i + 1)]).sub(P[Math.max(0, i - 1)]); const l = Math.hypot(d.x, d.z) || 1; q.set(P[i].x + (-d.z / l) * x, P[i].y + y, P[i].z + (d.x / l) * x); return [q.x, q.y, q.z]; }, C = [[x0, y1], [x1, y1], [x1, y0], [x0, y0]];
-  for (let i = 0; i < P.length - 1; i++) for (let j = 0; j < 4; j++) { const [a, b] = C[j], [c, e] = C[(j + 1) % 4], A = at(i, a, b), B = at(i, c, e), D = at(i + 1, a, b), E = at(i + 1, c, e); pos.push(...A, ...B, ...D, ...B, ...E, ...D); }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const k = new THREE.Color(color), c = new Float32Array(pos.length); for (let i = 0; i < c.length; i += 3) c.set([k.r, k.g, k.b], i); g.setAttribute("color", new THREE.BufferAttribute(c, 3)); return g;
+const jit = (n: number) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+/** the direction across a line at every point */
+const across = (P: THREE.Vector3[]) => P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l]; });
+const done = (pos: number[], col: number[], eg: number[], page: number, along: THREE.Vector3 | null, floor: number, seed = 0) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setAttribute("eg", new THREE.BufferAttribute(new Uint8Array(eg.map((v) => Math.max(0, Math.min(255, Math.round(v))))), 4, true)); g.computeVertexNormals(); return lay(g, page, along, floor, seed); };
+/** A strip with any profile that follows a line. C = corners [across, height] from the left over the top to the right */
+export function strip(P: THREE.Vector3[], C: [number, number][], color: string, page: number, wide = 0) {
+  const pos: number[] = [], col: number[] = [], eg: number[] = [], S = across(P), k = new THREE.Color(color), at = (i: number, [x, y]: [number, number], j: number) => { const w = wide ? 1 + (jit(P[i].x * 3.1 + P[i].z * 5.3 + j) - 0.5) * wide : 1; return [P[i].x + S[i][0] * x * w, P[i].y + y, P[i].z + S[i][1] * x * w]; }, W = Math.max(...C.map((c) => c[0])) - Math.min(...C.map((c) => c[0])), x0 = Math.min(...C.map((c) => c[0]));
+  for (let i = 0; i < P.length - 1; i++) for (let j = 0; j < C.length - 1; j++) { const A = at(i, C[j], j), B = at(i, C[j + 1], j + 1), D = at(i + 1, C[j], j), E = at(i + 1, C[j + 1], j + 1), u = ((C[j][0] - x0) / W) * 255, v = ((C[j + 1][0] - x0) / W) * 255, z = (W / 2.54) * 255; pos.push(...A, ...B, ...D, ...B, ...E, ...D); for (const q of [u, v, u, v, v, u]) { eg.push(q, 128, page === M.earth ? z : 0, page === M.earth ? 255 : 0); col.push(k.r, k.g, k.b); } }
+  const d = P.at(-1)!.clone().sub(P[0]).setY(0).normalize(); return done(pos, col, eg, page, d, P[0].y - 9);
 }
-/** The top of a street: three rows of flat stones, or planks across where it is a bridge. f gives the colour of each. */
-export function stones(P: THREE.Vector3[], half: number, up: number, f: (p: THREE.Vector3) => string, plank: (p: THREE.Vector3) => boolean) {
-  const pos: number[] = [], col: number[] = [], k = new THREE.Color(), side = P.map((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l, p.x]; });
-  for (let i = 0; i < P.length - 1; i++) { const w = plank(P[i]), n = w ? 1 : 3, g = 0.05; for (let j = 0; j < n; j++) { k.set(f(P[i])); const x0 = -half + (2 * half * j) / n + (w ? -0.04 : 0.012), x1 = -half + (2 * half * (j + 1)) / n - (w ? -0.04 : 0.012), s = !w && j === 1 ? 0.5 : 0, at = (t: number, x: number) => { const m = Math.min(P.length - 1.001, i + t), a = Math.floor(m), u = m - a, A = P[a], B = P[a + 1], sx = side[a][0] + (side[a + 1][0] - side[a][0]) * u, sz = side[a][1] + (side[a + 1][1] - side[a][1]) * u; return [A.x + (B.x - A.x) * u + sx * x, A.y + (B.y - A.y) * u + up, A.z + (B.z - A.z) * u + sz * x]; }, a = at(g + s, x0), b = at(g + s, x1), c = at(1 - g + s, x0), d = at(1 - g + s, x1); pos.push(...a, ...b, ...c, ...b, ...d, ...c); for (let q = 0; q < 6; q++) col.push(k.r, k.g, k.b); } }
-  const G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); G.computeVertexNormals(); return G;
+/** Planks across a bridge, each a little different, a little bent and with a dark gap to the next */
+export function planks(P: THREE.Vector3[], half: number, up: number) {
+  const pos: number[] = [], col: number[] = [], eg: number[] = [], S = across(P), k = new THREE.Color(), tones = ["#7a5636", "#68452e", "#866140", "#5c4029"];
+  for (let i = 0; i < P.length - 1; i++) for (const h of [0, 0.5]) { const s = P[i].x * 7 + P[i].z * 13 + h * 5, r = jit(s), q = jit(s + 3), L = -half - 0.03 - r * 0.05, Rr = half + 0.03 + q * 0.05, at = (t: number, x: number, y: number) => { const A = P[i], B = P[i + 1], sx = S[i][0] + (S[i + 1][0] - S[i][0]) * t, sz = S[i][1] + (S[i + 1][1] - S[i][1]) * t; return [A.x + (B.x - A.x) * t + sx * x, A.y + (B.y - A.y) * t + up + y, A.z + (B.z - A.z) * t + sz * x]; }, t0 = h + 0.03, t1 = h + 0.46, b = (r - 0.5) * 0.03, c = (q - 0.5) * 0.03; k.set(tones[Math.floor(jit(s + 1) * 4)]).multiplyScalar(0.85 + r * 0.35); const p0 = at(t0, L, b), p1 = at(t0, Rr, c), p2 = at(t1, L, b), p3 = at(t1, Rr, c), d0 = at(t1, L, b - 0.05), d1 = at(t1, Rr, c - 0.05); pos.push(...p0, ...p1, ...p2, ...p1, ...p3, ...p2, ...p2, ...p3, ...d0, ...p3, ...d1, ...d0); const e = (u: number, v: number) => eg.push(u, v, half * 200, 9); e(0, 0); e(255, 0); e(0, 255); e(255, 0); e(255, 255); e(0, 255); for (let z = 0; z < 6; z++) eg.push(0, 0, 0, 0); for (let z = 0; z < 12; z++) col.push(k.r, k.g, k.b); }
+  const m = P[P.length >> 1], n = S[P.length >> 1]; return done(pos, col, eg, M.wood, new THREE.Vector3(n[0], 0, n[1]), m.y - 9, Math.round(m.x * 10));
+}
+/** Old paving: single stones of many shapes sunk into the earth, dense in the middle, missing in places */
+export function cobbles(P: THREE.Vector3[], half: number, up: number) {
+  const pos: number[] = [], col: number[] = [], eg: number[] = [], S = across(P), k = new THREE.Color(), tones = ["#8b8776", "#77756a", "#9a9482", "#6c6f60", "#857a66"];
+  for (let i = 0; i < P.length - 1; i++) for (let j = 0; j < 2; j++) { const s = P[i].x * 17 + P[i].z * 23 + j * 3.7, r = jit(s), q = jit(s + 1); if (r < 0.2) continue; const x = (j ? 1 : -1) * half * (0.12 + q * 0.62), t = jit(s + 2), R = 0.055 + jit(s + 4) * 0.075, n = 5 + Math.floor(r * 2.99), cx = P[i].x + (P[i + 1].x - P[i].x) * t + S[i][0] * x, cz = P[i].z + (P[i + 1].z - P[i].z) * t + S[i][1] * x, cy = P[i].y + (P[i + 1].y - P[i].y) * t + up, a0 = r * 6, ring = Array.from({ length: n }, (_, z) => { const a = a0 + (z / n) * 6.283, w = R * (0.78 + jit(s + z * 1.9) * 0.4); return [cx + Math.cos(a) * w * 1.15, cz + Math.sin(a) * w]; }); k.set(tones[Math.floor(jit(s + 6) * 5)]).multiplyScalar(0.8 + jit(s + 7) * 0.35); for (let z = 0; z < n; z++) { const [ax, az] = ring[z], [bx, bz] = ring[(z + 1) % n]; pos.push(cx, cy + 0.016, cz, bx, cy - 0.008, bz, ax, cy - 0.008, az); for (let w = 0; w < 3; w++) { col.push(k.r, k.g, k.b); eg.push(0, 0, 0, 0); } } }
+  if (!pos.length) return null; return done(pos, col, eg, M.rock, null, P[0].y - 9);
 }
 /** where bridges need legs */
 export const PILLARS: THREE.Vector3[] = PATHS.flatMap((r, i) => r.ids.slice(1, -1).map((id, k) => ({ p: SPOT[id], w: wet[i][Math.round(((k + 1) / (r.ids.length - 1)) * N)] })).filter((x) => x.w).map((x) => x.p));

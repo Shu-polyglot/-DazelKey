@@ -34,28 +34,32 @@ function baked(trees: [THREE.Vector3, number][], roads: THREE.Vector3[][], lite:
 
 /** JUNGLES is handed over, because land.ts builds on this file */
 export function surfaces(info: THREE.Texture, time: { value: number }, trees: [THREE.Vector3, number][], roads: THREE.Vector3[][], lite: boolean, jungles: [number, number, number, number][]) {
-  const grain = noise(), marks = baked(trees, roads, lite, jungles), head = "uniform sampler2D info,grain,marks;uniform float time;varying vec3 wp;varying float up;\n", uv = `vec2 q=vec2(wp.x/${WIDE.toFixed(1)}+.5,.5-wp.z/${(HALF * 2).toFixed(3)});`;
+  const grain = noise(), marks = baked(trees, roads, lite, jungles), head = "uniform sampler2D info,grain,marks;uniform float time;varying vec3 wp;varying float up;vec2 gUp;\n", uv = `vec2 q=vec2(wp.x/${WIDE.toFixed(1)}+.5,.5-wp.z/${(HALF * 2).toFixed(3)});`;
   const make = (key: string, o: THREE.MeshStandardMaterialParameters, color: string, normal = "", rough = "") => { const m = new THREE.MeshStandardMaterial(o); m.customProgramCacheKey = () => key; m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { info: { value: info }, grain: { value: grain }, marks: { value: marks }, time });
     s.vertexShader = "varying vec3 wp;varying float up;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nwp=(modelMatrix*vec4(position,1.)).xyz;up=normal.y;");
     s.fragmentShader = "#define NORIM\n" + head + s.fragmentShader.replace("#include <color_fragment>", uv + color).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + normal).replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + rough); }; return m; };
   // land: sand at the coast, grass on the plains, dark green under the trees, rock where it is high or steep, snow in the far north
   const ground = make("land", { roughness: 0.92, metalness: 0 }, `
-    vec4 k=texture2D(info,q),b=texture2D(marks,q),n1=texture2D(grain,wp.xz*.045),n2=texture2D(grain,wp.xz*.31); float a=n1.r-.5,f=n2.g-.5,y=wp.y;
-    vec3 g=mix(${lin("#7fae4a")},${lin("#a9c65f")},smoothstep(-.16,.16,a+f*.25)); g=mix(g,${lin("#5f9a52")},smoothstep(.16,.5,b.g+a*.5+f*.22)); g=mix(g,${lin("#478546")},.7*smoothstep(.55,.95,b.g+f*.4));
-    g=mix(g,mix(${lin("#2c7040")},${lin("#4f9a48")},smoothstep(-.2,.2,f+a*.5)),.85*smoothstep(.3,.7,b.b+a*.4+f*.15));
-    vec3 dry=mix(${lin("#d2a566")},${lin("#ecd097")},smoothstep(-.2,.2,a*.8+f*.6)); g=mix(g,dry,smoothstep(.34,.66,k.g+a*.35+f*.12));
-    vec3 rock=mix(${lin("#8d8f8c")},${lin("#d3cfc0")},smoothstep(-.22,.22,f+a*.4)); g=mix(g,rock,clamp(smoothstep(.5,.85,y+f*.35)+smoothstep(.12,.3,1.-up+f*.1)*step(.34,y),0.,1.));
-    g=mix(g,${lin("#f4f8fa")}*(.96+f*.12),max(smoothstep(1.1,1.32,y+f*.25),smoothstep(.4,.62,k.b+a*.3+f*.1)));
-    vec3 sand=mix(${lin("#d3b681")},${lin("#f2dfae")},smoothstep(.5,.56,k.r+f*.02))*(1.+f*.16); g=mix(sand,g,smoothstep(.6,.67,k.r+f*.05+a*.03));
-    diffuseColor.rgb=g*(1.+f*.2)*mix(vec3(1.),vec3(.52,.56,.58),b.r);`);
+    vec2 gw=wp.xz+wp.y*vec2(1.7,2.3); vec4 k=texture2D(info,q),b=texture2D(marks,q),n1=texture2D(grain,wp.xz*.045),n2=texture2D(grain,gw*.31); float a=n1.r-.5,f=n2.g-.5,y=wp.y;
+    vec4 n3=texture2D(grain,gw*1.35+.3),n4=texture2D(grain,gw*4.1); float h=n3.g-.5,t=n4.g-.5,wood=clamp(b.g+b.b*.8,0.,1.);
+    // forest floor: soil, moss, fallen leaves and small stones, each in its own patches
+    vec3 soil=mix(${lin("#37301f")},${lin("#6a573c")},smoothstep(-.26,.26,f*.7+h*.7+t*.3)), moss=mix(${lin("#3f5030")},${lin("#7d8a4c")},smoothstep(-.24,.28,h*.8+t*.7+a*.4));
+    vec3 g=mix(moss,soil,smoothstep(-.02,.14,a*.55+f*.75+h*.3+wood*.10-.04)); vec3 fallen=mix(${lin("#7a5a2e")},${lin("#a07a3c")},step(0.,h)); g=mix(g,fallen,smoothstep(.16,.21,t+h*.35)*smoothstep(.02,.18,f*.6+wood*.32-a*.2)*.75);
+    g=mix(g,mix(${lin("#66675d")},${lin("#a09c8a")},smoothstep(-.1,.2,t)),smoothstep(.17,.205,n3.r-.5+t*.10-f*.12)*.8); g*=mix(vec3(1.),vec3(.72,.86,.74),.6*smoothstep(.35,.9,wood));
+    vec3 dry=mix(${lin("#9c7a4c")},${lin("#c6a878")},smoothstep(-.22,.22,a*.7+f*.5+h*.4+t*.2)); g=mix(g,dry,smoothstep(.34,.66,k.g+a*.35+f*.12));
+    vec3 rock=mix(${lin("#4c5049")},${lin("#929084")},smoothstep(-.24,.24,f*.6+h*.7+t*.3)); g=mix(g,rock,clamp(smoothstep(.5,.85,y+f*.35)+smoothstep(.12,.3,1.-up+f*.1)*step(.34,y),0.,1.));
+    g=mix(g,${lin("#ccd6d6")}*(.94+f*.14+h*.1),max(smoothstep(1.1,1.32,y+f*.25),smoothstep(.4,.62,k.b+a*.3+f*.1)));
+    vec3 sand=mix(${lin("#6f5f43")},${lin("#b59a6c")},smoothstep(.47,.56,k.r+f*.03))*(1.+f*.16+h*.22+t*.14); g=mix(sand,g,smoothstep(.6,.67,k.r+f*.05+a*.03));
+    gUp=(n3.ba-.5)*.9+(n4.ba-.5)*.7+(n2.ba-.5)*.5; g=mix(g,rock*mix(vec3(1.),vec3(.62,.74,.5),smoothstep(-.05,.2,f+h*.5)),smoothstep(.10,.30,1.-up+h*.12)*(1.-smoothstep(.5,.9,k.g))*(1.-smoothstep(.4,.7,k.b))); diffuseColor.rgb=g*(1.+f*.2)*mix(vec3(1.),vec3(.42,.44,.46),b.r);`,
+    "normal=normalize(normal+(viewMatrix*vec4(-gUp.x*.55,0.,-gUp.y*.55,0.)).xyz*smoothstep(26.,6.,length(vViewPosition)));", "roughnessFactor=mix(.95,.55,smoothstep(.60,.50,texture2D(info,vec2(wp.x/"+WIDE.toFixed(1)+"+.5,.5-wp.z/"+(HALF*2).toFixed(3)+")).r)); // wet at the water");
   // sea: the soft shelf (alpha of info) carries the depth, the crisp mask the shore line
-  const sea = make("sea", { roughness: 0.68, metalness: 0 }, `
+  const sea = make("sea", { roughness: 0.2, metalness: 0 }, `
     bool out_=q.x<0.||q.x>1.||q.y<0.||q.y>1.; vec4 k=out_?vec4(0.):texture2D(info,q); float b=out_?0.:texture2D(marks,q).r; vec4 n1=texture2D(grain,wp.xz*.03+time*.0012),n2=texture2D(grain,wp.xz*.24+vec2(time*.011,-time*.007));
-    float a=n1.r-.5,f=n2.g-.5,d=k.a+a*.10+f*.03; vec3 c=mix(${lin("#1c78a8")},${lin("#258fb9")},smoothstep(-.02,.1,d)); c=mix(c,${lin("#3ab0c6")},smoothstep(.05,.24,d)); c=mix(c,${lin("#62d0cb")},smoothstep(.2,.46,d)); c=mix(c,${lin("#a5e6d6")},.7*smoothstep(.2,.42,k.r+f*.05));
+    float a=n1.r-.5,f=n2.g-.5,d=k.a+a*.10+f*.03; vec3 c=mix(${lin("#0f2f36")},${lin("#173f43")},smoothstep(-.02,.1,d)); c=mix(c,${lin("#2b5a59")},smoothstep(.05,.24,d)); c=mix(c,${lin("#527c70")},smoothstep(.2,.46,d)); c=mix(c,${lin("#6f7a5c")},.75*smoothstep(.2,.42,k.r+f*.05));
     float w=.375+.014*sin(time*.8+wp.x*.7+wp.z*.5),foam=smoothstep(.04,.008,abs(k.r+f*.05-w))*smoothstep(-.2,.06,f+a*.4); foam+=.45*smoothstep(.03,.005,abs(k.r+f*.06-w+.13))*smoothstep(0.,.2,f);
-    c=mix(c,${lin("#eef4ef")},min(1.,foam)*.62); diffuseColor.rgb=c*1.22*(1.-.3*b);`,
-    `vec2 s1=texture2D(grain,wp.xz*.16+vec2(time*.012,time*.006)).ba-.5,s2=texture2D(grain,wp.xz*.43+vec2(-time*.016,time*.013)).ba-.5; normal=normalize(normal+(viewMatrix*vec4((s1.x+s2.x*.7)*.34,0.,(s1.y+s2.y*.7)*.34,0.)).xyz);`,
+    c=mix(c,${lin("#eef4ef")},min(1.,foam)*.42); diffuseColor.rgb=c*(1.-.3*b);`,
+    `vec2 s1=texture2D(grain,wp.xz*.16+vec2(time*.012,time*.006)).ba-.5,s2=texture2D(grain,wp.xz*.43+vec2(-time*.016,time*.013)).ba-.5; normal=normalize(normal+(viewMatrix*vec4((s1.x+s2.x*.7)*.26,0.,(s1.y+s2.y*.7)*.26,0.)).xyz);`,
     "roughnessFactor=mix(roughnessFactor,.8,min(1.,foam));");
   return { ground, sea };
 }

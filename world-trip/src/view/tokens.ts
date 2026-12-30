@@ -5,7 +5,8 @@ import type { Look } from "../avatar.ts";
 import { site, wide } from "./board.ts";
 import { between, drive, rideWay, SPOT, trail } from "./paths.ts";
 import { damp, ease, SHOT, type Stage } from "./stage.ts";
-import { CHARA, limbs, makeTraveler, outline, type Limbs } from "./travelers.ts";
+import { LOD } from "./matter.ts";
+import { CHARA, limbs, makeTraveler, type Limbs } from "./travelers.ts";
 import { MODE } from "./look.ts";
 import { SEAT, vehicle } from "./vehicles.ts";
 
@@ -17,7 +18,7 @@ export class Tokens {
   constructor(stage: Stage) { this.stage = stage; this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.04, 8, 40).rotateX(Math.PI / 2), this.ink); this.mark.add(this.ring, new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.24, 4).rotateX(Math.PI), this.ink)); this.mark.visible = false; stage.scene.add(this.mark); stage.every((dt) => this.idle(dt)); }
   /** two travelers trade places */
   async swap(p: number, q: number, a: number, b: number) { const g = this.list[p], k = this.list[q], x = g.position.clone(), y = k.position.clone(); this.at[p] = b; this.at[q] = a; await this.stage.tween(0.9, (t) => { const e = ease.io(t), up = Math.sin(t * Math.PI) * 2.4; g.position.lerpVectors(x, y, e); k.position.lerpVectors(y, x, e); g.position.y += up; k.position.y += up * 0.7; g.rotation.y = this.yaw[p] + e * Math.PI * 4; k.rotation.y = this.yaw[q] - e * Math.PI * 4; }); this.layout(); }
-  setup(charas: number[], pos: number[], looks: (Look | undefined)[] = []) { this.clear(); this.list = charas.map((c, i) => { const g = makeTraveler(c, looks[i]); outline(g); g.traverse((o) => (o.frustumCulled = false)); this.stage.scene.add(g); return g; }); this.at = [...pos]; this.yaw = charas.map(() => 0); this.layout(); }
+  setup(charas: number[], pos: number[], looks: (Look | undefined)[] = []) { this.clear(); LOD.k = this.stage.lite ? 0.55 : 0.9; this.list = charas.map((c, i) => { const g = makeTraveler(c, looks[i]); g.traverse((o) => (o.frustumCulled = false)); this.stage.scene.add(g); return g; }); LOD.k = 1; this.at = [...pos]; this.yaw = charas.map(() => 0); this.layout(); }
   private crowd(p: number) { return this.at.filter((x) => x === this.at[p]).length > 1; }
   private size(p: number) { return this.crowd(p) && !wide(this.at[p]) ? S * 0.78 : S; }
   private spot(p: number) { const id = this.at[p], o = !this.crowd(p) ? [0, 0] : wide(id) ? WIDE[p] : NEAR[p]; return SPOT[id].clone().add(new THREE.Vector3(o[0], 0, o[1])); }
