@@ -123,7 +123,7 @@ h1,h2,.plate b,.round b,.quest p b,.lvl p b{font-family:var(--serif)}.dock,.box,
 .needle,.bar.b-drop .zone,.pix .on,.opt.ink{background:#e2c487}.dots .on{background:#d0ad6b}.pix i{background:rgba(241,233,217,.12)}.pix i.on{background:#e2c487}
 .dock .act{gap:7px}.dock .act .second:is(.morebtn,.questb){flex:0 0 auto;min-width:48px;width:auto;padding:0 10px;font-size:14px;gap:4px}.dock .act .second .ic{margin:0;width:20px;height:20px}.dock .act .main{white-space:nowrap}
 .dock.move header .aim{margin-left:auto;font-size:13px;white-space:nowrap}.dock.move .next{font-size:14px;margin:2px 0 5px}.dock.move .num{height:44px;font-size:23px;padding-top:5px}.dock .num{border-radius:9px}.n2{background:#6a55a8}.n3{background:#a8455c}.n1{background:#2b7f8c}
-@media (max-aspect-ratio:1/1){.dock{width:min(320px,calc(100% - 16px))}}@media (min-aspect-ratio:1/1){.dock{width:min(290px,36vw)}.dock.move{width:min(256px,36vw)}}
+@media (max-aspect-ratio:1/1){.dock{width:min(320px,calc(100% - 16px))}}@media (min-aspect-ratio:1/1){.dock{width:min(290px,36vw)}.dock.move{width:min(294px,36vw)}}
 .perf{top:auto;bottom:8px;left:8px;right:auto}
 @media (max-aspect-ratio:1/1){.perf{bottom:auto;top:calc(var(--safe-t) + 116px)}}
 .dock .act:has(.stay){flex-wrap:wrap}.dock .act:has(.stay) .second.stay{flex:1 1 0;min-width:0;padding:0 8px}.dock .act:has(.stay) .main{flex:1 0 100%}.dock .act>*{min-width:0}

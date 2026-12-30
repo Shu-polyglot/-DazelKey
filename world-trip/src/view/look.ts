@@ -1,3 +1,4 @@
+import { Color } from "three";
 import { isSpecial, EXTREME } from "../core/special.ts";
 import { t } from "../i18n.ts";
 import type { Mode, SpaceKind } from "../core/types.ts";
@@ -64,9 +65,10 @@ export type Glyph = keyof typeof GLYPH;
 
 /** A stepping stone in the road: only the icon, in a quiet colour. What it does is told beside it, in the dock and in the guide. */
 export function drawStep(kind: SpaceKind, size = 128, c = document.createElement("canvas")) {
-  c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind], harsh = (EXTREME as readonly string[]).includes(kind); g.scale(size / 256, size / 256); g.fillStyle = "#d9d4c4"; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 60; i++) { g.fillStyle = i % 2 ? "rgba(120,116,104,.10)" : "rgba(255,255,248,.16)"; g.beginPath(); g.ellipse((i * 97) % 256, (i * 61) % 256, 10 + (i % 5) * 5, 6 + (i % 4) * 4, i, 0, 7); g.fill(); }
-  g.lineWidth = 9; g.strokeStyle = k.color; g.globalAlpha = 0.8; if (harsh) g.setLineDash([26, 15]); else if (isSpecial(kind)) g.setLineDash([9, 13]); g.beginPath(); g.arc(128, 128, 88, 0, 7); g.stroke(); g.globalAlpha = 1; g.setLineDash([]); // carved into the stone: a thin ring and the sign, both in the colour of the kind
-  g.fillStyle = k.color; g.translate(128, 128); g.scale(5.4, 5.4); g.translate(-12, -12); g.fill(new Path2D(GLYPH[kind === "bonus" ? "coin" : kind]), "evenodd"); return c;
+  c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind], harsh = (EXTREME as readonly string[]).includes(kind); g.scale(size / 256, size / 256); const q0 = g.createRadialGradient(118, 118, 20, 128, 128, 140); q0.addColorStop(0, "#807b69"); q0.addColorStop(0.7, "#69675a"); q0.addColorStop(1, "#4b4c40"); g.fillStyle = q0; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 90; i++) { g.fillStyle = i % 2 ? "rgba(38,40,32,.13)" : "rgba(176,172,148,.10)"; g.beginPath(); g.ellipse((i * 97) % 256, (i * 61) % 256, 10 + (i % 5) * 5, 6 + (i % 4) * 4, i, 0, 7); g.fill(); }
+  for (let i = 0; i < 150; i++) { const a = i * 2.399, R = 128 - ((i * 37) % 30) * ((i * 53) % 7 > 2 ? 1 : 1.9); g.fillStyle = ["rgba(74,88,46,.5)", "rgba(98,112,58,.42)", "rgba(52,66,38,.5)"][i % 3]; g.beginPath(); g.ellipse(128 + Math.cos(a) * R, 128 + Math.sin(a) * R, 5 + (i % 6) * 2, 4 + (i % 4) * 2, a, 0, 7); g.fill(); } // moss creeps in from the edge
+  const inlay = "#" + new Color(k.color).lerp(new Color("#fff2d0"), 0.42).getHexString(); g.lineWidth = 11; g.strokeStyle = "rgba(20,22,16,.6)"; g.beginPath(); g.arc(128, 128, 90, 0, 7); g.stroke(); g.lineWidth = 6; g.strokeStyle = inlay; g.globalAlpha = 0.85; if (harsh) g.setLineDash([26, 15]); else if (isSpecial(kind)) g.setLineDash([9, 13]); g.beginPath(); g.arc(128, 128, 88, 0, 7); g.stroke(); g.globalAlpha = 1; g.setLineDash([]); // carved into the stone: a thin ring and the sign, both in the colour of the kind
+  g.fillStyle = "rgba(20,22,16,.62)"; g.translate(128, 128); g.scale(5.4, 5.4); g.translate(-12, -12); g.save(); g.translate(0.35, 0.7); g.fill(new Path2D(GLYPH[kind === "bonus" ? "coin" : kind]), "evenodd"); g.restore(); g.fillStyle = inlay; g.fill(new Path2D(GLYPH[kind === "bonus" ? "coin" : kind]), "evenodd"); return c;
 }
 
 /** The top of a tile: icon plus one word. A dashed ring = uncertain, warning stripes = harsh. */

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { sfx, signal } from "./audio.ts";
-import { BOARD, goal, leadsTo, placeId, START } from "./core/board.ts";
+import { BOARD, goal, leadsTo, NEXT, placeId, START, steps } from "./core/board.ts";
 import { eventNow, exits, FIRST_HAND, TRICK } from "./core/game.ts";
 import { MINI_PAY } from "./core/game.ts";
 import { miniOf } from "./core/mini.ts";
@@ -29,7 +29,7 @@ import type { Dice } from "./view/dice.ts";
 import { BRANCH, KIND, type Glyph } from "./view/look.ts";
 import { SPOT } from "./view/paths.ts";
 import { SHOT, type Shot, type Stage } from "./view/stage.ts";
-import { lean, scene, type Tokens } from "./view/tokens.ts";
+import { behind, scene, type Tokens } from "./view/tokens.ts";
 import { reachable } from "./core/reach.ts";
 import { CHARA } from "./view/travelers.ts";
 
@@ -49,7 +49,7 @@ export class Director {
     });
     this.shown = s.players.map((p) => ({ coins: p.ledger.start, stamps: [], photos: [], hand: p.hand.slice(0, FIRST_HAND[p.id]), pass: false, tired: false, pos: START, frozen: [], cold: false, bomb: false, shield: false, revenge: null, hero: structuredClone(p.hero) })); this.mark(); this.hud.onLayout = (l, t, r, b) => stage.inset(l, t, r, b);
     tokens.setup(s.players.map((p) => p.chara), s.players.map((p) => p.pos), s.players.map(lookOf)); board.signsOn = true; this.hud.mount(s, this.shown, session.seats); this.off = stage.every(() => { const a = tokens.list[s.turn < 0 ? 0 : this.state.turn]; if (a) { const [x, y] = stage.screen(a.position); this.hud.ringArrows(x, y); } });
-    session.onResult = (r) => { this.keep(r.state); this.q.push(r); void this.drain(); }; for (const i of session.seats) if (s.players[i].kind === "human") this.trails.set(i, trail(i)); this.busy = true; this.hud.turn(0, 1); this.hud.busy(s.players[0], t("Get ready")); stage.shot(SPOT[START], { view: 5.2, pitch: 0.42 });
+    session.onResult = (r) => { this.keep(r.state); this.q.push(r); void this.drain(); }; for (const i of session.seats) if (s.players[i].kind === "human") this.trails.set(i, trail(i)); this.busy = true; this.hud.turn(0, 1); this.hud.busy(s.players[0], t("Get ready")); stage.shot(SPOT[START], { view: 4, pitch: 0.3, yaw: behind(SPOT[NEXT[START][0]].clone().sub(SPOT[START])) });
   }
   /** The curtain is closed: the first events may come */
   begin() { this.busy = false; if (!this.over) this.session.start(); }
@@ -67,14 +67,18 @@ export class Director {
   private pace() { this.v.stage.speed = (this.fast ? 2 : 1) * (this.skip ? 3 : 1); }
   private human(p: number) { return this.session.seats.includes(p); }
   /** the camera takes the place of a player */
-  private stand(p: number, s: Shot, toward?: THREE.Vector3) { const { stage, tokens } = this.v, at = tokens.list[p].position; stage.shot(tokens.pos(p), { ...s, yaw: toward ? lean(toward.clone().sub(at)) : 0 }); }
+  private stand(p: number, s: Shot, toward?: THREE.Vector3) { const { stage, tokens } = this.v, at = tokens.list[p].position; stage.shot(tokens.pos(p), { ...s, yaw: toward ? behind(toward.clone().sub(at)) : undefined }); }
+  /** a point three spaces on, along the road to the goal */
+  private onward(from: number, to: number) { let p = from; for (let i = 0; i < 3 && p !== to; i++) p = NEXT[p].reduce((a, b) => (steps(b, to) < steps(a, to) ? b : a)); return SPOT[p === from ? NEXT[from][0] : p]; }
+  /** two spaces on in the same direction, or as far as the road is certain */
+  private further(a: number, b: number) { const on = BOARD[b].place ? undefined : NEXT[b].find((x) => x !== a); return SPOT[on ?? b]; }
   private async drain() { if (this.busy) return; this.busy = true; let last: Result | undefined; while (this.q.length && !this.over) { last = this.q.shift()!; for (const e of last.events) { if (this.over) break; await this.play(e, last.state); } if (!this.over && last.state.phase !== "over" && (this.human(this.cur) || last.state.phase === "mini")) await this.flush(last.state); } this.busy = false; if (last && !this.over) this.prompt(last.state); }
   private prompt(s: GameState) {
     if (s.phase === "over") return; if (s.phase === "mini") { void this.mini(s); return; } const p = s.players[s.turn], send = (a: Action) => { this.v.board.ends([]); this.v.board.unmark(); this.hud.busy(p, t("On the way")); this.session.send(p.id, a); }, { board, stage } = this.v; this.hud.steps(null);
     if (!this.human(p.id)) { this.hud.busy(p, t(s.phase === "fork" ? "Choosing a road" : s.phase === "event" ? "Deciding" : "Thinking")); void stage.wait(s.phase === "fork" ? 0.45 : 0.7).then(() => { if (!this.over) this.session.ready(); }); return; }
     if (s.phase === "move") { board.unmark(); this.hud.move(s, send); if (this.greet) { this.greet = false; const first = this.trails.get(p.id)?.found.length === 0; void this.scene({ id: "turn", mood: "turn", over: "YOUR TURN", title: turnOf(p), sub: first ? t("Walk toward the signal.") : t("Roll the die, or pick cards."), art: this.portrait(p.id), sec: PACE.turn }, p.id); } }
     else if (s.phase === "event") void this.asks(s, send);
-    else { this.ways = exits(s).map((to, i) => ({ ids: leadsTo(p.pos, to).ids, color: BRANCH[i % 6] })); board.roadsTo(this.ways); this.hud.fork(s, (to) => { const a = SPOT[p.pos], b = SPOT[to]; return (Math.atan2(b.x - a.x, -(b.z - a.z)) * 180) / Math.PI; }, send); }
+    else { this.ways = exits(s).map((to, i) => ({ ids: leadsTo(p.pos, to).ids, color: BRANCH[i % 6] })); board.roadsTo(this.ways); this.hud.fork(s, (to) => { const a = SPOT[p.pos], b = SPOT[to]; return ((Math.atan2(b.x - a.x, -(b.z - a.z)) + this.v.stage.yaw) * 180) / Math.PI; }, send); }
   }
   /** First the screen that says what this is, then the choices, which are already there when the curtain opens */
   private async asks(s: GameState, send: (a: Action) => void) {
@@ -149,7 +153,7 @@ export class Director {
     switch (e.t) {
       case "turn": {
         await this.flush(s); this.later = ""; this.asked = null; this.skip = false; this.pace(); const first = e.round !== this.roundNo, near = first ? this.race(s) : "", from = this.roundNo ? this.cur : -1, you = this.human(e.p); this.roundNo = e.round; this.cur = e.p; this.sync(s); this.mark(); this.hops = 0; this.gains = false;
-        const set = () => { dice.hide(); hud.steps(null); board.unmark(); tokens.settle(); hud.turn(e.p, e.round); hud.busy(pl, t("Next up")); tokens.setActive(e.p, pl.chara); board.needs(v.stamps); const g = goal(v.pos, [...v.stamps, ...v.frozen]); board.target(g); this.quests(); this.guest(v.pos); this.radar(e.p, you); this.stand(e.p, SHOT.turn, SPOT[g]); st.cut(); };
+        const set = () => { dice.hide(); hud.steps(null); board.unmark(); tokens.settle(); hud.turn(e.p, e.round); hud.busy(pl, t("Next up")); tokens.setActive(e.p, pl.chara); board.needs(v.stamps); const g = goal(v.pos, [...v.stamps, ...v.frozen]); board.target(g); this.quests(); this.guest(v.pos); this.radar(e.p, you); const way = this.onward(v.pos, g); this.stand(e.p, SHOT.turn, way); void tokens.face(e.p, way, 0.01); st.cut(); };
         if (first) { const f = hud.focus(), w = this.shown[f], to = goal(w.pos, [...w.stamps, ...w.frozen]); await this.scene({ id: "round", mood: "round", over: `ROUND ${String(e.round).padStart(2, "0")}`, title: t("Round {n}", { n: e.round }), sub: near || (to === START ? t("Race home to START!") : t("Head for the stamp of {place}", { place: placeName(to) })), sec: PACE.round, more: true, mid: set }); }
         if (!you || !first) await this.scene({ id: "next", mood: "next", over: you ? "NEXT" : "NEXT PLAYER", title: turnOf(pl), art: h("div", { class: "pass" }, from >= 0 && from !== e.p ? this.portrait(from) : null, from >= 0 && from !== e.p ? h("i", { class: "g" }, ic("walk")) : null, this.portrait(e.p)), sec: you ? PACE.next : PACE.cpu, more: you, mid: set }, e.p);
         if (you) this.greet = true; break; }
@@ -159,7 +163,7 @@ export class Director {
       case "dice": { v.tired = false; sfx.roll(); await dice.roll(e.value, () => sfx.dice()); this.walk = e.value + (e.plus ?? 0); await this.scene({ id: "dice", mood: "turn", over: "DICE", title: e.plus ? `${e.value} + ${e.plus}` : String(e.value), sub: t("Walks {n}", { n: num(this.walk, "step") }), sec: PACE.number, mid: () => { dice.hide(); hud.busy(pl, t("Walks {n}", { n: num(this.walk, "step") })); hud.steps(this.walk); this.stand(e.p, SHOT.walk); st.cut(); } }, e.p); break; }
       case "back": { sfx.card(); await tokens.face(e.p, SPOT[this.ahead(s, e.p)]); break; }
       case "fork": { this.walk = e.left; this.stand(e.p, SHOT.fork); hud.steps(e.left); await this.sense(e.p); await st.wait(0.4); break; }
-      case "step": { v.pos = e.to; this.seen(pl, e.to); board.unmark(); if (!(this.hops % 3)) this.stand(e.p, SHOT.walk, SPOT[e.to]); await tokens.hop(e.p, e.from, e.to, this.hops++, (k) => board.bump(e.to, k), stepTime(this.walk)); board.bump(e.to, 0); hud.steps(e.left); if (BOARD[e.to].place) hud.where(e.to); this.guest(e.to); if (this.human(e.p)) this.radar(e.p, true); break; }
+      case "step": { v.pos = e.to; this.seen(pl, e.to); board.unmark(); this.stand(e.p, SHOT.walk, this.further(e.from, e.to)); await tokens.hop(e.p, e.from, e.to, this.hops++, (k) => board.bump(e.to, k), stepTime(this.walk)); board.bump(e.to, 0); hud.steps(e.left); if (BOARD[e.to].place) hud.where(e.to); this.guest(e.to); if (this.human(e.p)) this.radar(e.p, true); break; }
       case "stamp": { v.stamps.push(e.city); v.frozen = v.frozen.filter((k) => k !== e.city); sfx.goal(); up(); board.needs(v.stamps); this.burst(SPOT[placeId(e.city)], 40); const name = placeName(e.city); this.note(e.p, 6, t("Stamp of {place}!", { place: name }), "gold", { icon: "city", text: t("{n} of 6 stamps", { n: v.stamps.length }), tone: "gold" }, { pic: hud.stampPic(e.city), word: { over: "STAMP GET", title: t("Stamp collected!"), sub: `${name} · ${t("{n} of 6 stamps", { n: v.stamps.length })}`, art: h("img", { class: "sight", src: this.v.pic.sight(e.city), alt: "" }) } }); board.target(goal(v.pos, [...v.stamps, ...v.frozen])); const r = this.some(e.p, s); if (r >= 0) this.feel(r, "👏", s); break; }
       case "coins": { v.coins += e.delta; up(); (e.delta > 0 ? sfx.plus : sfx.minus)(); if (!this.gains && e.p === this.cur && e.delta > 0) this.note(e.p, 1, t("Coins found!"), "gold", { icon: "coin", text: t("Coins on the road"), chips: [chip("coin", "+" + e.delta, "gold")], tone: "gold" }); break; }
       case "land": { hud.steps(null); board.unmark(); tokens.settle(); hud.where(v.pos); this.guest(v.pos); await this.arrive(e.p, s); break; }
@@ -201,7 +205,7 @@ export class Director {
   /** Things that change without an event of their own */
   private sync(s: GameState) { s.players.forEach((p, i) => { const v = this.shown[i]; v.shield = p.shield > 0; v.revenge = p.revenge; v.cold = p.freeze > 0; v.bomb = p.bomb > 0; v.hero = structuredClone(p.hero); this.hud.refresh(i); }); }
   private ahead(s: GameState, p: number) { const q = s.players[p]; return leadsTo(q.from!, q.pos).ids[2] ?? q.pos; }
-  private closeUp(p: number, id: number) { void this.v.tokens.toCamera(p, 0.25); const { stage, tokens } = this.v, at = tokens.list[p].position; if (BOARD[id].place) { const c = scene(id, at); stage.shot(c, { ...SHOT.event, yaw: lean(c.clone().sub(at)) * 0.7 }); } else this.stand(p, { view: 2.5, pitch: 0.36 }); }
+  private closeUp(p: number, id: number) { void this.v.tokens.toCamera(p, 0.25); const { stage, tokens } = this.v, at = tokens.list[p].position; if (BOARD[id].place) { const c = scene(id, at); stage.shot(c, { ...SHOT.event, yaw: behind(c.clone().sub(at)) }); } else this.stand(p, { view: 2.2, pitch: 0.24 }); }
   private flash() { const f = h("div", { class: "flash" }); this.root.append(f); setTimeout(() => f.remove(), 400); }
   /** confetti */
   private burst(at: THREE.Vector3, n: number) {

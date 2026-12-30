@@ -1,3 +1,4 @@
+import { SPOT } from "./view/paths.ts";
 import { Grove } from "./view/grove.ts";
 import { curtain } from "./ui/curtain.ts";
 import { PACE } from "./pace.ts";
@@ -39,7 +40,7 @@ async function boot() {
   const title = () => { grove.on = true; grove.back(); snapshot(); document.body.classList.add("wood"); dice.hide(); board.target(null); board.signsOn = false; const wide = innerWidth > innerHeight; stage.inset(0, wide ? 0 : innerHeight * 0.12, wide ? 400 : 0, wide ? 0 : 380); stage.cruise(); stage.renderer.domElement.setAttribute("aria-label", t("3D world map. Drag to look around, pinch or scroll to zoom.")); titleScreen(ui, { faces, portrait, shoot, dress: (looks, me) => { tokens.setup([0, 1, 2, 3], [START, START, START, START], looks); grove.dress(me, looks[me]); }, sight: view.pic.sight, start: launch, setLang }); }, setLang = (l: Lang) => { useLang(l); saved.setLang(l); wear(); board.relabel(); title(); }, play = (p: PlayerSetup[], seed?: number): Director => { const d = new Director(ui, view, new LocalSession(p.map((x, i) => (x.kind === "human" ? { ...x, hero: hero(i) } : x)), minis.recent(), seed), title, () => { launch(p.map((x) => ({ ...x, gift: undefined }))); }); if (debug) (window as any).G.director = d; return d; };
   /** From the title, or after the results: the curtain closes, the trip is built behind it, and Round 1 follows */
   const launch = (p: PlayerSetup[]) => { let d: Director | null = null; grove.go(); void curtain.play({ id: "mission", mood: "signal", over: "MISSION", title: t("Collect 6 stamps"), sub: t("Then race back to START."), parts: [h("p", { class: "lore" }, t("Somewhere out there, a quiet signal is waiting."))], sec: PACE.mission, more: true, mid: () => { grove.on = false; document.body.classList.remove("wood"); d = play(p); stage.cut(); } }).then(() => d?.begin()); };
-  const debug = new URLSearchParams(location.search).has("debug"); if (debug) Object.assign(window, { G: { ...view, play: (p: PlayerSetup[], seed?: number) => { grove.on = false; document.body.classList.remove("wood"); const d = play(p, seed); d.begin(); return d; }, title, curtain } }); title(); stage.cut();
+  const debug = new URLSearchParams(location.search).has("debug"); if (debug) Object.assign(window, { G: { ...view, SPOT, play: (p: PlayerSetup[], seed?: number) => { grove.on = false; document.body.classList.remove("wood"); const d = play(p, seed); d.begin(); return d; }, title, curtain } }); title(); stage.cut();
 }
 
 const LOW = -60; // far below the map, where the horizon rule of the big camera does not apply

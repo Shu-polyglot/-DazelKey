@@ -4,11 +4,11 @@ import { CLOTH, HAIR, IRIS, PRESETS, SKIN, type Look } from "../avatar.ts";
 import { Kit } from "./kit.ts";
 import { clad, LOD, M, seg as segs } from "./matter.ts";
 
-/* A chibi person, 1 unit tall and about 2.4 heads high, feet at the origin, looking along +z.
+/* A chibi person, 1 unit tall and about 2.9 heads high, feet at the origin, looking along +z.
    Heads are modelled in "head units": chin at -1, crown at +1, then scaled down to HEAD / 2.
    Bodies are drawn with the proportions of a tall person and then squeezed part by part: every mesh and every joint gets the scale of its part, so nothing shears when a limb turns. */
-export const HEAD = 0.42; const HIP = 0.505, SHOULDER = 0.822, CHIN = 1 - 1 / 6.8;
-const LEG: V3 = [1.42, 0.47, 1.42], TORSO: V3 = [1.06, 0.97, 1.22], ARM: V3 = [1.42, 0.7, 1.42];
+export const HEAD = 0.348; const HIP = 0.505, SHOULDER = 0.822, CHIN = 1 - 1 / 6.8;
+const LEG: V3 = [1.3, 0.6, 1.3], TORSO: V3 = [1.1, 1.0, 1.16], ARM: V3 = [1.3, 0.8, 1.3];
 const UNIT = HEAD / 2;
 /** Every surface of a person: woven cloth, skin that lets a little light through, combed hair, leather */
 export const BODY = clad(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.8 }), true);
@@ -138,7 +138,7 @@ export function makeTraveler(ch: number, look: Look = PRESETS[ch]): THREE.Group 
   put(b, chest, TORSO);
 
   const REST = o === 2 ? 0.42 : 0.26, { head, eyes, lids } = makeHead(look, color, dark); head.position.y = 1 - HEAD - base; chest.add(head);
-  root.userData.limbs = { inner, chest, arms, elbows, legs, knees, head, eyes, lids, seed: look.quirk.seed, rest: REST, swing: bare ? 0.5 : 0.62 } satisfies Limbs; fuse(root, lids); (lids as THREE.Mesh).material = BODY; arms.forEach((a, i) => (a.rotation.z = (i ? 1 : -1) * REST)); elbows.forEach((e) => (e.rotation.x = -0.22)); return root;
+  root.userData.limbs = { inner, chest, arms, elbows, legs, knees, head, eyes, lids, seed: look.quirk.seed, rest: REST, swing: bare ? 0.42 : 0.5 } satisfies Limbs; fuse(root, lids); (lids as THREE.Mesh).material = BODY; arms.forEach((a, i) => (a.rotation.z = (i ? 1 : -1) * REST)); elbows.forEach((e) => (e.rotation.x = -0.22)); return root;
 
   function makeHead(l: Look, cloth: string, trim: string) {
     // turns around the top of the neck

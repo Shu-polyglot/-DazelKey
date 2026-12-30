@@ -6,16 +6,18 @@ import { site, wide } from "./board.ts";
 import { between, drive, rideWay, SPOT, trail } from "./paths.ts";
 import { damp, ease, SHOT, type Stage } from "./stage.ts";
 import { LOD } from "./matter.ts";
-import { CHARA, limbs, makeTraveler, type Limbs } from "./travelers.ts";
+import { limbs, makeTraveler, type Limbs } from "./travelers.ts";
 import { MODE } from "./look.ts";
 import { SEAT, vehicle } from "./vehicles.ts";
 
+/** Light on the ground around the traveler whose turn it is: a soft pool with one fine line, like a lantern */
+function halo() { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d")!, q = g.createRadialGradient(128, 128, 20, 128, 128, 126); q.addColorStop(0, "rgba(255,255,255,.62)"); q.addColorStop(0.45, "rgba(255,255,255,.30)"); q.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = q; g.fillRect(0, 0, 256, 256); g.strokeStyle = "rgba(255,255,255,.75)"; g.lineWidth = 2.5; g.beginPath(); g.arc(128, 128, 70, 0, 7); g.stroke(); g.lineWidth = 5; g.setLineDash([3, 33.6]); g.beginPath(); g.arc(128, 128, 80, 0, 7); g.stroke(); return new THREE.CanvasTexture(c); }
 /** Size on the map: a little taller than a door, so the travelers are the first thing to see */
 const S = 1.5, NEAR = [[-0.33, 0.2], [0.33, 0.2], [-0.33, -0.3], [0.33, -0.3]], WIDE = [[-0.5, 0.26], [0.5, 0.26], [-0.46, -0.46], [0.46, -0.46]];
 /** The travelers on the map: where they stand, how they face, hop, ride and cheer */
 export class Tokens {
-  private stage: Stage; list: THREE.Group[] = []; private at: number[] = []; private yaw: number[] = []; private t = 0; active = -1; private busy = -1; private mark = new THREE.Group(); private ring: THREE.Mesh; private ink = new THREE.MeshBasicMaterial({ color: "#fff", toneMapped: false });
-  constructor(stage: Stage) { this.stage = stage; this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.04, 8, 40).rotateX(Math.PI / 2), this.ink); this.mark.add(this.ring, new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.24, 4).rotateX(Math.PI), this.ink)); this.mark.visible = false; stage.scene.add(this.mark); stage.every((dt) => this.idle(dt)); }
+  private stage: Stage; list: THREE.Group[] = []; private at: number[] = []; private yaw: number[] = []; private t = 0; active = -1; private busy = -1; private mark = new THREE.Group(); private ring: THREE.Mesh; private ink = new THREE.MeshBasicMaterial({ color: "#ffd98a", toneMapped: false });
+  constructor(stage: Stage) { this.stage = stage; this.ring = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: halo(), color: "#ffc766", transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, fog: false })); this.ring.renderOrder = 3; this.mark.add(this.ring, new THREE.Mesh(new THREE.OctahedronGeometry(0.075).scale(0.75, 1.5, 0.75), this.ink)); this.mark.visible = false; stage.scene.add(this.mark); stage.every((dt) => this.idle(dt)); }
   /** two travelers trade places */
   async swap(p: number, q: number, a: number, b: number) { const g = this.list[p], k = this.list[q], x = g.position.clone(), y = k.position.clone(); this.at[p] = b; this.at[q] = a; await this.stage.tween(0.9, (t) => { const e = ease.io(t), up = Math.sin(t * Math.PI) * 2.4; g.position.lerpVectors(x, y, e); k.position.lerpVectors(y, x, e); g.position.y += up; k.position.y += up * 0.7; g.rotation.y = this.yaw[p] + e * Math.PI * 4; k.rotation.y = this.yaw[q] - e * Math.PI * 4; }); this.layout(); }
   setup(charas: number[], pos: number[], looks: (Look | undefined)[] = []) { this.clear(); LOD.k = this.stage.lite ? 0.55 : 0.9; this.list = charas.map((c, i) => { const g = makeTraveler(c, looks[i]); g.traverse((o) => (o.frustumCulled = false)); this.stage.scene.add(g); return g; }); LOD.k = 1; this.at = [...pos]; this.yaw = charas.map(() => 0); this.layout(); }
@@ -27,7 +29,7 @@ export class Tokens {
   /** turn toward a point, so the traveler looks where they are going */
   async face(p: number, to: THREE.Vector3, sec = 0.2) { const g = this.list[p], a = this.yaw[p], d = Math.atan2(to.x - g.position.x, to.z - g.position.z); const b = a + Math.atan2(Math.sin(d - a), Math.cos(d - a)); this.yaw[p] = b; await this.stage.tween(sec, (t) => (g.rotation.y = a + (b - a) * ease.out(t))); }
   /** turn round to the camera */
-  toCamera(p: number, turn = 0) { const g = this.list[p]; return this.face(p, new THREE.Vector3(g.position.x + Math.sin(turn), 0, g.position.z + Math.cos(turn)), 0.3); }
+  toCamera(p: number, turn = 0) { const g = this.list[p]; return this.face(p, new THREE.Vector3(g.position.x + Math.sin(turn + this.stage.yaw), 0, g.position.z + Math.cos(turn + this.stage.yaw)), 0.3); }
   /** up = 0: standing. up = 1: both arms in the air */
   private pose(g: THREE.Object3D, up: number) { const l = limbs(g); l.arms.forEach((a, i) => a.rotation.set(-up * 0.4, 0, (i ? 1 : -1) * (l.rest + up * (2.5 - l.rest)))); l.elbows.forEach((e) => (e.rotation.x = -0.22 - up * 0.35)); l.legs.forEach((a, i) => (a.rotation.x = -up * (i ? 0.5 : 0.15))); l.knees.forEach((k, i) => (k.rotation.x = up * (i ? 0.95 : 0.3))); l.head.rotation.x = -up * 0.16; l.chest.rotation.set(0, 0, 0); l.inner.position.set(0, 0, 0); }
   /** One stride per space, so the feet keep pace with the ground: the leg on the ground moves back exactly as fast as the body goes on. c = 0..1 */
@@ -48,7 +50,7 @@ export class Tokens {
   async ride(p: number, mode: Mode, from: number, to: number) {
     const g = this.list[p], w = rideWay(mode, from, to), v = vehicle(mode), [sy, sz] = SEAT[mode], level = mode === "balloon", big = mode === "balloon" ? 1.25 : 1.5, line = trail(w, MODE[mode].color, 0.07, true, 0.06); this.stage.scene.add(v, line); this.busy = p; const a = g.position.clone(); drive(v, w, 0.002, level); v.scale.setScalar(0.01);
     await this.stage.tween(0.35, (t) => { v.scale.setScalar(big * ease.out(t)); g.position.copy(a); g.position.y += Math.sin(t * Math.PI) * 0.8 + sy * big * t; g.scale.setScalar(S * (1 - 0.35 * t)); }); (mode === "plane" ? sfx.jet : mode === "ferry" ? sfx.horn : mode === "train" ? sfx.whistle : sfx.card)(); this.at[p] = to; if (this.at.includes(from)) this.layout(p);
-    const d = SPOT[to].clone().sub(SPOT[from]); this.stage.shot(() => v.position, { ...SHOT.ride, yaw: lean(d) }); const up = new THREE.Vector3();
+    const d = SPOT[to].clone().sub(SPOT[from]); this.stage.shot(() => v.position, { ...SHOT.ride, yaw: behind(d) }); const up = new THREE.Vector3();
     await this.stage.tween(Math.min(3.2, 1.3 + w.len * 0.075), (t) => { const e = 0.002 + ease.io(t) * 0.996; drive(v, w, e, level); if (level) v.position.y += Math.sin(t * 9) * 0.05; (line.material as THREE.ShaderMaterial).uniforms.time.value = t * 4; g.quaternion.copy(v.quaternion); up.set(0, sy * big, sz * big).applyQuaternion(v.quaternion); g.position.copy(v.position).add(up); });
     this.yaw[p] = 0; const b = g.position.clone(), c = this.spot(p); g.rotation.set(0, 0, 0); await this.stage.tween(0.35, (t) => { v.scale.setScalar(Math.max(0.01, big * (1 - ease.out(t)))); g.position.copy(b).lerp(c, t); g.position.y += Math.sin(t * Math.PI) * 0.7; g.scale.setScalar(S * (0.65 + 0.35 * t)); }); this.stage.scene.remove(v, line); line.geometry.dispose(); (line.material as THREE.Material).dispose(); (v.children[0] as THREE.Mesh).geometry.dispose(); this.busy = -1; this.layout();
   }
@@ -66,13 +68,13 @@ export class Tokens {
     l.arms.forEach((a, i) => D(a.rotation, br * 0.015, 0, (i ? 1 : -1) * (l.rest + br * 0.012))); l.elbows.forEach((e) => D(e.rotation, -0.22, 0, 0)); l.legs.forEach((a, i) => { const rel = (i ? -1 : 1) * sh, bend = Math.max(0, rel) * 0.1; D(a.rotation, -bend * 0.6, 0, -sh * 0.018); D(l.knees[i].rotation, bend, 0, 0); });
   }
   private idle(dt: number) {
-    this.t += dt; this.list.forEach((g, p) => { const l = limbs(g); this.live(l, dt); if (p !== this.busy) this.stand(l, dt); });
-    const a = this.list[this.active]; this.mark.visible = !!a; if (a) { this.mark.position.copy(a.position); this.ring.visible = this.busy < 0; this.ring.position.y = 0.04; this.ring.scale.setScalar((a.scale.x / S) * (1.15 + Math.sin(this.t * 4) * 0.06)); const c = this.mark.children[1]; c.position.y = a.scale.y * 1.12 + 0.24 + Math.sin(this.t * 5) * 0.06; c.rotation.y = this.t * 2; c.scale.setScalar(Math.max(1, this.stage.dist * 0.05)); }
+    this.t += dt; this.list.forEach((g, p) => { const l = limbs(g); this.live(l, dt); if (p !== this.busy) this.stand(l, dt); g.visible = p === this.active || p === this.busy || this.active < 0 || !this.stage.close(g.position.x, g.position.y + 0.6, g.position.z); });
+    const a = this.list[this.active]; this.mark.visible = !!a; if (a) { this.mark.position.copy(a.position); this.ring.position.y = 0.05; (this.ring.material as THREE.MeshBasicMaterial).opacity = 0.62 + 0.16 * Math.sin(this.t * 2.1); this.ring.scale.setScalar((a.scale.x / S) * (1 + Math.sin(this.t * 2.1) * 0.03)); const c = this.mark.children[1]; c.position.y = a.scale.y * 1.12 + 0.24 + Math.sin(this.t * 5) * 0.06; c.rotation.y = this.t * 2; c.scale.setScalar(Math.max(1, this.stage.dist * 0.07)); }
   }
-  setActive(p: number, chara = 0) { this.active = p; if (p >= 0) this.ink.color.set(CHARA[chara].color); }
+  setActive(p: number, _chara = 0) { this.active = p; /* on phones only the traveler in the middle of the picture throws a real shadow */ if (this.stage.lite) this.list.forEach((g, i) => g.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) { m.userData.cast ??= m.castShadow; m.castShadow = m.userData.cast && (p < 0 || i === p); } })); }
   clear() { this.active = this.busy = -1; this.list.forEach((g) => { this.stage.scene.remove(g); g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }); this.list = []; }
 }
-/** The camera turns a little toward the way ahead, never more than 25 degrees */
-export const lean = (d: THREE.Vector3) => { const l = Math.hypot(d.x, d.z); return l < 0.01 ? 0 : -0.42 * (d.x / l); };
+/** The camera stands behind the traveler and looks the way ahead */
+export const behind = (d: THREE.Vector3) => (Math.hypot(d.x, d.z) < 0.01 ? 0 : Math.atan2(-d.x, -d.z));
 /** Between a place and its landmark: the centre of an event close-up */
 export const scene = (id: number, who: THREE.Vector3) => { const s = site(id); return s.setY(s.y + 0.45).lerp(who.clone().setY(who.y + 0.5), 0.5); };
