@@ -11,7 +11,9 @@ a{color:inherit}
 .stage{position:fixed;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;background:radial-gradient(60vmax 60vmax at 50% 50%,rgba(255,255,255,.2),transparent 70%)}
 .stage.drag{cursor:grabbing}
 .logo{position:absolute;z-index:9;left:var(--pad);top:max(20px,env(safe-area-inset-top));font:400 20px/44px Display,sans-serif}
-.about{position:absolute;z-index:9;right:var(--pad);top:max(20px,env(safe-area-inset-top));height:44px;font-size:13px;text-decoration:underline;text-underline-offset:5px}
+.tools{position:absolute;z-index:9;right:var(--pad);top:max(20px,env(safe-area-inset-top));display:flex;align-items:center;gap:18px}
+.lang{display:flex;margin-right:-8px}.lang button{width:40px;height:44px;font:400 14px/44px Display,sans-serif;opacity:.55}.lang button[aria-pressed=true]{opacity:1;text-decoration:underline;text-decoration-thickness:2.5px;text-underline-offset:6px}
+.about{height:44px;white-space:nowrap;font-size:13px;text-decoration:underline;text-underline-offset:5px}
 .slide{position:absolute;inset:0;visibility:hidden}
 .word{position:absolute;left:0;right:0;top:19%;display:flex;justify-content:center;font:400 100px/1 Display,Impact,sans-serif;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;padding:.04em 0 .1em;translate:0 -50%}
 .word span{display:block;will-change:transform}
@@ -39,6 +41,8 @@ dialog h2{font:400 20px/1.5 Display,sans-serif;margin-bottom:14px}
 dialog p{font-size:14px;margin-bottom:12px}
 #credit{font-size:12px}
 #close{height:46px;padding:0 26px;background:#2A1509;color:#FFF6E8;margin-top:8px}
+@media (max-width:420px){.logo{font-size:17px}.about{font-size:12px}.tools{gap:8px}.lang button{width:36px}}
+@media (max-width:370px){.logo{font-size:15px}.about{font-size:11px}.tools{gap:2px}.lang button{width:32px}}
 @media (max-width:760px),(max-aspect-ratio:4/5){
   .word{top:24%}
   .info{bottom:calc(max(74px,10vh) + var(--safe))}

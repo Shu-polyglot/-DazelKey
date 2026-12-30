@@ -13,7 +13,10 @@
 <body>
 <main class="stage" id="stage" aria-roledescription="カルーセル" aria-label="6つのバーガー">
   <h1 class="logo">SMASH &amp; CO.</h1>
-  <button class="about" id="about">このサイトについて</button>
+  <div class="tools">
+    <button class="about" id="about" data-t="about">このサイトについて</button>
+    <div class="lang" role="group" aria-label="言語 / Language"><button data-lang="ja" lang="ja" aria-label="日本語">JP</button><button data-lang="en" lang="en" aria-label="English">EN</button></div>
+  </div>
   <div id="slides"></div>
   <button class="arrow" id="prev" aria-label="前のバーガー"><svg viewBox="0 0 32 32"><path d="M20 5 9 16l11 11"/></svg></button>
   <button class="arrow" id="next" aria-label="次のバーガー"><svg viewBox="0 0 32 32"><path d="m12 5 11 11-11 11"/></svg></button>
@@ -21,11 +24,11 @@
   <p class="sr" aria-live="polite" id="live"></p>
 </main>
 <dialog id="dlg" aria-labelledby="dt">
-  <h2 id="dt">このサイトについて</h2>
-  <p>制作例として作ったサンプルサイトです。店舗、メニュー、価格はすべて架空で、注文はできません。写真はイメージです。</p>
-  <p>制作：<a href="https://dazelkey-ai.vercel.app" target="_blank" rel="noopener">DazelKey AI</a></p>
-  <p id="credit"></p>
-  <button id="close">閉じる</button>
+  <h2 id="dt" data-t="about">このサイトについて</h2>
+  <p data-t="about1">制作例として作ったサンプルサイトです。店舗、メニュー、価格はすべて架空で、注文はできません。写真はイメージです。</p>
+  <p><span data-t="made">制作：</span><a href="https://dazelkey-ai.vercel.app" target="_blank" rel="noopener">DazelKey AI</a></p>
+  <p id="credit" data-t="credit"></p>
+  <button id="close" data-t="close">閉じる</button>
 </dialog>
 <script src="/gsap.min.js"></script>
 <script src="/data.js"></script>
