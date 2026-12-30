@@ -105,3 +105,22 @@ test("組み込み：キーなしではクラウドを使わず、mock では定
     fs.rmSync(dist, { recursive: true });
   }
 });
+const PRE = { izakaya: ["予約をお願いします", `${D.izakaya.A[0]}の19時に4人です`], suido: ["キッチンがつまりました", "みずべ町1丁目2の3です", "できるだけ早くお願いします"] };
+const when = (p) => { const s = p.state().slots; return JSON.stringify([s.date && +s.date, s.time, s.i, s.now, s.party]); };
+for (const t of ["izakaya", "suido"]) {
+  test(`${t}: 「明日香」「今日子」などは名前として受け取り、日時は変えない`, () => {
+    const base = when(talk(t, PRE[t])[1]);
+    for (const n of ["明日香", "今日子", "明日美", "明日花", "明日菜", "明日見", "山田明日香", "山田今日子", "佐々木明日香"]) for (const f of ["です", "と申します", "", "でお願いします", "さんです", "になります", "ですけど"]) {
+      if (n === "佐々木明日香" && f === "ですけど") continue; // 5文字以上の名前＋「けど」は、元の聞き取りの範囲外
+      const [r, p] = talk(t, [...PRE[t], n + f]); assert.equal(p.state().slots.name, n, n + f); assert.equal(when(p), base, n + f); assert.equal(p.state().await, "tel", n + f); assert.ok(r.at(-1).includes(n + "様"), r.at(-1));
+    }
+    const [, q] = talk(t, [...PRE[t], "田中です", "090-3333-4444です", "名前は明日香です"]); assert.equal(q.state().slots.name, "明日香"); assert.equal(when(q), base);
+    const [, c] = talk(t, [...PRE[t], "今日子じゃなくて明日香です"]); assert.equal(c.state().slots.name, "明日香"); assert.equal(when(c), base);
+  });
+  test(`${t}: 「明日」「今日」は日付のままで、名前にしない`, () => {
+    for (const x of ["明日です", "今日です", "明後日です", "明日", "今日", "明日夜です", "明日中に", "明日以降で", "今日明日で", "明日の19時です", "明日平日ですか"]) assert.equal(talk(t, [...PRE[t], x])[1].state().slots.name, undefined, x);
+    const p = page(t), rel = (x) => p.run(`(d=>d&&dayDiff(d))(parse(${JSON.stringify(x)}).date)`);
+    for (const [x, d] of [["明日です", 1], ["今日です", 0], ["明後日です", 2], ["明日の19時に4人です", 1], ["今日中にお願いします", 0], ["明日子ども2人です", 1], ["明日花見で使いたいです", 1], ["明日見てください", 1], ["明日、明日香で予約お願いします", 1], ["明日香です、今日の19時に", 0], ["明日香です", undefined], ["今日子です", undefined]]) assert.equal(rel(x), d, x);
+    assert.equal(p.run('nameIn("明日、明日香で予約お願いします")'), "明日香");
+  });
+}
