@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { BOARD, TALL } from "../core/board.ts";
+import { plan } from "./plan.ts";
 import { SITES, U, WIDE } from "./site.ts";
 
 /** Half of the map from north to south, in map units */
@@ -20,9 +21,10 @@ function noise() {
 function baked(trees: [THREE.Vector3, number][], roads: THREE.Vector3[][], lite: boolean, JUNGLES: [number, number, number, number][]) {
   const W = lite ? 2048 : 4096, k = W / WIDE, H = Math.round(HALF * 2 * k), c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d")!; g.fillStyle = "#000"; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "lighter";
   const X = (x: number) => (x / WIDE + 0.5) * W, Y = (z: number) => (z / HALF / 2 + 0.5) * H, blob = (x: number, z: number, r: number, core: number, col: string, a: number) => { const q = g.createRadialGradient(X(x), Y(z), 0, X(x), Y(z), r * k); q.addColorStop(0, `rgba(${col},${a})`); q.addColorStop(core, `rgba(${col},${a})`); q.addColorStop(core + (1 - core) * 0.45, `rgba(${col},${a * 0.35})`); q.addColorStop(1, `rgba(${col},0)`); g.fillStyle = q; g.fillRect(X(x) - r * k, Y(z) - r * k, r * k * 2, r * k * 2); };
-  g.lineCap = g.lineJoin = "round"; for (const [w, a] of [[0.86, 0.1], [0.68, 0.16], [0.54, 0.24]]) { g.strokeStyle = `rgba(255,0,0,${a})`; g.lineWidth = w * k; for (const P of roads) { g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(X(p.x), Y(p.z)) : g.moveTo(X(p.x), Y(p.z)))); g.stroke(); } }
-  for (const s of BOARD) { const r = s.kind === "start" ? 1.02 : s.kind === "city" ? 0.84 : s.kind === "stop" ? 0.72 : 0.54; blob(s.lon * U, -s.lat * TALL * U, r * 1.55, 0.58, "255,0,0", 0.75); }
+  g.lineCap = g.lineJoin = "round"; for (const [w, a] of [[1.12, 0.1], [0.94, 0.16], [0.8, 0.24]]) { g.strokeStyle = `rgba(255,0,0,${a})`; g.lineWidth = w * k; for (const P of roads) { g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(X(p.x), Y(p.z)) : g.moveTo(X(p.x), Y(p.z)))); g.stroke(); } }
+  for (const s of BOARD) { const r = s.place ? 1.4 : 0.3; blob(s.lon * U, -s.lat * TALL * U, r * 1.55, 0.58, "255,0,0", 0.75); }
   for (const [x, z] of SITES) blob(x, z, 1.62, 0.6, "255,0,0", 0.85);
+  for (const l of plan().lots) blob(l.x, l.z, l.r * 1.75, 0.5, "255,0,0", l.kind === "field" ? 0.35 : 0.8); for (const p of plan().props) blob(p.x, p.z, 0.5, 0.35, "255,0,0", 0.7);
   for (const [v, s] of trees) { blob(v.x + 0.03 * s, v.z - 0.03 * s, 0.46 * s, 0.3, "255,0,0", 0.85); blob(v.x, v.z, 1.35, 0.1, "0,255,0", 0.5); }
   for (const [lon, lat, w, h] of JUNGLES) { const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, "rgba(0,0,255,1)"); q.addColorStop(0.7, "rgba(0,0,255,.8)"); q.addColorStop(1, "rgba(0,0,255,0)"); g.save(); g.translate(X(lon * U), Y(-lat * TALL * U)); g.scale(w * 1.15 * U * k, h * 1.15 * TALL * U * k); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); } // B = rainforest
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
@@ -48,7 +50,7 @@ export function surfaces(info: THREE.Texture, time: { value: number }, trees: [T
   // sea: the soft shelf (alpha of info) carries the depth, the crisp mask the shore line
   const sea = make("sea", { roughness: 0.3, metalness: 0 }, `
     bool out_=q.x<0.||q.x>1.||q.y<0.||q.y>1.; vec4 k=out_?vec4(0.):texture2D(info,q); float b=out_?0.:texture2D(marks,q).r; vec4 n1=texture2D(grain,wp.xz*.03+time*.0012),n2=texture2D(grain,wp.xz*.24+vec2(time*.011,-time*.007));
-    float a=n1.r-.5,f=n2.g-.5,d=k.a+a*.10+f*.03; vec3 c=mix(${lin("#123c58")},${lin("#174B68")},smoothstep(-.02,.1,d)); c=mix(c,${lin("#2a7489")},smoothstep(.05,.24,d)); c=mix(c,${lin("#3C9EAA")},smoothstep(.2,.46,d)); c=mix(c,${lin("#7fbdb4")},.7*smoothstep(.2,.42,k.r+f*.05));
+    float a=n1.r-.5,f=n2.g-.5,d=k.a+a*.10+f*.03; vec3 c=mix(${lin("#12507a")},${lin("#1a6c97")},smoothstep(-.02,.1,d)); c=mix(c,${lin("#2a93ab")},smoothstep(.05,.24,d)); c=mix(c,${lin("#46bfc0")},smoothstep(.2,.46,d)); c=mix(c,${lin("#7fbdb4")},.7*smoothstep(.2,.42,k.r+f*.05));
     float w=.375+.014*sin(time*.8+wp.x*.7+wp.z*.5),foam=smoothstep(.04,.008,abs(k.r+f*.05-w))*smoothstep(-.2,.06,f+a*.4); foam+=.45*smoothstep(.03,.005,abs(k.r+f*.06-w+.13))*smoothstep(0.,.2,f);
     c=mix(c,${lin("#eef4ef")},min(1.,foam)*.62); diffuseColor.rgb=c*1.35*(1.-.35*b);`,
     `vec2 s1=texture2D(grain,wp.xz*.16+vec2(time*.012,time*.006)).ba-.5,s2=texture2D(grain,wp.xz*.43+vec2(-time*.016,time*.013)).ba-.5; normal=normalize(normal+(viewMatrix*vec4((s1.x+s2.x*.7)*.34,0.,(s1.y+s2.y*.7)*.34,0.)).xyz);`,

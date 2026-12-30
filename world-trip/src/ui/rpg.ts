@@ -1,6 +1,6 @@
-import { fromConfig, PRESETS, type Look, type Part } from "../avatar.ts";
+import { localLook, type Look } from "../avatar.ts";
 import { AREA_OF, ITEMS, NEAR_OF, region, REGION_OF, REGIONS, type Item, type RegionKey } from "../core/regions.ts";
-import { bagSize, FRIEND, GEAR, levelOf, localIn, MAIN, MAX_LEVEL, MAX_SIDE, questOf, SIDE, xpFor, type Doing, type Hero, type Local, type Quest } from "../core/rpg.ts";
+import { bagSize, FRIEND, GEAR, levelOf, localIn, MAIN, MAX_LEVEL, MAX_SIDE, questOf, SIDE, xpFor, type Doing, type Hero, type Quest } from "../core/rpg.ts";
 import { lang, num, t } from "../i18n.ts";
 import type { Glyph } from "../view/look.ts";
 import { h, ic, type Child } from "./dom.ts";
@@ -9,8 +9,7 @@ import { placeName } from "./names.ts";
 
 export const ITEM_ICON: Record<Item, Glyph> = { gear: "umbrella", boots: "walk", ticket: "pass", snack: "snack", charm: "star", map: "chart", sweets: "gift" };
 export const itemChip = (k: Item, cls = "ink", pre = "") => h("span", { class: "chip " + cls }, ic(ITEM_ICON[k]), pre + t(ITEMS[k].name));
-const ORDER: Part[] = ["body", "face", "skin", "hair", "hairColor", "eyes", "eyeColor", "brows", "mouth", "extra", "outfit", "outfitColor"];
-export const localLook = (l: Local): Look => fromConfig({ ...Object.fromEntries(ORDER.map((k, i) => [k, l.look[i]])), wear: 0 }, PRESETS[0])!;
+export { localLook };
 export const monthName = (m: number) => new Date(2024, m - 1, 15).toLocaleDateString(lang() === "ja" ? "ja-JP" : "en-GB", { month: "long" });
 /** Where on earth a space is: sea, desert or range if it lies in one, else the closest named place, and the region */
 export const whereIs = (pos: number) => { const a = AREA_OF[pos], r = t(region(REGION_OF[pos]).name); return `${a ? t(a.name) : t("near {n}", { n: placeName(NEAR_OF[pos]) })} · ${r}`; };
@@ -24,7 +23,7 @@ export interface Traveler { name: string; face: string; hero: Hero }
 /** Level, quests, bag and friends of everyone on this device */
 export function journal(root: HTMLElement, all: Traveler[], face: (l: Look) => string, at = 0) {
   const s = sheet(root, t("Travel journal"), "journal", (b) => {
-    const h0 = all[at].hero, l = levelOf(h0.xp), a = xpFor(l), z = xpFor(l + 1), side = h0.done.filter((k) => !k.startsWith("main-")), add = (...k: Child[]) => b.append(...k.filter((x): x is Node => !!x)); if (all.length > 1) add(h("div", { class: "tabs" }, ...all.map((x, i) => btn("tab face", () => { at = i; s.redraw(); }, [h("img", { src: x.face, alt: "" }), h("b", {}, x.name)], { "aria-pressed": String(i === at), style: "--m:#8a5cf0" }))));
+    const h0 = all[at].hero, l = levelOf(h0.xp), a = xpFor(l), z = xpFor(l + 1), side = h0.done.filter((k) => !k.startsWith("main-")), add = (...k: Child[]) => b.append(...k.filter((x): x is Node => !!x)); if (all.length > 1) add(h("div", { class: "tabs" }, ...all.map((x, i) => btn("tab face", () => { at = i; s.redraw(); }, [h("img", { src: x.face, alt: "" }), h("b", {}, x.name)], { "aria-pressed": String(i === at), style: "--m:#13697f" }))));
     add(h("div", { class: "lvl" }, h("img", { src: all[at].face, alt: "" }), h("div", {}, h("p", {}, h("b", { "data-level": l }, t("Level {n}", { n: l })), h("small", {}, l < MAX_LEVEL ? t("{n} XP to level {l}", { n: z - h0.xp, l: l + 1 }) : t("highest level"))), h("div", { class: "meter" }, h("i", { style: `width:${l < MAX_LEVEL ? ((h0.xp - a) / (z - a)) * 100 : 100}%` })), l < MAX_LEVEL ? h("small", {}, t("At level {n}: {x}", { n: l + 1, x: levelText(l + 1) })) : null)),
       h("p", { class: "note" }, t("Levels bring looks, choices and one card. They never make anyone walk faster. All of this is kept on this device.")),
       h("h3", {}, t("Main quest"), " ", h("small", {}, `${MAIN.filter((q) => h0.done.includes(q.id)).length}/${MAIN.length}`)), h0.main ? card(questOf(h0.main.id), h0.main, "") : h("p", { class: "note luck" }, t("You finished the whole story. The world knows your name!")),

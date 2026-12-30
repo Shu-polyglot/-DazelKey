@@ -32,6 +32,7 @@ Live: https://gurutto-world.vercel.app
 - `mini-test.html` test page for the mini-games (`npm run dev`, not part of the build)
 - `src/director.ts` turns game events into scenes: camera, travelers, messages
 - `src/view` land, board, landmarks, vehicles, travelers, die, camera
+- `src/pace.ts` how long each message and move takes
 - `src/ui` title, HUD, help, tutorial, panels, mini-game window, results
 
 To add a place: one entry in `PLACES`, its roads in `ROADS`, a story in `events.ts` and a model in `landmarks.ts`.

@@ -3,7 +3,7 @@ import { t } from "../i18n.ts";
 import type { Mode, SpaceKind } from "../core/types.ts";
 
 /* The color code of the whole game, used by the board, the map lines and the buttons. See DESIGN_BRIEF.md */
-export const FONT = '"Grandstander Variable",sans-serif', INK = "#2b2350";
+export const FONT = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",Georgia,serif', INK = "#2b2350";
 export const KIND: Record<SpaceKind, { label: string; color: string; dark: string; ink: string }> = {
   start: { label: "START", color: "#ff5f8f", dark: "#c93263", ink: "#ffffff" }, city: { label: "STAMP", color: "#ff8a1f", dark: "#c55f00", ink: "#ffffff" }, stop: { label: "PLACE", color: "#4a5b8c", dark: "#2f3c66", ink: "#ffffff" },
   bonus: { label: "COINS", color: "#ffc72e", dark: "#c98a00", ink: "#4b2f00" }, chance: { label: "CHANCE", color: "#8a5cf0", dark: "#5f34c4", ink: "#ffffff" }, market: { label: "MARKET", color: "#1f9d63", dark: "#0f6f42", ink: "#ffffff" },
@@ -60,6 +60,13 @@ export const GLYPH = {
   all: "M8 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.5 1a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8 12.5c-3.5 0-6 2-6 5V20h12v-2.5c0-3-2.5-5-6-5zm8.5 0c-.6 0-1.2.1-1.7.3 1 1.2 1.7 2.8 1.7 4.7V20H22v-2.5c0-3-2-5-5.5-5z",
 } as const;
 export type Glyph = keyof typeof GLYPH;
+
+/** A stepping stone in the road: only the icon, in a quiet colour. What it does is told beside it, in the dock and in the guide. */
+export function drawStep(kind: SpaceKind, size = 128, c = document.createElement("canvas")) {
+  c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind], harsh = (EXTREME as readonly string[]).includes(kind); g.scale(size / 256, size / 256); g.fillStyle = "#e9ddc2"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 100, 0, 7); g.fill(); g.fillStyle = "rgba(90,70,45,.16)"; g.fill();
+  if (isSpecial(kind)) { g.lineWidth = 10; g.strokeStyle = harsh ? "#ffd23e" : "#ffffff"; g.setLineDash(harsh ? [22, 20] : [14, 13]); g.beginPath(); g.arc(128, 128, 90, 0, 7); g.stroke(); }
+  g.fillStyle = k.ink; g.translate(128, 128); g.scale(5.6, 5.6); g.translate(-12, -12); g.fill(new Path2D(GLYPH[kind === "bonus" ? "coin" : kind]), "evenodd"); return c;
+}
 
 /** The top of a tile: icon plus one word. A dashed ring = uncertain, warning stripes = harsh. */
 export function drawFace(kind: SpaceKind, size = 256, c = document.createElement("canvas")) {

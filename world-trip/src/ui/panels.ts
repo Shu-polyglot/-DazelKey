@@ -22,7 +22,7 @@ export function passportSheet(root: HTMLElement, sight: Sight) {
 export function dailySheet(root: HTMLElement, sight: Sight) {
   return sheet(root, t("Today's discovery"), "", (b) => {
     const d = daily(), p = PLACES.find((x) => x.key === d.key)!, name = t(p.name); b.append(h("div", { class: "today" + (d.found ? " on" : "") }, h("img", { src: sight(d.key), alt: "" }), h("div", {}, h("h2", {}, name), h("p", {}, d.found ? t("You found it today.") : t("Pass through or stop at {place} in any game today to find it.", { place: name })), d.found ? h("p", { class: "fact" }, t(FACTS[d.key])) : null)),
-      h("p", { class: "note" }, t("Just for fun: it has no effect on the game. If you miss a day, nothing is lost, nothing is reset, and every place comes round again within {n} days.", { n: DAILY.length })), h("p", { class: "lab" }, t("Discoveries so far: {n} of {all}", { n: d.all.length, all: DAILY.length })), d.all.length ? h("h3", {}, t("Your discoveries")) : null as unknown as Node, h("ul", { class: "facts" }, ...d.all.map((k) => h("li", {}, h("img", { src: sight(k), alt: "" }), h("span", {}, h("b", {}, t(PLACES.find((x) => x.key === k)!.name) + " "), t(FACTS[k]))))));
+      h("p", { class: "note" }, t("Just for fun: it has no effect on the game. If you miss a day, nothing is lost, nothing is reset, and every place comes round again within {n} days.", { n: DAILY.length })), h("p", { class: "lab" }, t("Discoveries so far: {n} of {all}", { n: d.all.length, all: DAILY.length })), d.all.length ? h("h3", {}, t("Your discoveries")) : "", h("ul", { class: "facts" }, ...d.all.map((k) => h("li", {}, h("img", { src: sight(k), alt: "" }), h("span", {}, h("b", {}, t(PLACES.find((x) => x.key === k)!.name) + " "), t(FACTS[k]))))));
   });
 }
 

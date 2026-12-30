@@ -1,4 +1,4 @@
-import { GEAR, levelOf } from "./core/rpg.ts";
+import { GEAR, levelOf, type Local } from "./core/rpg.ts";
 
 /* The look of a traveler as plain numbers. The 3D figure on the board and every portrait are built from it, so they always match.
    Everything is picked from the lists below; there is no photo and no free color. */
@@ -46,3 +46,7 @@ export const lookKey = (l: Look) => PARTS.map((k) => l[k]).join("-") + "/" + l.q
 /** Accessories have to be earned; nobody wears one above their level */
 export const wearable = (l: Look, xp: number): Look => (GEAR[l.wear].level <= levelOf(xp) ? l : { ...l, wear: 0 });
 export function randomLook(rnd: () => number = Math.random, level = 1): Look { const l = {} as Look; for (const k of PARTS) l[k] = Math.floor(rnd() * SIZE[k]); if (rnd() < 0.55) l.extra = 0; if (GEAR[l.wear].level > level) l.wear = 0; l.quirk = quirk(1 + Math.floor(rnd() * 1e9)); return l; }
+
+/** What a local looks like, from the short list of numbers in core/rpg.ts */
+const ORDER: Part[] = ["body", "face", "skin", "hair", "hairColor", "eyes", "eyeColor", "brows", "mouth", "extra", "outfit", "outfitColor"];
+export const localLook = (l: Local): Look => fromConfig({ ...Object.fromEntries(ORDER.map((k, i) => [k, l.look[i]])), wear: 0 }, PRESETS[0])!;

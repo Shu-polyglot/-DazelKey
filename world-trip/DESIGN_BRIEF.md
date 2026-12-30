@@ -36,7 +36,7 @@ Step of 4 px: 4, 8, 12, 16, 24. Dock padding 12, gaps 8. Tap targets are at leas
 | Smallest label | 12 / 800 |
 
 ## Color code
-Ink `#2b2350` on white for all text. A color always means the same thing.
+Ink `#1f2d47` on parchment `#fffaeb` for all text. Gold is only for rewards and important events, green for success, red for danger, grey for side notes. A color always means the same thing.
 - **Travelers:** Rosa coral, Finn teal, Nia violet, Otto yellow.
 - **Spaces and events:** bonus gold, chance violet, market green, rest blue, festival coral, city orange, START pink, hot spot red and gold.
 - **Transport:** bus orange, train blue, ferry teal, balloon magenta, plane red. The same color is used for the button, the line on the map and the vehicle.
@@ -55,3 +55,12 @@ Ink `#2b2350` on white for all text. A color always means the same thing.
 - **Hot spots** give 5 coins and a free photo to whoever stops there first, then move on. A reason to leave the shortest road.
 - **Rides** trade coins for distance. Bus, train and ferry leave a move; the balloon is cheap and gives a free photo, but the wind picks the place; the plane is dear and ends the turn.
 - **Forks** let you stop early at a place for its photo and event, so a big number is never wasted.
+
+## Adventure look and pace (current)
+An original storybook adventure: bright color, two-step toon light, a thin dark line around every person, landmarks that tower over their town.
+- **People** are chibi: 2.4 heads tall, round, with simple faces. `HEAD` and the part scales in `src/view/figure.ts` set this for everybody.
+- **World:** every place is a town with a plaza, houses, shops, stalls or a harbour (`plan.ts`, `towns.ts`). The 231 spaces are small stepping stones on streets and bridges. Names hang on wooden signs.
+- **One frame** for all panels and buttons: parchment, ink border, thin inner line (`src/rpg.css`). Headings use a serif face, text the rounded one.
+- **Three layers.** Core, always there: round, place, menu, and the four travelers with their coins. Phase: the dock at the bottom, whose buttons are always its last row. World: the veil with one short message.
+- **One message per phase.** Everything that happened in an action is told on one result panel with the balance before and after. Own important results wait for a tap; the others go on by themselves.
+- **Times** are in `src/pace.ts` and nowhere else.

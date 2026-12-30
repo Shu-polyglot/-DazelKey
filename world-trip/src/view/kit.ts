@@ -19,6 +19,9 @@ export class Kit {
   bar(a: number[], b: number[], r: number, c: string, r2 = r, seg = 8) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r2, r, d.length(), seg); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); A.add(B).multiplyScalar(0.5); return this.add(g, c, A.x, A.y, A.z); }
   /** Tints the part added last, point by point: f gives a color and how much of it */
   tint(f: (x: number, y: number, z: number) => [string, number]) { const g = this.parts.at(-1)!, p = g.attributes.position, c = g.attributes.color, a = new THREE.Color(), b = new THREE.Color(); for (let i = 0; i < p.count; i++) { const [k, t] = f(p.getX(i), p.getY(i), p.getZ(i)); if (t <= 0) continue; a.fromBufferAttribute(c as THREE.BufferAttribute, i).lerp(b.set(k), Math.min(1, t)); c.setXYZ(i, a.r, a.g, a.b); } return this; }
+  /** Puts a finished toy into this one, turned by ry and moved */
+  join(o: Kit, x: number, y: number, z: number, ry = 0, s = 1) { const m = new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(s, s, s)).setPosition(x, y, z); for (const g of o.parts) this.parts.push(g.applyMatrix4(m)); return this; }
+  get empty() { return !this.parts.length; }
   top() { return Math.max(...this.parts.map((p) => { p.computeBoundingBox(); return p.boundingBox!.max.y; })); }
   lift(y: number) { for (const p of this.parts) p.translate(0, y, 0); }
   mesh() { const m = new THREE.Mesh(mergeGeometries(this.parts), PAINT); m.castShadow = m.receiveShadow = true; return m; }

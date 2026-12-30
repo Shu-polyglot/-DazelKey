@@ -32,11 +32,11 @@ export class Dice {
     this.idle = false; this.die.visible = this.shade.visible = true; this.die.scale.setScalar(1);
     const n = N[FACE.indexOf(v)], rest = new THREE.Quaternion().setFromAxisAngle(UP, -0.35).multiply(new THREE.Quaternion().setFromUnitVectors(n, UP)), ax = new THREE.Vector3(0.75, 0.25 + Math.random() * 0.4, -0.65).normalize(), spin = Math.PI * 2 * (2 + Math.random() * 0.35), half = this.stage.diceRoom(), from = Math.random() < 0.5 ? half : -half;
     const hit = [0.42, 0.72, 0.9]; let k = 0;
-    await this.stage.tween(1.15, (t) => {
+    await this.stage.tween(0.95, (t) => {
       const y = t < hit[0] ? 1.9 * (1 - (t / hit[0]) ** 2) : t < hit[1] ? 0.85 * (1 - (((t - hit[0]) / (hit[1] - hit[0])) * 2 - 1) ** 2) : t < hit[2] ? 0.26 * (1 - (((t - hit[1]) / (hit[2] - hit[1])) * 2 - 1) ** 2) : 0;
       if (k < 3 && t >= hit[k]) { k++; bounce(); } const left = (1 - Math.min(1, t / 0.93)) ** 1.6; this.set(from * (1 - t) ** 2.2, y, new THREE.Quaternion().setFromAxisAngle(ax, spin * left).multiply(rest));
     });
-    await this.stage.tween(0.3, (t) => this.die.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.14)); await this.stage.wait(0.35);
+    await this.stage.tween(0.2, (t) => this.die.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.14)); await this.stage.wait(0.25);
   }
   async away() { await this.stage.tween(0.18, (t) => { this.die.scale.setScalar(Math.max(0.001, 1 - t)); (this.shade.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t); }); this.hide(); }
 }
