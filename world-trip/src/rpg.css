@@ -126,3 +126,5 @@ h1,h2,.plate b,.round b,.quest p b,.lvl p b{font-family:var(--serif)}.dock,.box,
 @media (max-aspect-ratio:1/1){.dock{width:min(320px,calc(100% - 16px))}}@media (min-aspect-ratio:1/1){.dock{width:min(290px,36vw)}.dock.move{width:min(256px,36vw)}}
 .perf{top:auto;bottom:8px;left:8px;right:auto}
 @media (max-aspect-ratio:1/1){.perf{bottom:auto;top:calc(var(--safe-t) + 116px)}}
+.dock .act:has(.stay){flex-wrap:wrap}.dock .act:has(.stay) .second.stay{flex:1 1 0;min-width:0;padding:0 8px}.dock .act:has(.stay) .main{flex:1 0 100%}.dock .act>*{min-width:0}
+.dock .act:has(.stay) .second.stay{padding:0 4px;font-size:13px;gap:3px;letter-spacing:0}.dock .act:has(.stay) .second:is(.morebtn,.questb){padding:0 8px}
