@@ -1,3 +1,4 @@
+import { GLYPH, type Glyph } from "../view/look.ts";
 export type Child = Node | string | null | false;
 export function h(tag: string, props: Record<string, unknown> = {}, ...kids: Child[]): HTMLElement {
   const e = document.createElement(tag);
@@ -5,10 +6,12 @@ export function h(tag: string, props: Record<string, unknown> = {}, ...kids: Chi
   e.append(...kids.filter((x): x is Node | string => x !== null && x !== false)); return e;
 }
 const svg = (inner: string) => { const t = document.createElement("template"); t.innerHTML = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`; return t.content.firstChild as Node; };
+/** an icon in the current text color */
+export const ic = (k: Glyph) => svg(`<path fill="currentColor" fill-rule="evenodd" d="${GLYPH[k]}"/>`);
 export const icon = {
-  ticket: () => svg('<path fill="#ffc72e" stroke="#8a5a00" stroke-width="1.6" stroke-linejoin="round" d="M2.5 6.5h19v3.3a2.3 2.3 0 0 0 0 4.5v3.2h-19v-3.2a2.3 2.3 0 0 0 0-4.5z"/><path stroke="#8a5a00" stroke-width="1.6" stroke-dasharray="1.8 1.8" d="M15 7.5v9"/>'),
-  plane: () => svg('<path fill="currentColor" d="M22 12c0-1-.9-1.7-2-1.7h-5L9.5 3H7.3l2.5 7.3H5.2L3.5 8H2l1 4-1 4h1.5l1.7-2.3h4.6L7.3 21h2.2l5.5-7.3h5c1.1 0 2-.7 2-1.7z"/>'),
-  sound: (on: boolean) => svg(`<path fill="currentColor" d="M4 9v6h4l5 4V5L8 9z"/>${on ? '<path d="M16 8.5q3 3.5 0 7M18.5 6q5 6 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' : '<path d="m16 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'}`),
-  close: () => svg('<path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'),
-  help: () => svg('<path d="M8.5 9a3.5 3.5 0 1 1 5.2 3c-1.200.7-1.7 1.3-1.7 2.6M12 18.5v.1" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>'),
+  arrow: (deg: number) => svg(`<path transform="rotate(${Math.round(deg)} 12 12)" fill="currentColor" d="M12 2l8.5 9.5h-5V22h-7V11.5h-5z"/>`),
+  map: () => svg('<path fill="currentColor" d="M8.5 3L2 5.5V21l6.5-2.5 7 2.5L22 18.5V3l-6.5 2.5zm.8 2.6l5.4 1.9v11l-5.4-1.9z"/>'),
+  menu: () => svg('<path d="M4 6.5h16M4 12h16M4 17.5h16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'),
+  check: () => svg('<path d="M4.5 12.5l5 5 10-11" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+  close: () => svg('<path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>'),
 };

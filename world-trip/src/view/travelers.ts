@@ -56,7 +56,7 @@ export function makeTraveler(ch: number): THREE.Group {
   root.userData.limbs = { inner, arms, legs, head } satisfies Limbs; return root;
 }
 
-/** Little propeller-free jet used by the flight routes and by travelers */
+/** Little jet */
 export function makePlane(color: string) {
   const k = new Kit(); k.add(new THREE.CapsuleGeometry(0.15, 0.62, 8, 16).rotateX(Math.PI / 2), "#ffffff", 0, 0, 0).add(new THREE.SphereGeometry(0.12, 14, 10).scale(1, 0.7, 1.2), "#7fd3f2", 0, 0.08, 0.26);
   const wing = (w: number, d: number, sweep: number) => { const s = new THREE.Shape(); s.moveTo(0, d / 2); s.lineTo(w, -d * 0.1 - sweep); s.lineTo(w, -d * 0.45 - sweep); s.lineTo(0, -d / 2); return new THREE.ExtrudeGeometry(s, { depth: 0.035, bevelEnabled: false }).rotateX(Math.PI / 2); };

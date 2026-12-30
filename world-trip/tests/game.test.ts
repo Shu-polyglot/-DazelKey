@@ -84,3 +84,8 @@ test("photos cost coins, pay every turn, and the third one gives a free ride", (
 test("hot spots: the first to stop there gets coins and a free photo, then it moves", () => {
   const s = createGame(four, 3).state, p = s.players[0]; s.hot = ["cairo", "lima", "perth"]; p.pos = placeId("cairo"); s.phase = "move"; s.rode = true; const c = p.coins, r = reduce(s, 0, { type: "stop" }), q = r.state; assert.equal(q.players[0].coins, c + HOT_COINS); assert.deepEqual(q.players[0].photos, ["cairo"]); assert.ok(!q.hot.includes("cairo") && q.hot.length === HOT_SPOTS); assert.equal(q.phase, "event");
 });
+
+test("a balloon gives a photo of the place the wind picks", () => {
+  const s = createGame(four, 9).state, p = s.players[0], at = BOARD.findIndex((b) => b.place?.modes.includes("balloon")); p.pos = at; p.from = null; p.coins = COST.balloon;
+  const i = rides(s).findIndex((r) => r.mode === "balloon"), to = rides(s)[i].to, q = reduce(s, 0, { type: "ride", i }).state.players[0]; assert.ok(to.includes(BOARD[q.pos].place!.key)); assert.deepEqual(q.photos, [BOARD[q.pos].place!.key]);
+});

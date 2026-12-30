@@ -63,5 +63,5 @@ export const COST: Record<Mode, number> = { bus: 1, train: 3, ferry: 3, balloon:
 /** Bus, train and ferry leave you a move after the ride; balloon and plane end the turn */
 export const PERK: Record<Mode, { name: string; note: string }> = {
   bus: { name: "Bus", note: "Next place, then move" }, train: { name: "Train", note: "Any station, then 1 card" }, ferry: { name: "Ferry", note: "Across the sea, then 1 card" },
-  balloon: { name: "Balloon", note: "The wind picks one of 3" }, plane: { name: "Plane", note: "Any airport, ends your turn" },
+  balloon: { name: "Balloon", note: "The wind picks 1 of 3. Free photo there" }, plane: { name: "Plane", note: "Any airport, ends your turn" },
 };

@@ -1,100 +1,100 @@
 import * as THREE from "three";
-import { BOARD, CITIES, TRACK } from "../core/board.ts";
-import type { CityKey, Space, SpaceKind } from "../core/types.ts";
-import { groundAt, R, stand, v3 } from "./globe.ts";
-import { HEIGHT, landmark } from "./landmarks.ts";
-import { Kit } from "./kit.ts";
-import { makePlane } from "./travelers.ts";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { BOARD, placeId, START } from "../core/board.ts";
+import type { Mode, SpaceKind } from "../core/types.ts";
+import { FERRIES, PLACES, RAILS } from "../core/world.ts";
+import { Kit, PAINT } from "./kit.ts";
+import { groundAt, lonlat, seeded } from "./land.ts";
+import { landmark } from "./landmarks.ts";
+import { drawFace, FONT, GLYPH, KIND, MODE } from "./look.ts";
+import { bridgeParts, drive, lane, PILLARS, rideWay, roadLines, SPOT, strip, track, trail, walkWay, type Way } from "./paths.ts";
+import { SITES } from "./site.ts";
 import type { Stage } from "./stage.ts";
+import { vehicle } from "./vehicles.ts";
 
-export const KIND: Record<SpaceKind, { label: string; color: string; dark: string }> = {
-  start: { label: "START", color: "#ff5f8f", dark: "#c93263" }, city: { label: "STAMP", color: "#ffffff", dark: "#ff8a3c" }, bonus: { label: "BONUS", color: "#ffc72e", dark: "#d18f00" },
-  chance: { label: "CHANCE", color: "#8a5cf0", dark: "#5f34c4" }, rest: { label: "REST", color: "#2bb3a3", dark: "#12796e" }, festival: { label: "FESTIVAL", color: "#ff6b57", dark: "#c63d2b" },
-};
-export const FONT = '"Grandstander Variable",sans-serif';
-/** Every tile floats at the same height above the planet, on a short pillar */
-export const TOP = R + 0.62; const THICK = 0.2;
-export const spaceN = (id: number) => v3(BOARD[id].lon, BOARD[id].lat, 1);
-export const spaceAt = (id: number) => spaceN(id).multiplyScalar(TOP);
-export const big = (id: number) => BOARD[id].kind === "start";
-const radius = (s: Space) => (s.kind === "start" ? 1.0 : s.city ? 0.66 : 0.56);
+const THICK = 0.17, radius = (k: SpaceKind) => (k === "start" ? 1.02 : k === "city" ? 0.84 : k === "stop" ? 0.72 : 0.54);
+export const wide = (id: number) => BOARD[id].kind === "start" || BOARD[id].kind === "city";
+export const site = (id: number) => { const [x, z] = SITES[id]; return new THREE.Vector3(x, Math.max(0.12, groundAt(...lonlat(x, z))) + 0.1, z); };
+const UPSIZE = 1.12;
 
-function star(g: CanvasRenderingContext2D, r: number, r2: number, n = 5) { g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = (i * Math.PI) / n - Math.PI / 2, q = i % 2 ? r2 : r; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); }
-/** Icon plus one English word */
-export function drawFace(kind: SpaceKind, size = 256) {
-  const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind]; g.scale(size / 256, size / 256); g.fillStyle = kind === "city" ? k.dark : "#ffffff"; g.fillRect(0, 0, 256, 256); g.translate(128, 128);
-  g.fillStyle = k.color; g.beginPath(); g.arc(0, 0, 108, 0, 7); g.fill(); const ink = kind === "bonus" ? "#4b2f00" : kind === "city" ? "#c4500a" : "#ffffff"; g.fillStyle = g.strokeStyle = ink; g.lineWidth = 12; g.lineCap = g.lineJoin = "round"; g.save(); g.translate(0, -22);
-  if (kind === "bonus") { g.rotate(-0.14); g.beginPath(); g.roundRect(-56, -32, 112, 64, 12); g.fill(); g.fillStyle = k.color; for (const x of [-56, 56]) { g.beginPath(); g.arc(x, 0, 14, 0, 7); g.fill(); } star(g, 22, 10); g.fill(); }
-  else if (kind === "chance") { g.font = `900 124px ${FONT}`; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText("?", 0, 44); }
-  else if (kind === "rest") { g.beginPath(); g.arc(-4, 0, 46, 0.35, 5.2); g.arc(20, -18, 40, 4.6, 0.95, true); g.closePath(); g.fill(); g.font = `800 40px ${FONT}`; g.fillText("z", 34, 0); g.font = `800 28px ${FONT}`; g.fillText("z", 56, -24); }
-  else if (kind === "festival") { for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5; g.beginPath(); g.moveTo(Math.cos(a) * 16, Math.sin(a) * 16); g.lineTo(Math.cos(a) * 34, Math.sin(a) * 34); g.stroke(); g.beginPath(); g.arc(Math.cos(a) * 52, Math.sin(a) * 52, 7, 0, 7); g.fill(); } }
-  else if (kind === "start") { g.beginPath(); g.moveTo(-34, 48); g.lineTo(-34, -48); g.stroke(); g.beginPath(); g.moveTo(-34, -46); g.lineTo(48, -24); g.lineTo(-34, 4); g.fill(); }
-  else { g.beginPath(); g.roundRect(-46, 30, 92, 18, 6); g.fill(); g.beginPath(); g.moveTo(-34, 22); g.lineTo(34, 22); g.lineTo(26, 2); g.quadraticCurveTo(8, -6, 12, -24); g.arc(0, -36, 20, 0.6, Math.PI - 0.6, true); g.quadraticCurveTo(-8, -6, -26, 2); g.closePath(); g.fill(); }
-  g.restore(); g.fillStyle = ink; const w = k.label; g.font = `800 ${w.length > 7 ? 33 : w.length > 5 ? 38 : 42}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText(w, 0, 74); return c;
+function pill(name: string, fill: string, ink: string, glyph?: keyof typeof GLYPH) {
+  const c = document.createElement("canvas"), g = c.getContext("2d")!, f = `800 54px ${FONT}`; g.font = f; const pad = glyph ? 78 : 30, w = Math.ceil(g.measureText(name).width) + pad + 30; c.width = w + 12; c.height = 100; g.font = f; g.lineWidth = 6; g.strokeStyle = "#ffffff"; g.fillStyle = fill; g.beginPath(); g.roundRect(6, 6, w, 88, 28); g.fill(); g.stroke(); g.fillStyle = ink; g.textBaseline = "middle"; g.fillText(name, pad + 6, 54); if (glyph) { g.save(); g.translate(20, 22); g.scale(2.3, 2.3); g.fill(new Path2D(GLYPH[glyph]), "evenodd"); g.restore(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return { t, r: c.width / c.height };
 }
-function label(name: string) {
-  const c = document.createElement("canvas"), g = c.getContext("2d")!, f = `800 58px ${FONT}`; g.font = f; const w = Math.ceil(g.measureText(name).width) + 56; c.width = w; c.height = 92; g.font = f; g.fillStyle = "#2b2350"; g.beginPath(); g.roundRect(0, 0, w, 92, 30); g.fill(); g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(name, w / 2, 51);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, toneMapped: false })); s.scale.set((w / 92) * 0.58, 0.58, 1); s.center.set(0.5, 0); return s;
-}
-/** Great-circle arc that rises above the planet */
-export function flightArc(a: THREE.Vector3, b: THREE.Vector3, ra: number, rb: number, lift: number) {
-  const A = a.clone().normalize(), B = b.clone().normalize(), w = Math.max(0.02, A.angleTo(B)), ax = new THREE.Vector3().crossVectors(A, B); if (ax.lengthSq() < 1e-8) ax.set(0, 1, 0); ax.normalize();
-  return { w, at: (t: number, out = new THREE.Vector3()) => out.copy(A).applyAxisAngle(ax, w * t).multiplyScalar(ra + (rb - ra) * t + Math.sin(t * Math.PI) * lift) };
-}
-export function aimPlane(p: THREE.Object3D, at: (t: number) => THREE.Vector3, t: number) { const q = at(t), d = at(Math.min(1, t + 0.01)).sub(at(Math.max(0, t - 0.01))).normalize(), x = new THREE.Vector3().crossVectors(q.clone().normalize(), d).normalize(); p.position.copy(q); p.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(d, x), d)); }
-export function arcMesh(at: (t: number) => THREE.Vector3, len: number, color: string, r = 0.045) {
-  class C extends THREE.Curve<THREE.Vector3> { getPoint(t: number, o = new THREE.Vector3()) { return o.copy(at(t)); } }
-  const g = new THREE.Group(), u = { time: { value: 0 }, n: { value: Math.max(5, Math.round(len / 0.5)) }, c: { value: new THREE.Color(color) } }, curve = new C();
-  const mat = (halo: boolean) => new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, vertexShader: "varying vec2 q;varying vec3 n;varying vec3 v;void main(){q=uv;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}",
-    fragmentShader: `uniform float time;uniform float n;uniform vec3 c;varying vec2 q;varying vec3 n2;void main(){}`.replace("varying vec3 n2;void main(){}", halo ? "varying vec3 v;void main(){float e=smoothstep(0.,.06,q.x)*smoothstep(1.,.94,q.x);float d=.55+.45*sin(q.x*n*6.2832-time*5.);gl_FragColor=vec4(c,.3*e*d);}" : "varying vec3 v;void main(){float d=abs(fract(q.x*n-time*.8)-.5);float a=smoothstep(.33,.28,d)*smoothstep(0.,.03,q.x)*smoothstep(1.,.97,q.x);if(a<.02)discard;gl_FragColor=vec4(mix(vec3(1.),c,.12),a);}") });
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 48, r * 2.6, 8), mat(true)), new THREE.Mesh(new THREE.TubeGeometry(curve, 64, r, 6), mat(false))); g.children.forEach((m, i) => (m.renderOrder = 2 + i));
-  return { group: g, tick: (dt: number) => (u.time.value += dt), free: () => g.children.forEach((m) => { (m as THREE.Mesh).geometry.dispose(); ((m as THREE.Mesh).material as THREE.Material).dispose(); }) };
-}
+function sprite(p: { t: THREE.Texture; r: number }) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: p.t, transparent: true, toneMapped: false, depthTest: false, depthWrite: false, fog: false })); s.center.set(0.5, 0); s.renderOrder = 10; s.userData.r = p.r; s.frustumCulled = false; return s; }
 
 export class BoardView {
-  group = new THREE.Group(); private tiles: THREE.Mesh[] = []; private t = 0; private routes: { at: (t: number) => THREE.Vector3; plane: THREE.Object3D; tick: (dt: number) => void; sec: number; o: number; back: boolean }[] = []; private balloons: THREE.Object3D[] = []; private pin = new THREE.Group(); private signs: { s: THREE.Sprite; n: THREE.Vector3; base: number; h: number }[] = []; private stage: Stage;
+  group = new THREE.Group(); private stage: Stage; private t = 0; private slot: [THREE.InstancedMesh, THREE.InstancedMesh, number][] = []; private marks: { o: THREE.Mesh }[] = [];
+  private signs: { id: number; s: THREE.Sprite; at: THREE.Vector3; top: number; todo?: THREE.Texture; done?: THREE.Texture; toy: THREE.Object3D }[] = []; private hots = new Map<string, { g: THREE.Group; s: THREE.Sprite; k: number; on: boolean }>();
+  private chunks: { m: THREE.Mesh; x: number; z: number }[] = []; private rings: THREE.InstancedMesh; private pin = new THREE.Group(); private pinAt: THREE.Vector3 | null = null; private traffic: { o: THREE.Object3D; w: Way; sec: number; off: number; air: boolean }[] = []; private floats: THREE.Object3D[] = [];
   constructor(stage: Stage) {
-    this.stage = stage; const geo = new Map<number, THREE.BufferGeometry>(), mats: Partial<Record<SpaceKind, THREE.Material[]>> = {}, pill = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.3, 1, 14), new THREE.MeshStandardMaterial({ color: "#fff4e2", roughness: 0.7 }), BOARD.length), o = new THREE.Object3D();
-    for (const s of BOARD) {
-      const r = radius(s), k = KIND[s.kind]; if (!geo.has(r)) geo.set(r, new THREE.LatheGeometry([[0, -THICK], [r * 0.86, -THICK], [r * 1.0, -THICK * 0.55], [r, -THICK * 0.2], [r * 0.965, -0.012], [r * 0.93, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 44));
-      if (!mats[s.kind]) { const t = new THREE.CanvasTexture(drawFace(s.kind)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; mats[s.kind] = [new THREE.MeshStandardMaterial({ color: k.dark, roughness: 0.45 }), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, envMapIntensity: 0.35 })]; }
-      const n = spaceN(s.id), rim = new THREE.Mesh(geo.get(r)!, mats[s.kind]![0]), cap = new THREE.Mesh(new THREE.CircleGeometry(r * 0.94, 44).rotateX(-Math.PI / 2), mats[s.kind]![1]); cap.position.y = 0.002; rim.add(cap); rim.position.copy(n).multiplyScalar(TOP); stand(rim, n); rim.castShadow = rim.receiveShadow = cap.receiveShadow = true; this.group.add(rim); this.tiles.push(rim);
-      const base = groundAt(s.lon, s.lat) - 0.05, h = TOP - THICK - base; o.position.copy(n).multiplyScalar(base + h / 2); stand(o, n); o.scale.set(s.kind === "start" ? 2.4 : 1, h, s.kind === "start" ? 2.4 : 1); o.updateMatrix(); pill.setMatrixAt(s.id, o.matrix);
-    }
-    pill.castShadow = pill.receiveShadow = true; this.group.add(pill, this.bridge()); this.places(); this.festival(); this.flights(); this.sky(); this.group.add(this.pin); this.makePin(); stage.every((dt) => this.update(dt));
+    this.stage = stage; this.tiles(); this.roads(); this.places(); this.moving(); this.clouds();
+    this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(0.62, 0.075, 8, 36).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }), 64); this.rings.count = 0; this.rings.frustumCulled = false; this.group.add(this.rings);
+    const k = new Kit(); k.add(new THREE.ConeGeometry(0.17, 0.34, 20).rotateX(Math.PI), "#ff3d6e", 0, 0.17, 0).ball(0.2, "#ff3d6e", 0, 0.42, 0).ball(0.09, "#ffffff", 0, 0.46, 0.14); this.pin.add(k.mesh()); this.pin.visible = false; this.group.add(this.pin); stage.scene.add(this.group); stage.every((dt) => this.update(dt));
   }
-  /** The raised walkway between the tiles */
-  private bridge() {
-    const pts = TRACK.flatMap((t) => t.slice(0, -1)).map((p) => new THREE.Vector3(...p)), n = pts.length, W = 0.2, y1 = TOP - 0.1, y0 = y1 - 0.1, pos: number[] = [], idx: number[] = [];
-    pts.forEach((p, i) => { const d = pts[(i + 1) % n].clone().sub(pts[(i - 1 + n) % n]), x = new THREE.Vector3().crossVectors(d, p).normalize(); for (const [s, y] of [[-1, y1], [1, y1], [1, y0], [-1, y0]]) { const q = p.clone().multiplyScalar(y).addScaledVector(x, s * W); pos.push(q.x, q.y, q.z); } const a = i * 4, b = ((i + 1) % n) * 4; for (let j = 0; j < 4; j++) { const k = (j + 1) % 4; idx.push(a + j, a + k, b + j, a + k, b + k, b + j); } });
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const f = g.toNonIndexed(); f.computeVertexNormals(); const m = new THREE.Mesh(f, new THREE.MeshStandardMaterial({ color: "#fff4e2", roughness: 0.7, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; return m;
+  private tiles() {
+    const by = new Map<SpaceKind, number[]>(); for (const s of BOARD) by.set(s.kind, [...(by.get(s.kind) ?? []), s.id]); const o = new THREE.Object3D();
+    for (const [kind, ids] of by) {
+      const r = radius(kind), rim = new THREE.InstancedMesh(new THREE.LatheGeometry([[0, -THICK], [r * 0.88, -THICK], [r, -THICK * 0.55], [r, -THICK * 0.2], [r * 0.965, -0.012], [r * 0.93, 0]].map(([x, y]) => new THREE.Vector2(x, y)), kind === "city" || kind === "stop" || kind === "start" ? 36 : 26), new THREE.MeshStandardMaterial({ color: KIND[kind].dark, roughness: 0.45 }), ids.length), tx = new THREE.CanvasTexture(drawFace(kind)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+      const cap = new THREE.InstancedMesh(new THREE.CircleGeometry(r * 0.945, 32).rotateX(-Math.PI / 2).translate(0, 0.004, 0), new THREE.MeshStandardMaterial({ map: tx, roughness: 0.8, envMapIntensity: 0.3 }), ids.length);
+      ids.forEach((id, i) => { o.position.copy(SPOT[id]); o.updateMatrix(); rim.setMatrixAt(i, o.matrix); cap.setMatrixAt(i, o.matrix); this.slot[id] = [rim, cap, i]; }); rim.castShadow = rim.receiveShadow = cap.receiveShadow = true; rim.frustumCulled = cap.frustumCulled = false; this.group.add(rim, cap);
+    }
+  }
+  private roads() {
+    const cell = new Map<string, THREE.BufferGeometry[]>(), put = (g: THREE.BufferGeometry, p: THREE.Vector3) => { const k = Math.round(p.x / 9) + "," + Math.round(p.z / 9); g.deleteAttribute("uv"); cell.set(k, [...(cell.get(k) ?? []), g.index ? g.toNonIndexed() : g]); };
+    const run = (P: THREE.Vector3[], x0: number, x1: number, y0: number, y1: number, c: string) => { for (let i = 0; i < P.length - 1; i += 16) { const q = P.slice(i, i + 17); if (q.length > 1) put(strip(q, x0, x1, y0, y1, c), q[q.length >> 1]); } };
+    for (const P of roadLines()) run(P, -0.24, 0.24, -0.06, 0.03, "#fff1d9"); for (const P of bridgeParts()) for (const s of [-1, 1]) run(P, s * 0.27 - 0.03, s * 0.27 + 0.03, -0.09, 0.07, "#ff8a5c");
+    for (const l of RAILS) for (let i = 0; i < l.length - 1; i++) { const P = track(l[i], l[i + 1]).slice(3, -3); for (let k = 2; k < P.length - 2; k += 2) { const d = P[k + 1].clone().sub(P[k - 1]); put(paint(new THREE.BoxGeometry(0.34, 0.04, 0.09).rotateY(Math.atan2(d.x, d.z)).translate(P[k].x, P[k].y, P[k].z), "#8a6248"), P[k]); } for (const s of [-1, 1]) run(P, s * 0.1 - 0.02, s * 0.1 + 0.02, 0.01, 0.06, "#5c6b86"); }
+    for (const [k, G] of cell) { const [x, z] = k.split(",").map((v) => Number(v) * 9), m = new THREE.Mesh(mergeGeometries(G), PAINT); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); this.chunks.push({ m, x, z }); }
+    const o = new THREE.Object3D(), leg = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.19, 1, 12), new THREE.MeshStandardMaterial({ color: "#fff1d9", roughness: 0.7 }), PILLARS.length); PILLARS.forEach((p, i) => { const h = p.y - 0.12 + 0.4; o.position.set(p.x, p.y - 0.12 - h / 2, p.z); o.scale.set(1, h, 1); o.updateMatrix(); leg.setMatrixAt(i, o.matrix); }); leg.castShadow = leg.receiveShadow = true; leg.frustumCulled = false; this.group.add(leg);
+    for (const f of FERRIES) { const P = lane(f.a, f.b), w: Way = { len: P.length * 0.2, at: (t, q = new THREE.Vector3()) => { const u = t * (P.length - 1), i = Math.min(P.length - 2, Math.floor(u)); return q.copy(P[i]).lerp(P[i + 1], u - i); } }, L = P.reduce((n, p, i) => (i ? n + p.distanceTo(P[i - 1]) : 0), 0), d = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.02, 0.26), new THREE.MeshBasicMaterial({ color: "#eafcff", transparent: true, opacity: 0.85 }), Math.floor(L / 0.62)); for (let i = 0; i < d.count; i++) { drive(o, w, (i + 0.5) / d.count, true); o.scale.set(1, 1, 1); o.position.y = 0.05; o.updateMatrix(); d.setMatrixAt(i, o.matrix); } d.frustumCulled = false; this.group.add(d); }
   }
   private places() {
-    for (const c of Object.values(CITIES)) { const n = v3(c.lon, c.lat, 1), g = new THREE.Group(), y = Math.max(R + 0.02, groundAt(c.lon, c.lat)) + 0.1; g.position.copy(n).multiplyScalar(y); stand(g, n); const m = landmark(c.key), S = 1.28; m.scale.setScalar(S); g.add(m); const l = label(c.name); this.signs.push({ s: l, n, base: y, h: HEIGHT[c.key] * S + 0.14 }); this.group.add(g, l); }
+    for (const p of PLACES) {
+      const id = placeId(p.key), at = site(id), toy = landmark(p.key); toy.position.copy(at); toy.scale.setScalar(UPSIZE); toy.traverse((o) => (o.frustumCulled = false)); this.group.add(toy);
+      const c = p.kind === "city", todo = pill(p.name, KIND[p.kind].dark, "#ffffff", c ? "city" : p.kind === "start" ? "start" : undefined), done = c ? pill(p.name, "#ffffff", KIND.city.dark, "city") : null, s = sprite(todo); this.group.add(s); this.signs.push({ id, s, at, top: toy.userData.top * UPSIZE + 0.18, todo: todo.t, done: done?.t, toy });
+      if (id === START) continue; const g = new THREE.Group(), beam = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.66, 3.2, 28, 1, true).translate(0, 1.6, 0), new THREE.MeshBasicMaterial({ color: "#ffb43c", transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, alphaMap: fade() })), h = sprite(pill("HOT SPOT", "#e02440", "#ffe9a8", "hot")); beam.frustumCulled = false; g.add(beam); g.position.copy(SPOT[id]); g.visible = h.visible = false; this.group.add(g, h); this.hots.set(p.key, { g, s: h, k: 0, on: false });
+    }
   }
-  /** Bunting and lanterns around START */
-  private festival() {
-    const g = new THREE.Group(), n = spaceN(0), k = new Kit(), col = ["#ff6b57", "#14b3a4", "#8a5cf0", "#ffc72e"], P: THREE.Vector3[] = []; for (let i = 0; i < 7; i++) { const a = -Math.PI * 0.94 + (i / 6) * Math.PI * 0.88, x = Math.cos(a) * 1.22, z = Math.sin(a) * 1.22; P.push(new THREE.Vector3(x, 1.25, z)); k.bar([x, -0.1, z], [x, 1.27, z], 0.028, "#fff4e2").ball(0.07, col[i % 4], x, 1.3, z); }
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) { const sag = (t: number) => P[i].clone().lerp(P[i + 1], t).setY(1.24 - Math.sin(t * Math.PI) * 0.16), a = sag(j / 5), b = sag((j + 1) / 5), m = a.clone().lerp(b, 0.5); k.bar(a.toArray(), b.toArray(), 0.008, "#ffffff", 0.008, 5); const d = b.clone().sub(a); k.add(new THREE.ConeGeometry(0.075, 0.17, 3).scale(1, 1, 0.16).rotateX(Math.PI), col[(i + j) % 4], m.x, m.y - 0.09, m.z, 0, Math.atan2(-d.z, d.x)); }
-    g.add(k.mesh()); g.position.copy(n).multiplyScalar(TOP); stand(g, n); this.group.add(g);
+  /** Trains, ships and planes that belong to the scenery */
+  private moving() {
+    const add = (mode: Mode, a: string, b: string, off: number) => { const w = rideWay(mode, placeId(a), placeId(b)), o = vehicle(mode); o.scale.setScalar(mode === "plane" ? 0.62 : 0.78); this.group.add(o); this.traffic.push({ o, w, sec: w.len / (mode === "plane" ? 1.5 : mode === "train" ? 1.1 : 0.55), off, air: mode === "plane" }); };
+    add("train", "madrid", "beijing", 0.2); add("train", "cairo", "capetown", 0.5); add("train", "newyork", "losangeles", 0.7); add("train", "perth", "cairns", 0.4); add("ferry", "start", "newyork", 0.3); add("ferry", "dakar", "rio", 0.6); add("ferry", "manila", "tokyo", 0.1); add("ferry", "perth", "capetown", 0.5); add("ferry", "honolulu", "losangeles", 0.8); add("plane", "tokyo", "paris", 0.1); add("plane", "rio", "dubai", 0.6); add("plane", "sydney", "losangeles", 0.35);
+    for (const p of PLACES) if (p.modes.includes("balloon")) { const id = placeId(p.key), a = SPOT[id], s = site(id), o = vehicle("balloon"), d = a.clone().sub(s).setY(0).normalize(), q = new THREE.Vector3(-d.z, 0, d.x); o.scale.setScalar(0.62); o.position.copy(s).addScaledVector(q, 1.5).addScaledVector(d, -0.4); o.position.y = Math.max(o.position.y, Math.max(0, groundAt(...lonlat(o.position.x, o.position.z)))) + 0.55; o.userData.y = o.position.y; this.group.add(o); this.floats.push(o); }
   }
-  private flights() {
-    const L: [CityKey, CityKey, string][] = [["newyork", "paris", "#ffb52e"], ["cairo", "tokyo", "#ff7a66"], ["tokyo", "sydney", "#9a74ff"], ["rio", "cairo", "#1fc0ae"], ["sydney", "newyork", "#ff8fc0"]];
-    L.forEach(([a, b, color], i) => { const A = CITIES[a], B = CITIES[b], p = v3(A.lon, A.lat, 1), q = v3(B.lon, B.lat, 1), w = p.angleTo(q), arc = flightArc(p, q, R + 1.1, R + 1.1, 0.7 + w * 0.75), m = arcMesh(arc.at, w * R * 1.25, color), plane = makePlane(color); plane.scale.setScalar(0.8); this.group.add(m.group, plane); this.routes.push({ at: arc.at, plane, tick: m.tick, sec: 3 + w * 2.6, o: i * 1.7, back: false }); });
+  private clouds() {
+    const n = this.stage.lite ? 40 : 60, m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1, emissive: "#bfd8ea", emissiveIntensity: 0.35 }), n * 4), o = new THREE.Object3D(), r = seeded(5); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, x = Math.cos(a) * (43 + r() * 9), z = -3 + Math.sin(a) * (24 + r() * 7), s = 1.1 + r() * 1.3; for (let j = 0; j < 4; j++) { o.position.set(x + (j - 1.5) * s * 0.95, 1.1 + (j % 3 ? 0.5 * s : 0) + r() * 0.3, z + (r() - 0.5) * s); o.scale.set(s, s * 0.62, s * 0.8); o.updateMatrix(); m.setMatrixAt(i * 4 + j, o.matrix); } } m.frustumCulled = false; this.group.add(m);
   }
-  private sky() {
-    [["#ff6b57", "#ffe6bd", 60, -8], ["#14b3a4", "#ffffff", -100, 14], ["#8a5cf0", "#ffc72e", 176, 6]].forEach(([a, b, lon, lat]) => { const k = new Kit(); for (let i = 0; i < 10; i++) k.add(new THREE.SphereGeometry(0.34, 6, 16, (i * Math.PI) / 5, Math.PI / 5, 0, Math.PI * 0.82).scale(1, 1.12, 1), (i % 2 ? a : b) as string, 0, 0.62, 0); k.box(0.15, 0.12, 0.15, "#a9764a", 0, 0, 0); for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) k.bar([x * 0.07, 0.1, z * 0.07], [x * 0.13, 0.33, z * 0.13], 0.007, "#6b4630", 0.007, 4); const g = new THREE.Group(), m = k.mesh(); g.add(m); const n = v3(lon as number, lat as number, 1); g.position.copy(n).multiplyScalar(R + 1.7); stand(g, n); g.userData = { n }; this.group.add(g); this.balloons.push(g); });
-  }
-  private makePin() { const k = new Kit(); k.add(new THREE.ConeGeometry(0.16, 0.3, 20).rotateX(Math.PI), "#ff5f8f", 0, 0.15, 0).ball(0.17, "#ff5f8f", 0, 0.36, 0).ball(0.075, "#ffffff", 0, 0.38, 0.12); const m = k.mesh(); m.castShadow = false; this.pin.add(m); this.pin.visible = false; }
-  /** Marks where the active traveler gets the next stamp */
-  target(id: number | null) { this.pin.visible = id !== null; if (id === null) return; const n = spaceN(id); this.pin.userData = { n }; stand(this.pin, n); }
   /** k = 0..1: the tile dips under a landing */
-  bump(id: number, k: number) { this.tiles[id].position.copy(spaceN(id)).multiplyScalar(TOP - k * 0.1); }
-  get planes() { return this.routes.map((r) => r.plane.position.toArray()); }
+  bump(id: number, k: number) { const [a, b, i] = this.slot[id], m = new THREE.Matrix4().makeTranslation(SPOT[id].x, SPOT[id].y - k * 0.09, SPOT[id].z); for (const x of [a, b]) { x.setMatrixAt(i, m); x.instanceMatrix.needsUpdate = true; } }
+  /** City signs: orange while the stamp is missing, white once it is collected */
+  needs(stamps: string[]) { for (const g of this.signs) if (g.done) { const m = g.s.material, t = stamps.includes(BOARD[g.id].place!.key) ? g.done : g.todo!; if (m.map !== t) { m.map = t; m.needsUpdate = true; } } }
+  /** Marks the best next stamp */
+  target(id: number | null) { this.pinAt = id === null ? null : SPOT[id]; this.pin.visible = id !== null; }
+  hot(keys: string[]) { for (const [k, h] of this.hots) h.on = keys.includes(k); }
+  /** Rings on the spaces a move can end on */
+  ends(ids: number[], color = "#ffffff") { this.rings.count = Math.min(64, ids.length); (this.rings.material as THREE.MeshBasicMaterial).color.set(color); this.ringIds = ids.slice(0, 64); this.turnRings(); } private ringIds: number[] = [];
+  private turnRings() { const o = new THREE.Object3D(); this.ringIds.forEach((id, i) => { o.position.copy(SPOT[id]); o.position.y += 0.08; o.scale.setScalar((radius(BOARD[id].kind) / 0.54) * (1 + Math.sin(this.t * 5) * 0.05)); o.updateMatrix(); this.rings.setMatrixAt(i, o.matrix); }); this.rings.instanceMatrix.needsUpdate = true; }
+  /** Coloured lines on the map: roads at a fork, or the way of a ride */
+  roadsTo(list: { ids: number[]; color: string }[]) { this.unmark(); for (const l of list) this.mark(trail(walkWay(l.ids), l.color, 0.1)); }
+  rideTo(mode: Mode, from: number, to: string[]) { this.unmark(); for (const k of to) this.mark(trail(rideWay(mode, from, placeId(k)), MODE[mode].color, 0.09, true, 0.2)); }
+  unmark() { for (const { o } of this.marks) { this.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); } this.marks = []; }
+  private mark(o: THREE.Mesh) { this.group.add(o); this.marks.push({ o }); }
+  signsOn = true;
   private update(dt: number) {
-    this.t += dt; for (const r of this.routes) { r.tick(dt); const u = ((this.t + r.o) / r.sec) % 2, b = u > 1, t = b ? 2 - u : u, e = 0.02 + t * 0.96, at = b ? (x: number) => r.at(1 - x) : r.at; aimPlane(r.plane, at, b ? 1 - e : e); r.plane.scale.setScalar(0.8 * Math.min(1, Math.min(t, 1 - t) * 14 + 0.001)); }
-    // City names stand above a landmark at the edge of the planet, and slide below it when seen from above
-    const up = this.stage.camera.up; for (const { s, n, base, h } of this.signs) { const f = Math.min(1, Math.max(0, (this.stage.facing(n) - 0.45) / 0.35)), k = f * f * (3 - 2 * f); s.position.copy(n).multiplyScalar(base + h * (1 - k) + 0.7 * k).addScaledVector(up, -1.75 * k); }
-    this.balloons.forEach((b, i) => { const n = b.userData.n as THREE.Vector3; b.position.copy(n).multiplyScalar(R + 1.75 + Math.sin(this.t * 0.9 + i * 2) * 0.14); }); if (this.pin.visible) this.pin.position.copy(this.pin.userData.n as THREE.Vector3).multiplyScalar(TOP + 0.3 + Math.abs(Math.sin(this.t * 2.8)) * 0.24);
+    this.t += dt; const T = this.t, st = this.stage, D = st.dist; for (const { o } of this.marks) (o.material as THREE.ShaderMaterial).uniforms.time.value = T; if (this.ringIds.length) this.turnRings();
+    for (const c of this.chunks) c.m.visible = st.sees(c.x, 0.5, c.z, 7.5); for (const r of this.traffic) { const u = (T / r.sec + r.off * 2) % 2, back = u > 1, t = 0.03 + (back ? 2 - u : u) * 0.94, w: Way = back ? { len: r.w.len, at: (x, o) => r.w.at(1 - x, o) } : r.w; drive(r.o, w, back ? 1 - t : t); const e = Math.min(1, Math.min(t - 0.03, 0.97 - t) * 14); r.o.scale.setScalar(Math.max(0.001, (r.air ? 0.62 : 0.78) * e)); }
+    this.floats.forEach((o, i) => { o.position.y = o.userData.y + Math.sin(T * 0.9 + i) * 0.12; o.rotation.y = T * 0.15 + i; });
+    if (this.pinAt) { this.pin.position.copy(this.pinAt); this.pin.position.y += 1.75 + Math.abs(Math.sin(T * 2.6)) * 0.25; this.pin.rotation.y = Math.sin(T) * 0.4; this.pin.scale.setScalar(Math.max(1, D * 0.045)); }
+    // signs keep a readable size; far ones step back so the picture stays calm
+    const h = (D * (st.mapMode ? 22 : 27)) / st.f, up = st.camera.up; for (const g of this.signs) { g.toy.visible = st.sees(g.at.x, 1, g.at.z, 2.4); const d = Math.hypot(g.at.x - st.focus.x, g.at.z - st.focus.z), a = !this.signsOn ? 0 : st.mapMode ? 1 : Math.max(0, Math.min(1, (D * 0.95 - d) / (D * 0.25))), hot = this.hots.get(BOARD[g.id].place!.key); g.s.visible = a > 0.02; g.s.material.opacity = a; g.s.scale.set(h * g.s.userData.r, h, 1); g.s.position.copy(g.at); g.s.position.y += g.top; const s = g.todo && g.s.material.map === g.done ? 0.86 : 1; g.s.scale.multiplyScalar(s);
+      if (hot) { hot.k += ((hot.on ? 1 : 0) - hot.k) * Math.min(1, dt * 5); hot.g.visible = hot.k > 0.02; hot.s.visible = hot.k > 0.02 && a > 0.02; hot.g.scale.set(1, hot.k * (1 + Math.sin(T * 2.4) * 0.06), 1); hot.s.material.opacity = hot.k * a; hot.s.scale.set(h * hot.s.userData.r * 0.86, h * 0.86, 1); hot.s.position.copy(g.s.position).addScaledVector(up, h * 0.98); } }
+    if (st.mapMode && this.signsOn) { // on the wide map a name never covers another one; stamps, START and hot spots come first
+      const px = (h * st.f) / D, taken: number[][] = [], rank = (g: (typeof this.signs)[number]) => (this.hots.get(BOARD[g.id].place!.key)?.on ? 0 : g.todo || BOARD[g.id].kind === "start" ? 1 : 2);
+      for (const g of [...this.signs].sort((a, b) => rank(a) - rank(b) || a.id - b.id)) { const [x, y] = st.screen(g.s.position), w = (px * g.s.userData.r) / 2, hot = rank(g) === 0, box = [x - w, y - px * (hot ? 1.5 : 0.5), x + w, y + px * 0.5]; if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) { g.s.visible = false; } else taken.push(box); }
+    }
   }
 }
+function paint(g: THREE.BufferGeometry, c: string) { const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.setAttribute("color", new THREE.BufferAttribute(a, 3)); return g; }
+let fadeMap: THREE.CanvasTexture | null = null;
+function fade() { if (fadeMap) return fadeMap; const c = document.createElement("canvas"); c.width = 4; c.height = 64; const g = c.getContext("2d")!, q = g.createLinearGradient(0, 0, 0, 64); q.addColorStop(0, "#000"); q.addColorStop(1, "#fff"); g.fillStyle = q; g.fillRect(0, 0, 4, 64); return (fadeMap = new THREE.CanvasTexture(c)); }

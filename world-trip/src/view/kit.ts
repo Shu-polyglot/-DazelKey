@@ -14,8 +14,10 @@ export class Kit {
   box(w: number, h: number, d: number, c: string, x = 0, y = 0, z = 0, ry = 0) { return this.add(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), c, x, y, z, 0, ry); }
   cyl(a: number, b: number, h: number, c: string, x = 0, y = 0, z = 0, seg = 18) { return this.add(new THREE.CylinderGeometry(a, b, h, seg).translate(0, h / 2, 0), c, x, y, z); }
   cone(r: number, h: number, c: string, x = 0, y = 0, z = 0, seg = 16, ry = 0) { return this.add(new THREE.ConeGeometry(r, h, seg).translate(0, h / 2, 0), c, x, y, z, 0, ry); }
-  ball(r: number, c: string, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) { return this.add(new THREE.SphereGeometry(r, 18, 14).scale(sx, sy, sz), c, x, y, z); }
+  ball(r: number, c: string, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) { return this.add(new THREE.SphereGeometry(r, r < 0.05 ? 8 : 16, r < 0.05 ? 6 : 12).scale(sx, sy, sz), c, x, y, z); }
   /** a round bar from a to b */
   bar(a: number[], b: number[], r: number, c: string, r2 = r, seg = 8) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r2, r, d.length(), seg); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); A.add(B).multiplyScalar(0.5); return this.add(g, c, A.x, A.y, A.z); }
+  top() { return Math.max(...this.parts.map((p) => { p.computeBoundingBox(); return p.boundingBox!.max.y; })); }
+  lift(y: number) { for (const p of this.parts) p.translate(0, y, 0); }
   mesh() { const m = new THREE.Mesh(mergeGeometries(this.parts), PAINT); m.castShadow = m.receiveShadow = true; return m; }
 }

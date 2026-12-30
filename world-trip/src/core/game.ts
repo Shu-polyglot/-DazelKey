@@ -110,7 +110,7 @@ function walk(s: GameState, p: Player, ev: GameEvent[]) {
   }
   s.walk = null; if (w.quiet) endTurn(s, ev); else land(s, p, ev);
 }
-function ride(s: GameState, p: Player, mode: Ride["mode"], to: number, ev: GameEvent[]) { ev.push({ t: "ride", p: p.id, mode, from: p.pos, to }); p.pos = to; p.from = null; reach(s, p, ev); }
+function ride(s: GameState, p: Player, mode: Ride["mode"], to: number, ev: GameEvent[]) { ev.push({ t: "ride", p: p.id, mode, from: p.pos, to }); p.pos = to; p.from = null; reach(s, p, ev); if (mode === "balloon") photo(p, ev); }
 function land(s: GameState, p: Player, ev: GameEvent[]) {
   const b = BOARD[p.pos], deck = DECK[b.kind]; ev.push({ t: "land", p: p.id, kind: b.kind });
   if (b.place && s.hot.includes(b.place.key)) { // first to stop at a hot spot wins it; a new one lights up somewhere else
@@ -129,7 +129,7 @@ function answer(s: GameState, p: Player, i: number, ev: GameEvent[]) {
   if (over(s)) return;
   if (fx.w && fx.w > 0) { s.walk = { left: fx.w, fresh: !!BOARD[p.pos].place, quiet: true }; walk(s, p, ev); return; }
   if (fx.w && p.from !== null && !BOARD[p.pos].place) { // back along the same road, never past a place, then face forward again
-    for (let n = -fx.w; n > 0 && !BOARD[p.pos].place; n--) { const to = p.from!, from = p.pos, beyond: number = NEXT[to].find((y) => y !== from)!; p.pos = to; p.from = BOARD[to].place ? null : beyond; ev.push({ t: "step", p: p.id, from, to, left: n - 1 }); reach(s, p, ev); if (over(s)) return; }
+    for (let n = -fx.w; n > 0 && !BOARD[p.pos].place; n--) { const to: number = p.from!, from: number = p.pos, beyond: number = NEXT[to].find((y) => y !== from)!; p.pos = to; p.from = BOARD[to].place ? null : beyond; ev.push({ t: "step", p: p.id, from, to, left: n - 1 }); reach(s, p, ev); if (over(s)) return; }
   }
   endTurn(s, ev);
 }

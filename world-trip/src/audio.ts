@@ -29,5 +29,6 @@ export const sfx = {
   plus: () => [76, 83, 88].forEach((m, i) => tone(m, now() + i * 0.07, 0.22, 0.2, "square")), minus: () => [64, 60, 55].forEach((m, i) => tone(m, now() + i * 0.11, 0.24, 0.24)),
   photo: () => { noise(now(), 0.05, 0.8, 3200); noise(now() + 0.09, 0.07, 0.6, 2200); }, goal: () => [72, 76, 79, 84, 79, 84, 88].forEach((m, i) => { tone(m, now() + i * 0.1, 0.35, 0.24, "triangle"); tone(m - 12, now() + i * 0.1, 0.3, 0.12, "square"); }),
   card: () => [79, 74, 81].forEach((m, i) => tone(m, now() + i * 0.08, 0.2, 0.2)), jet: () => { noise(now(), 1.3, 0.5, 700); tone(50, now(), 1.2, 0.2, "sawtooth", master, 14); },
+  horn: () => { tone(43, now(), 0.7, 0.3, "sawtooth"); tone(47, now(), 0.7, 0.2, "sawtooth"); }, whistle: () => [0, 0.3].forEach((d) => { tone(81, now() + d, 0.22, 0.14, "square"); tone(85, now() + d, 0.22, 0.1, "square"); }),
   win: () => [60, 64, 67, 72, 76, 79, 84, 88].forEach((m, i) => { tone(m, now() + i * 0.09, 0.9, 0.2); }),
 };
