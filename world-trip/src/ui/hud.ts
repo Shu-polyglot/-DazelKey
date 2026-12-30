@@ -1,56 +1,51 @@
-import { BOARD, DIST } from "../core/board.ts";
-import { ITEM_NAME, ITEM_TEXT } from "../core/game.ts";
-import type { Action, GameState, Item, Player } from "../core/types.ts";
-import { CHARA } from "../view/pieces.ts";
+import { ahead, CITIES, ORDER, BOARD } from "../core/board.ts";
+import { FARE, flightTo } from "../core/game.ts";
+import type { Action, CityKey, GameState, Player, SpaceKind } from "../core/types.ts";
+import { drawFace } from "../view/board.ts";
+import { CHARA } from "../view/travelers.ts";
 import { sfx, toggle } from "../audio.ts";
 import { h, icon, type Child } from "./dom.ts";
 
-/** 画面に出している数字。ゲームの状態ではなく「再生済みの分」 */
-export interface Shown { coins: number; stars: number; photos: number; items: Item[]; pos: number }
-export const nextCity = (id: number): string => { let x = id; while (!BOARD[x].city) x = BOARD[x].next[0]; return BOARD[x].city!.name; };
-export const starsText = (n: number) => `星${n}つ`;
+/** Numbers on screen: what has been replayed so far, not the live game state */
+export interface Shown { tickets: number; stamps: CityKey[]; pos: number }
+const RULES: [SpaceKind, string][] = [["city", "Pass a city to get its stamp."], ["bonus", "Get 1 ticket."], ["chance", "Draw a surprise card."], ["rest", "Your next roll gets +2."], ["festival", "You get 2 tickets, everyone else gets 1."], ["start", "Bring all 6 stamps back here to win."]];
+export function howTo(root: HTMLElement) {
+  sfx.tap(); const m = h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "How to play" }, h("div", { class: "box how" }, h("h2", {}, "How to play"), h("p", {}, `Roll, hop around the planet and collect a stamp from all 6 cities. First traveler back at START wins. With ${FARE} tickets you can fly straight to your next stop.`),
+    h("ul", {}, ...RULES.map(([k, t]) => { const c = drawFace(k, 128); c.setAttribute("aria-hidden", "true"); return h("li", {}, c, h("span", {}, t)); })), h("p", { class: "tip" }, "Drag to spin the planet. Pinch or scroll to zoom."), h("button", { class: "ok", type: "button", onclick: () => { sfx.tap(); m.remove(); } }, "Got it")));
+  root.append(m); (m.querySelector(".ok") as HTMLElement).focus();
+}
 
 export class Hud {
-  private cards: HTMLElement[] = []; private top = h("div", { class: "top" }); private dest = h("div", { class: "dest", role: "status" }); private panel = h("div", { class: "panel" }); private pop = h("div", { class: "pop", "aria-live": "polite" }); private tools = h("div", { class: "tools" }); private left = h("div", { class: "round" }); private count = h("div", { class: "count" });
-  private root: HTMLElement; private faces: string[];
-  constructor(root: HTMLElement, faces: string[], onQuit: () => void, onSpeed: () => boolean) {
-    this.root = root; this.faces = faces;
-    const snd = h("button", { class: "tool", type: "button", "aria-label": "音を切る", onclick: () => { const on = toggle(); snd.replaceChildren(icon.sound(on)); snd.setAttribute("aria-label", on ? "音を切る" : "音を出す"); } }, icon.sound(true));
-    const sp = h("button", { class: "tool", type: "button", "aria-pressed": "false", "aria-label": "はやおくり", onclick: () => { const f = onSpeed(); sp.classList.toggle("on", f); sp.setAttribute("aria-pressed", String(f)); } }, "×2");
-    const q = h("button", { class: "tool", type: "button", "aria-label": "ゲームをやめる", onclick: async () => { if (await this.ask("ゲームをやめる？", "ここまでの旅は保存されません。", "やめる", "つづける")) onQuit(); } }, "✕");
-    this.tools.append(this.left, sp, snd, q);
+  private cards: HTMLElement[] = []; private top = h("div", { class: "top" }); private panel = h("div", { class: "panel" }); private pass = h("div", { class: "pass" }); private act = h("div", { class: "act" }); private pop = h("div", { class: "pop", "aria-live": "polite" }); private tools = h("div", { class: "tools" }); private left = h("div", { class: "round" }); private count = h("div", { class: "count" });
+  private root: HTMLElement; private faces: string[]; private sights: Record<CityKey, string>;
+  constructor(root: HTMLElement, faces: string[], sights: Record<CityKey, string>, onQuit: () => void, onSpeed: () => boolean) {
+    this.root = root; this.faces = faces; this.sights = sights;
+    const snd = h("button", { class: "tool", type: "button", "aria-label": "Mute", onclick: () => { const on = toggle(); snd.replaceChildren(icon.sound(on)); snd.setAttribute("aria-label", on ? "Mute" : "Unmute"); } }, icon.sound(true));
+    const sp = h("button", { class: "tool", type: "button", "aria-pressed": "false", "aria-label": "Fast forward", onclick: () => { const f = onSpeed(); sp.classList.toggle("on", f); sp.setAttribute("aria-pressed", String(f)); } }, "×2");
+    this.tools.append(this.left, h("button", { class: "tool", type: "button", "aria-label": "How to play", onclick: () => howTo(this.root) }, icon.help()), sp, snd, h("button", { class: "tool", type: "button", "aria-label": "Quit game", onclick: () => this.quit(onQuit) }, icon.close())); this.panel.append(this.pass, this.act);
   }
   mount(s: GameState) {
-    this.cards = s.players.map((p) => h("div", { class: "card", style: `--c:${CHARA[p.chara].color}` }, h("img", { src: this.faces[p.chara], alt: "" }), h("b", { class: "nm" }, p.name), h("span", { class: "n st" }, icon.star(), h("i", {}, "0")), h("span", { class: "n co" }, icon.coin(), h("i", {}, "0"))));
-    this.top.replaceChildren(...this.cards); this.root.replaceChildren(this.top, this.tools, this.dest, this.count, this.panel, this.pop);
+    this.cards = s.players.map((p) => h("div", { class: "card", style: `--c:${CHARA[p.chara].color}` }, h("img", { src: this.faces[p.chara], alt: "" }), h("b", { class: "nm" }, p.name), h("span", { class: "tk" }, icon.ticket(), h("i", {}, "0")), h("span", { class: "dots" }, ...ORDER.map((k) => h("i", { "data-k": k })))));
+    this.top.replaceChildren(...this.cards); this.root.replaceChildren(this.top, this.tools, this.count, this.panel, this.pop);
   }
-  show(p: number, v: Shown) { const set = (c: string, n: number) => { const e = this.cards[p].querySelector(c + " i")!; if (e.textContent !== String(n)) { e.textContent = String(n); const b = e.parentElement!; b.classList.remove("hit"); void b.offsetWidth; b.classList.add("hit"); } }; set(".st", v.stars); set(".co", v.coins); }
-  turn(p: number) { this.cards.forEach((c, i) => c.classList.toggle("on", i === p)); }
-  round(left: number) { this.left.textContent = `のこり${left}ターン`; }
-  destination(id: number, from: number) { const c = BOARD[id].city!; this.dest.replaceChildren(icon.flag(), h("span", {}, "目的地 ", h("b", {}, c.name)), h("em", {}, `あと${DIST[from][id]}マス`)); }
+  show(p: number, v: Shown) {
+    const c = this.cards[p], n = c.querySelector(".tk i")!; if (n.textContent !== String(v.tickets)) { n.textContent = String(v.tickets); this.kick(n.parentElement!); }
+    for (const d of c.querySelectorAll<HTMLElement>("[data-k]")) { const on = v.stamps.includes(d.dataset.k as CityKey); if (on && !d.classList.contains("on")) this.kick(d); d.classList.toggle("on", on); } c.setAttribute("aria-label", `${v.stamps.length} of 6 stamps, ${v.tickets} tickets`);
+  }
+  private kick(e: HTMLElement) { e.classList.remove("hit"); void e.offsetWidth; e.classList.add("hit"); }
+  turn(p: number, round: number, v: Shown) { this.cards.forEach((c, i) => c.classList.toggle("on", i === p)); this.left.textContent = `Round ${round}`; this.passport(v); }
+  /** six stamps of the active traveler */
+  passport(v: Shown) { this.pass.replaceChildren(...ORDER.map((k) => h("div", { class: "st" + (v.stamps.includes(k) ? " on" : ""), title: CITIES[k].name }, h("img", { src: this.sights[k], alt: "" }), h("b", {}, CITIES[k].code)))); this.pass.setAttribute("aria-label", `Passport: ${v.stamps.length} of 6 stamps`); }
   steps(n: number | null) { this.count.textContent = n ? String(n) : ""; this.count.classList.toggle("on", !!n); }
-  clear() { this.panel.replaceChildren(); this.panel.className = "panel"; }
-  /** 振る前。CPUのときは誰の番かだけ */
-  waiting(p: Player) { this.panel.className = "panel wait"; this.panel.replaceChildren(h("p", { style: `--c:${CHARA[p.chara].color}` }, `${p.name}の番`)); }
-  roll(p: Player, many: boolean, send: (a: Action) => void) {
-    const go = (a: Action) => { sfx.tap(); this.clear(); send(a); }, home = () => {
-      const bag = p.items.map((it) => h("button", { class: "item", type: "button", onclick: () => (it === "aim" ? aim() : go({ type: "roll", item: it })) }, h("b", {}, ITEM_NAME[it]), h("small", {}, ITEM_TEXT[it])));
-      const b = h("button", { class: "big", type: "button", onclick: () => go({ type: "roll" }) }, "サイコロをふる"); this.panel.replaceChildren(many ? h("p", { style: `--c:${CHARA[p.chara].color}` }, `${p.name}の番`) : null!, bag.length ? h("div", { class: "bag" }, ...bag) : null!, b); [...this.panel.childNodes].forEach((n) => { if (n.nodeType === 3) n.remove(); }); b.focus({ preventScroll: true });
-    }, aim = () => { sfx.tap(); this.panel.replaceChildren(h("p", {}, "どの目を出す？"), h("div", { class: "aim" }, ...[1, 2, 3, 4, 5, 6].map((v) => h("button", { type: "button", onclick: () => go({ type: "roll", item: "aim", value: v }) }, String(v)))), h("button", { class: "sub", type: "button", onclick: home }, "もどる")); };
-    this.panel.className = "panel act"; home();
+  clear() { this.act.replaceChildren(); }
+  waiting(p: Player) { this.act.replaceChildren(h("p", { class: "who", style: `--c:${CHARA[p.chara].color}` }, `${p.name}'s turn`)); }
+  roll(p: Player, send: (a: Action) => void) {
+    const go = (a: Action) => { sfx.tap(); this.clear(); send(a); }, to = BOARD[flightTo(p)], can = p.tickets >= FARE, d = ahead(p.pos, to.id), name = to.city?.name ?? "START";
+    const b = h("button", { class: "big", type: "button", onclick: () => go({ type: "roll" }) }, p.boost ? `Roll +${p.boost}` : "Roll"), f = h("button", { class: "fly", type: "button", disabled: !can, "aria-label": can ? `Fly to ${name} for ${FARE} tickets` : `Flying needs ${FARE} tickets`, onclick: () => go({ type: "fly" }) }, icon.plane(), h("b", {}, "Fly"), h("small", {}, icon.ticket(), `${Math.min(p.tickets, FARE)}/${FARE}`));
+    this.act.replaceChildren(h("p", { class: "who", style: `--c:${CHARA[p.chara].color}` }, p.name === "You" ? "Your turn" : `${p.name}'s turn`, h("small", {}, `${name} in ${d}`)), h("div", { class: "go" }, b, f)); b.focus({ preventScroll: true });
   }
-  branch(p: Player, dest: number, send: (a: Action) => void) {
-    const n = BOARD[p.pos].next, best = Math.min(...n.map((x) => DIST[x][dest])); this.panel.className = "panel act";
-    this.panel.replaceChildren(h("p", {}, "どっちへ行く？"), h("div", { class: "ways" }, ...n.map((id, i) => h("button", { class: "way w" + i, type: "button", onclick: () => { sfx.tap(); this.clear(); send({ type: "branch", to: id }); } }, h("b", {}, `${nextCity(id)}方面`), h("small", {}, DIST[id][dest] === best ? `近道・あと${DIST[id][dest] + 1}マス` : `遠まわり・あと${DIST[id][dest] + 1}マス`)))));
-  }
-  private modal(cls: string, ...kids: Child[]) { const m = h("div", { class: "modal " + cls, role: "dialog", "aria-modal": "true" }, h("div", { class: "box" }, ...kids)); this.root.append(m); return m; }
-  ask(title: string, text: string, yes: string, no: string) { return new Promise<boolean>((ok) => { const done = (v: boolean) => { sfx.tap(); m.remove(); ok(v); }, m = this.modal("ask", h("h2", {}, title), h("p", {}, text), h("div", { class: "row" }, h("button", { class: "sub", type: "button", onclick: () => done(false) }, no), h("button", { class: "ok", type: "button", onclick: () => done(true) }, yes))); (m.querySelector(".sub") as HTMLElement).focus(); }); }
-  buy(p: Player, coins: number, img: string, send: (a: Action) => void) {
-    const c = BOARD[p.pos].city!, done = (yes: boolean) => { sfx.tap(); m.remove(); send({ type: "buy", yes }); };
-    const m = this.modal("buy", h("div", { class: "print" }, h("img", { src: img, alt: `${c.name}の${c.spot}` }), h("span", {}, c.name)), h("h2", {}, `${c.spot}で記念写真をとる？`), h("p", { class: "deal" }, icon.coin(), h("b", {}, `${c.cost}コイン`), " → ", icon.star(), h("b", {}, starsText(c.stars)), h("small", {}, `もっているコイン ${coins}`)), h("div", { class: "row" }, h("button", { class: "sub", type: "button", onclick: () => done(false) }, "やめておく"), h("button", { class: "ok", type: "button", onclick: () => done(true) }, "写真をとる")));
-    (m.querySelector(".ok") as HTMLElement).focus();
-  }
-  /** 短いお知らせ。戻り値の関数で消す */
-  say(cls: string, title: string, text = "", extra: Child = null) { const e = h("div", { class: "say " + cls }, extra, h("strong", {}, title), text ? h("span", {}, text) : null); this.pop.replaceChildren(e); return () => { if (!e.isConnected) return; e.classList.add("out"); setTimeout(() => e.remove(), 200); }; }
-  floatText(t: string, good: boolean) { const e = h("div", { class: "float " + (good ? "up" : "down") }, t); this.root.append(e); setTimeout(() => e.remove(), 1300); }
+  private quit(done: () => void) { sfx.tap(); const m = h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Quit game" }, h("div", { class: "box" }, h("h2", {}, "Quit this trip?"), h("p", {}, "Your progress will be lost."), h("div", { class: "row" }, h("button", { class: "sub", type: "button", onclick: () => { sfx.tap(); m.remove(); } }, "Keep playing"), h("button", { class: "ok", type: "button", onclick: done }, "Quit")))); this.root.append(m); (m.querySelector(".sub") as HTMLElement).focus(); }
+  /** Short message. Call the returned function to remove it. */
+  say(cls: string, title: string, text = "", extra: Child = null) { const e = h("div", { class: "say " + cls }, extra, h("div", {}, h("strong", {}, title), text ? h("span", {}, text) : null)); this.pop.replaceChildren(e); return () => { if (!e.isConnected) return; e.classList.add("out"); setTimeout(() => e.remove(), 200); }; }
+  stamp(key: CityKey, who: string, n: number) { const c = CITIES[key]; return this.say("stamp-say", c.name, `${who} ${n}/6 stamps`, h("div", { class: "ink" }, h("img", { src: this.sights[key], alt: "" }), h("em", {}, c.code))); }
 }

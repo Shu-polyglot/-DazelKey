@@ -1,47 +1,29 @@
-import type { City, Space, SpaceKind } from "./types.ts";
+import type { City, CityKey, Space, SpaceKind } from "./types.ts";
 
-/* 都市：位置は地球儀で見やすいように少しだけずらしてある（ヨーロッパなど） */
-const C: Record<string, [name: string, country: string, spot: string, lon: number, lat: number, cost: number, stars: number]> = {
-  tokyo: ["東京", "日本", "東京タワー", 140, 36, 6, 1],
-  honolulu: ["ホノルル", "アメリカ", "ワイキキビーチ", -157, 21, 6, 1],
-  sanfrancisco: ["サンフランシスコ", "アメリカ", "ゴールデンゲートブリッジ", -121, 38, 8, 2],
-  newyork: ["ニューヨーク", "アメリカ", "自由の女神", -75, 41, 12, 3],
-  mexico: ["メキシコシティ", "メキシコ", "太陽のピラミッド", -100, 20, 8, 2],
-  lima: ["クスコ", "ペルー", "マチュピチュ", -73, -13, 12, 3],
-  rio: ["リオデジャネイロ", "ブラジル", "コルコバードの丘", -45, -21, 8, 2],
-  capetown: ["ケープタウン", "南アフリカ", "テーブルマウンテン", 20, -31, 8, 2],
-  nairobi: ["ナイロビ", "ケニア", "サバンナ", 36, -2, 12, 3],
-  cairo: ["カイロ", "エジプト", "ピラミッド", 30, 28, 8, 2],
-  reykjavik: ["レイキャビク", "アイスランド", "オーロラ", -19, 65, 12, 3],
-  london: ["ロンドン", "イギリス", "ビッグ・ベン", -3, 55, 8, 2],
-  paris: ["パリ", "フランス", "エッフェル塔", 2, 46, 8, 2],
-  rome: ["ローマ", "イタリア", "コロッセオ", 14, 41, 8, 2],
-  moscow: ["モスクワ", "ロシア", "聖ワシリイ大聖堂", 38, 56, 8, 2],
-  ulaanbaatar: ["ウランバートル", "モンゴル", "大草原のゲル", 103, 48, 6, 1],
-  beijing: ["北京", "中国", "万里の長城", 115, 40, 8, 2],
-  dubai: ["ドバイ", "アラブ首長国連邦", "超高層タワー", 54, 24, 12, 3],
-  delhi: ["アグラ", "インド", "タージ・マハル", 78, 26, 8, 2],
-  bangkok: ["バンコク", "タイ", "黄金の寺院", 101, 15, 6, 1],
-  hongkong: ["香港", "中国", "ビクトリア・ハーバー", 114, 23, 6, 1],
-  seoul: ["ソウル", "韓国", "景福宮", 127, 38, 6, 1],
-  singapore: ["シンガポール", "シンガポール", "ガーデンズ", 104, 1, 8, 2],
-  sydney: ["シドニー", "オーストラリア", "オペラハウス", 149, -33, 12, 3],
+/* Landmarks. Positions are nudged from the real map so six big toys fit on a tiny planet. */
+export const CITIES: Record<CityKey, City> = {
+  paris: { key: "paris", name: "Paris", code: "PAR", sight: "Eiffel Tower", lon: 0, lat: 55 },
+  cairo: { key: "cairo", name: "Cairo", code: "CAI", sight: "The Pyramids", lon: 28, lat: 15 },
+  tokyo: { key: "tokyo", name: "Tokyo", code: "TYO", sight: "Tower and Pagoda", lon: 138, lat: 44 },
+  sydney: { key: "sydney", name: "Sydney", code: "SYD", sight: "Harbour Shells", lon: 140, lat: -19 },
+  rio: { key: "rio", name: "Rio", code: "RIO", sight: "Hilltop Statue", lon: -50, lat: -6 },
+  newyork: { key: "newyork", name: "New York City", code: "NYC", sight: "Skyline", lon: -84, lat: 47 },
 };
-/* 旅のルート。[どこから, どこへ, あいだのマス数] */
-const ROUTES: [string, string, number][] = [
-  ["tokyo", "honolulu", 3], ["honolulu", "sanfrancisco", 2],
-  ["sanfrancisco", "newyork", 2], ["newyork", "reykjavik", 2], ["reykjavik", "london", 1], ["london", "paris", 0],
-  ["sanfrancisco", "mexico", 1], ["mexico", "lima", 2], ["lima", "rio", 2], ["rio", "capetown", 3], ["capetown", "nairobi", 2], ["nairobi", "cairo", 2],
-  ["paris", "rome", 0], ["rome", "cairo", 1], ["paris", "moscow", 1], ["moscow", "ulaanbaatar", 3], ["ulaanbaatar", "beijing", 0], ["beijing", "seoul", 0],
-  ["cairo", "dubai", 1], ["dubai", "delhi", 1], ["delhi", "bangkok", 1],
-  ["bangkok", "hongkong", 1], ["hongkong", "seoul", 1], ["seoul", "tokyo", 0],
-  ["bangkok", "singapore", 0], ["singapore", "sydney", 3], ["sydney", "tokyo", 4],
+/** Order in which the path meets the cities */
+export const ORDER: CityKey[] = ["paris", "cairo", "tokyo", "sydney", "rio", "newyork"];
+
+/* The loop, as [lon, lat] control points. A key marks the space in front of that landmark. */
+const ROUTE: [number, number, ("start" | CityKey)?][] = [
+  [-38, 30, "start"], [-18, 34], [1, 32, "paris"], [6, 14], [10, 0], [29, -9, "cairo"], [50, 0], [68, 15], [92, 24], [116, 20],
+  [138, 21, "tokyo"], [160, 12], [168, -10], [162, -34], [140, -43, "sydney"], [178, -52], [-138, -46], [-106, -44], [-76, -52],
+  [-48, -32, "rio"], [-72, -21], [-84, 0], [-84, 24, "newyork"], [-60, 24],
 ];
-const MID: SpaceKind[] = ["plus", "event", "gift", "minus", "plus", "event", "minus", "plus", "gift", "event", "plus", "minus"];
+const GAP = 15.5; // degrees between spaces
+const FILL: SpaceKind[] = ["bonus", "chance", "rest", "bonus", "festival", "chance", "bonus"];
 
 const rad = Math.PI / 180;
 export type V3 = [number, number, number];
-/** 緯度経度 → 単位ベクトル（three.js の SphereGeometry の UV と同じ向き） */
+/** lon/lat to unit vector (same convention as the UVs of THREE.SphereGeometry) */
 export const toVec = (lon: number, lat: number): V3 => {
   const p = (lon + 180) * rad, t = (90 - lat) * rad;
   return [-Math.cos(p) * Math.sin(t), Math.cos(t), Math.sin(p) * Math.sin(t)];
@@ -51,35 +33,33 @@ export const toLonLat = ([x, y, z]: V3): [number, number] => {
   if (lon < -180) lon += 360;
   return [lon, Math.asin(Math.max(-1, Math.min(1, y))) / rad];
 };
-const arc = (a: V3, b: V3, t: number): V3 => {
-  const w = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), s = Math.sin(w), p = Math.sin((1 - t) * w) / s, q = Math.sin(t * w) / s;
-  return [a[0] * p + b[0] * q, a[1] * p + b[1] * q, a[2] * p + b[2] * q];
-};
+const unit = ([x, y, z]: V3): V3 => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
+export const angle = (a: V3, b: V3) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) / rad;
 
-function build(): Space[] {
-  const S: Space[] = [], at: Record<string, number> = {};
-  for (const [key, [name, country, spot, lon, lat, cost, stars]] of Object.entries(C)) {
-    const city: City = { key, name, country, spot, cost, stars };
-    at[key] = S.length; S.push({ id: S.length, kind: "city", lon, lat, next: [], city });
-  }
-  let k = 0;
-  for (const [a, b, n] of ROUTES) {
-    let prev = at[a]; const A = toVec(S[at[a]].lon, S[at[a]].lat), B = toVec(S[at[b]].lon, S[at[b]].lat);
-    for (let i = 1; i <= n; i++) {
-      const [lon, lat] = toLonLat(arc(A, B, i / (n + 1))), id = S.length;
-      S.push({ id, kind: MID[k++ % MID.length], lon, lat, next: [] }); S[prev].next.push(id); prev = id;
-    }
-    S[prev].next.push(at[b]);
-  }
-  return S;
-}
-export const BOARD: readonly Space[] = build();
-export const START = 0;
-export const CITIES = BOARD.filter((s) => s.city).map((s) => s.id);
-
-/** DIST[a][b]：a から b まで進むのに必要な最少マス数 */
-export const DIST: number[][] = BOARD.map((s) => {
-  const d = BOARD.map(() => Infinity), q = [s.id]; d[s.id] = 0;
-  while (q.length) { const x = q.shift()!; for (const n of BOARD[x].next) if (d[n] === Infinity) { d[n] = d[x] + 1; q.push(n); } }
-  return d;
+/** Dense, smooth version of the loop (closed Catmull-Rom on the sphere) */
+const P = ROUTE.map(([lon, lat]) => toVec(lon, lat)), SUB = 24;
+const LINE: V3[] = P.flatMap((_, i) => {
+  const at = (k: number) => P[(i + k + P.length) % P.length], [a, b, c, d] = [at(-1), at(0), at(1), at(2)];
+  return Array.from({ length: SUB }, (_, j) => { const t = j / SUB; return unit([0, 1, 2].map((q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t ** 3)) as V3); });
 });
+/** TRACK[i] = points from space i to the next one, both ends included */
+export const TRACK: V3[][] = [];
+export const BOARD: readonly Space[] = (() => {
+  const S: Space[] = [], keys = ROUTE.flatMap((r, i) => (r[2] ? [i] : [])); let f = 0;
+  keys.forEach((k, n) => {
+    const end = (keys[n + 1] ?? ROUTE.length) * SUB, seg = LINE.slice(k * SUB, end); seg.push(LINE[end % LINE.length]);
+    const acc = [0]; for (let i = 1; i < seg.length; i++) acc.push(acc[i - 1] + angle(seg[i - 1], seg[i]));
+    const total = acc.at(-1)!, count = Math.max(1, Math.round(total / GAP));
+    const at = (d: number): V3 => { let i = acc.findIndex((x) => x >= d - 1e-9); if (i < 1) i = 1; const t = (d - acc[i - 1]) / (acc[i] - acc[i - 1] || 1); return unit([0, 1, 2].map((q) => seg[i - 1][q] + (seg[i][q] - seg[i - 1][q]) * t) as V3); };
+    for (let i = 0; i < count; i++) {
+      const [lon, lat] = toLonLat(at((total * i) / count)), tag = ROUTE[k][2]!;
+      S.push(i ? { id: S.length, kind: FILL[f++ % FILL.length], lon, lat } : tag === "start" ? { id: S.length, kind: "start", lon, lat } : { id: S.length, kind: "city", lon, lat, city: CITIES[tag] });
+      TRACK.push(Array.from({ length: 13 }, (_, j) => at((total * (i + j / 12)) / count)));
+    }
+  });
+  return S;
+})();
+export const START = 0, SIZE = BOARD.length;
+export const cityAt = (key: CityKey) => BOARD.find((s) => s.city?.key === key)!.id;
+/** Spaces from a forward to b. A full lap when a === b. */
+export const ahead = (a: number, b: number) => ((b - a + SIZE - 1) % SIZE) + 1;
