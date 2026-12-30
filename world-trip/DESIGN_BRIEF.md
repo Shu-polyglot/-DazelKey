@@ -20,11 +20,11 @@ It pays homage to party board games about world travel in its mechanics only. Na
 1. **Whose turn**: the active player's color fills their chip, the dock header and the ring under their feet.
 2. **What now**: the dock holds only the choices that are legal now. The main action is the one coral button.
 3. **What it costs or gives**: chips with an icon and a number, drawn from the same data as the rules.
-4. **Where I am in the race**: six stamps under the player chips.
+4. **Where I am in the hunt**: the bar with the count (2/6), the six cities, and the closest missing one marked. Tapping a city shows it on the map.
 5. The world itself. Text never sits behind it.
 
 ## Spacing
-Step of 4 px: 4, 8, 12, 16, 24. Dock padding 12, gaps 8. Tap targets are at least 48 px high (44 px for tools). The 3D view is centred in the space the dock leaves free, whatever its height.
+Step of 4 px: 4, 8, 12, 16, 24. Dock padding 12, gaps 8. Tap targets are at least 48 px high (44 px for tools). The 3D view fills the whole screen and is centred in the space the dock leaves free, whatever its height. The dock takes at most a quarter of an upright phone while you pick cards, and the arrow in its header folds it away.
 
 ## Type (Grandstander)
 | Use | Size / weight |
@@ -46,11 +46,12 @@ Ink `#2b2350` on white for all text. A color always means the same thing.
 - Something moves only to show what changed: whose turn, where to, what was won.
 - Turn change 0.7 s, hop 0.35 s, panels 0.2 s, rides 1.6-3.2 s. Ease out, no overshoot on the camera.
 - The camera never spins round: it turns at most 30 degrees toward the way ahead, so north stays up and tiles stay readable.
+- Looking around always wins: while you drag, pinch or scroll, and for 3 seconds after, the camera leaves you alone. Follow brings it back at once.
 - ×2 speeds everything up. "Reduce motion" turns off interface animation.
 
 ## How the systems hang together
 - **Cards 1-3** give exact control; two new ones arrive each turn. **The die** (1-6) is a gamble that saves your cards.
-- **Coins** pay for rides and photos. They come from bonus spaces, events, hot spots and your album.
+- **Coins** pay for rides and photos. Every change shows as + or − at the player's chip. They come from bonus spaces, events, hot spots and your album.
 - **Photos** cost 3 coins, pay 1 coin every turn (up to 3), and every third photo is worth a free ride.
 - **Hot spots** give 5 coins and a free photo to whoever stops there first, then move on. A reason to leave the shortest road.
 - **Rides** trade coins for distance. Bus, train and ferry leave a move; the balloon is cheap and gives a free photo, but the wind picks the place; the plane is dear and ends the turn.

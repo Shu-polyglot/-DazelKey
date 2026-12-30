@@ -37,5 +37,5 @@ function photo(stage: Stage, G: THREE.Object3D[], y: number, size: number, tip =
 /** The traveler in front of the sight, waving, under a sky that fits the place */
 function souvenir(stage: Stage, chara: number, key: string) {
   const l = landmark(key), t = makeTraveler(chara), n = [...key].reduce((a, c) => a + c.charCodeAt(0), 0), b = limbs(t), side = n % 2 ? 1 : -1; l.rotation.y = -side * 0.18; l.position.set(side * 0.22, 0, 0); t.position.set(-side * 0.52, -0.12, 1.35); t.scale.setScalar(0.92); t.rotation.y = side * 0.2; b.arms[n % 2].rotation.z = (n % 2 ? 1 : -1) * 2.5; b.head.rotation.z = side * 0.1;
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(14, 40).rotateX(-Math.PI / 2).translate(0, -0.12, 0), new THREE.MeshStandardMaterial({ color: ["#a7dd8b", "#f3d79a", "#9fdcea"][n % 3], roughness: 1 })); return photo(stage, [l, t, ground], 0.72, 2.0, 0.12, 256, ["#8fd0f5", "#ffcfa3", "#c5b5f2", "#a9e2d6"][n % 4]);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(14, 40).rotateX(-Math.PI / 2).translate(0, -0.12, 0), new THREE.MeshStandardMaterial({ color: ["#a7dd8b", "#f3d79a", "#9fdcea"][n % 3], roughness: 1 })); return photo(stage, [l, t, ground], 0.72, 2.0, 0.12, 400, ["#8fd0f5", "#ffcfa3", "#c5b5f2", "#a9e2d6"][n % 4]);
 }

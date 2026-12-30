@@ -9,6 +9,8 @@ export const ease = { io: (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2
 /** How far the camera sees around its target (map units), how steeply it looks down, how far it turns */
 export interface Shot { view: number; pitch: number; yaw?: number }
 export const SHOT = { turn: { view: 4.6, pitch: 0.82 }, walk: { view: 4.2, pitch: 0.72 }, fork: { view: 5.6, pitch: 0.92 }, event: { view: 2.7, pitch: 0.5 }, ride: { view: 6.2, pitch: 0.7 }, look: { view: 6.5, pitch: 0.95 }, map: { view: 17, pitch: 1.2 } } satisfies Record<string, Shot>;
+/** seconds the camera leaves the player alone after the last drag, pinch or scroll */
+const LOOK = 3;
 type Target = THREE.Vector3 | (() => THREE.Vector3);
 
 export class Stage {
@@ -17,7 +19,8 @@ export class Stage {
   speed = 1; maxStep = 0.05; private sun = new THREE.DirectionalLight("#fff1d6", 3.1); private jobs = new Set<(dt: number) => void>(); private last = 0; private fog = new THREE.Fog("#cfe9f7", 60, 200);
   focus = new THREE.Vector3(-7, 0, -8); private target: Target = this.focus.clone(); private to: Required<Shot> = { ...SHOT.map, yaw: 0 }; private now: Required<Shot> = { ...SHOT.map, yaw: 0 }; private saved: { target: Target; to: Required<Shot> } | null = null;
   /** what the player changed by hand; the next camera move clears it */
-  private look = { x: 0, z: 0, zoom: 1 }; private resetting = false; moved = () => {}; mapMode = false; private drift = false; private t = 0;
+  private look = { x: 0, z: 0, zoom: 1 }; private resetting = false; /** called when the player starts looking around, and when the camera follows the game again */
+  onFree: (free: boolean) => void = () => {}; private free = false; private freeT = 0; private held = 0; private next: { target: Target; to: Required<Shot> } | null = null; mapMode = false; private drift = false; private t = 0;
   /** screen area left free by the panels */
   box = { l: 0, t: 0, r: 0, b: 0 }; cx = 0; cy = 0; private pr = 1; private first = true; private slow = 0; private ratio: number;
   constructor(host: HTMLElement) {
@@ -32,19 +35,22 @@ export class Stage {
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; if (!this.box.r) this.box = { l: 0, t: 0, r: w, b: h }; }
   private input(el: HTMLElement) {
     const P = new Map<number, [number, number]>(); let gap = 0;
-    el.addEventListener("pointerdown", (e) => { P.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); gap = 0; });
-    el.addEventListener("pointermove", (e) => { const p = P.get(e.pointerId); if (!p) return; const n = P.size, k = (this.now.view / this.pr) / n, s = Math.sin(this.now.yaw), c = Math.cos(this.now.yaw), dx = (e.clientX - p[0]) * k, dy = ((e.clientY - p[1]) * k) / Math.max(0.5, Math.sin(this.now.pitch)); this.resetting = false; this.look.x -= dx * c + dy * s; this.look.z -= dy * c - dx * s; if (Math.abs(dx) + Math.abs(dy) > 0.02) this.moved(); P.set(e.pointerId, [e.clientX, e.clientY]); if (n === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) this.zoom(gap / d); gap = d; } });
-    const up = (e: PointerEvent) => { P.delete(e.pointerId); gap = 0; }; el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
-    el.addEventListener("wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.0012)); this.moved(); }, { passive: false });
+    el.addEventListener("pointerdown", (e) => { P.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); gap = 0; this.held = P.size; });
+    el.addEventListener("pointermove", (e) => { const p = P.get(e.pointerId); if (!p) return; const n = P.size, k = (this.now.view / this.pr) / n, s = Math.sin(this.now.yaw), c = Math.cos(this.now.yaw), dx = (e.clientX - p[0]) * k, dy = ((e.clientY - p[1]) * k) / Math.max(0.5, Math.sin(this.now.pitch)); this.resetting = false; this.look.x -= dx * c + dy * s; this.look.z -= dy * c - dx * s; if (Math.abs(dx) + Math.abs(dy) > 0.02) this.touch(); P.set(e.pointerId, [e.clientX, e.clientY]); if (n === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) this.zoom(gap / d); gap = d; } });
+    const up = (e: PointerEvent) => { P.delete(e.pointerId); gap = 0; this.held = P.size; if (this.free) this.freeT = this.t + LOOK; }; el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+    el.addEventListener("wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.0012)); this.touch(); }, { passive: false });
   }
   private zoom(k: number) { const v = this.to.view; this.look.zoom = Math.max(2.4 / v, Math.min(26 / v, this.look.zoom * k)); }
-  recenter() { this.resetting = true; }
-  /** Move the camera. A function as target is followed. */
-  shot(target: Target, s: Shot) { const to = { view: s.view, pitch: s.pitch, yaw: s.yaw ?? 0 }; this.drift = false; if (this.mapMode) { this.saved = { target, to }; return; } this.target = target; this.to = to; this.recenter(); }
+  private recenter() { this.resetting = true; if (this.free) { this.free = false; this.onFree(false); } }
+  private touch() { this.freeT = this.t + LOOK; if (!this.free) { this.free = true; this.onFree(true); } }
+  /** Back to the game at once */
+  follow() { this.freeT = 0; const n = this.next; this.next = null; if (n) { this.target = n.target; this.to = n.to; } this.recenter(); }
+  /** Move the camera. A function as target is followed. While the player looks around, the move waits until they are done. */
+  shot(target: Target, s: Shot) { const to = { view: s.view, pitch: s.pitch, yaw: s.yaw ?? 0 }; this.drift = false; if (this.mapMode) { this.saved = { target, to }; return; } if (this.held || this.t < this.freeT) { this.next = { target, to }; return; } this.next = null; this.target = target; this.to = to; this.recenter(); }
   /** Whole-map view; closing it returns to where the game is */
-  map(on: boolean, at?: THREE.Vector3) { if (on) { if (!this.mapMode) this.saved = { target: this.target, to: this.to }; this.mapMode = true; const wide = this.box.r - this.box.l > (this.box.b - this.box.t) * 1.3; this.target = (at ?? this.focus).clone(); this.to = { ...SHOT.map, view: at ? 9 : wide ? 20 : 17, yaw: 0 }; this.recenter(); } else if (this.mapMode) { this.mapMode = false; const s = this.saved!; this.shot(s.target, s.to); } }
+  map(on: boolean, at?: THREE.Vector3) { this.freeT = 0; if (on) { if (!this.mapMode) this.saved = this.next ?? { target: this.target, to: this.to }; this.next = null; this.mapMode = true; const wide = this.box.r - this.box.l > (this.box.b - this.box.t) * 1.3; this.target = (at ?? this.focus).clone(); this.to = { ...SHOT.map, view: at ? 9 : wide ? 20 : 17, yaw: 0 }; this.recenter(); } else if (this.mapMode) { this.mapMode = false; const s = this.saved!; this.shot(s.target, s.to); } }
   /** slow flight over the world behind the title */
-  cruise() { this.drift = true; this.mapMode = false; this.to = { view: 7.5, pitch: 0.62, yaw: 0 }; this.recenter(); }
+  cruise() { this.freeT = 0; this.next = null; this.drift = true; this.mapMode = false; this.to = { view: 7.5, pitch: 0.62, yaw: 0 }; this.recenter(); }
   every(f: (dt: number) => void) { this.jobs.add(f); return () => this.jobs.delete(f); }
   tween(sec: number, f: (t: number) => void) { return new Promise<void>((ok) => { let t = 0; const off = this.every((dt) => { t = Math.min(1, t + (dt * this.speed) / sec); f(t); if (t >= 1) { off(); ok(); } }); }); }
   wait(sec: number) { return this.tween(sec, () => {}); }
@@ -54,7 +60,7 @@ export class Stage {
     const raw = (ms - this.last) / 1000 || 0.016, dt = Math.min(this.maxStep, raw); this.last = ms; this.t += dt;
     // slow device: lower the resolution step by step, never the frame rate
     if (raw < 0.5) { this.slow = damp(this.slow, raw > 0.027 ? 1 : 0, 0.5, dt); if (this.slow > 0.85 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.25); this.renderer.setPixelRatio(this.ratio); this.slow = 0; } }
-    for (const f of [...this.jobs]) f(dt); this.place(dt); this.land.update(dt, this); this.renderer.render(this.scene, this.camera);
+    if (this.next && !this.held && this.t >= this.freeT) this.follow(); for (const f of [...this.jobs]) f(dt); this.place(dt); this.land.update(dt, this); this.renderer.render(this.scene, this.camera);
   }
   /** pixels per unit at distance 1 */
   get f() { return innerHeight / 2 / Math.tan((this.camera.fov * Math.PI) / 360); }

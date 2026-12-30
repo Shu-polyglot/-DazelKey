@@ -25,19 +25,19 @@ export class Director {
     this.hud = new Hud(root, v.pic, {
       ends: (n) => board.ends(n ? reachable(this.state, n) : [], "#ffffff"), speed: () => { this.fast = !this.fast; this.pace(this.state.turn); return this.fast; }, quit: () => this.leave(),
       ride: (r) => { const p = this.state.players[this.state.turn].pos; if (!r) { board.unmark(); return; } board.rideTo(r.mode, p, r.to); const T = r.to.map((k) => SPOT[placeId(k)]), c = T.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(T.length), far = Math.max(...T.map((t) => t.distanceTo(c))); stage.shot(c, { ...SHOT.look, view: Math.max(SHOT.look.view, far * 1.25) }); },
-      look: (k) => { if (k === null) this.stand(this.state.turn, SHOT.turn); else stage.map(true, typeof k === "number" ? tokens.list[k].position : SPOT[placeId(k)]); }, map: (on) => stage.map(on),
+      look: (k) => { if (k === null) this.stand(this.state.turn, SHOT.turn); else stage.map(true, typeof k === "number" ? tokens.list[k].position : SPOT[placeId(k)]); }, map: (on) => stage.map(on), follow: () => stage.follow(),
     });
-    this.shown = s.players.map((p) => ({ coins: p.coins, stamps: [], photos: [], hand: p.hand.slice(0, FIRST_HAND[p.id]), pass: false, tired: false, pos: START })); this.hud.onLayout = (l, t, r, b) => stage.inset(l, t, r, b);
+    this.shown = s.players.map((p) => ({ coins: p.coins, stamps: [], photos: [], hand: p.hand.slice(0, FIRST_HAND[p.id]), pass: false, tired: false, pos: START, hots: 0 })); stage.follow(); stage.onFree = (f) => this.hud.free3d(f); this.hud.onLayout = (l, t, r, b) => stage.inset(l, t, r, b);
     tokens.setup(s.players.map((p) => p.chara), s.players.map((p) => p.pos)); board.signsOn = true; this.hud.mount(s, this.shown, session.seats); this.off = stage.every(() => { const a = tokens.list[s.turn < 0 ? 0 : this.state.turn]; if (a) { const [x, y] = stage.screen(a.position); this.hud.ringArrows(x, y); } });
     session.onResult = (r) => { this.q.push(r); void this.drain(); }; void this.opening();
   }
   get state() { return this.session.state; }
-  private leave() { this.over = true; this.off(); this.hud.free(); const { stage, board } = this.v; stage.map(false); stage.speed = 1; board.unmark(); board.ends([]); board.hot([]); board.needs([]); this.exit(); }
+  private leave() { this.over = true; this.off(); this.v.stage.onFree = () => {}; this.hud.free(); const { stage, board } = this.v; stage.map(false); stage.speed = 1; board.unmark(); board.ends([]); board.hot([]); board.needs([]); this.exit(); }
   private pace(p: number) { this.v.stage.speed = (this.fast ? 2.2 : 1) * (this.session.seats.includes(p) ? 1 : 1.35); }
   private human(p: number) { return this.session.seats.includes(p); }
   /** the camera takes the place of a player */
   private stand(p: number, s: Shot, toward?: THREE.Vector3) { const { stage, tokens } = this.v, at = tokens.list[p].position; stage.shot(tokens.pos(p), { ...s, yaw: toward ? lean(toward.clone().sub(at)) : 0 }); }
-  private async opening() { const { stage } = this.v; this.busy = true; this.hud.turn(0, 1); this.hud.busy(this.state.players[0], "Get ready"); stage.shot(SPOT[START], { view: 6, pitch: 0.75 }); await stage.wait(0.7); const off = this.hud.say("goal-say", "Collect 6 stamps", "Then race back to START."); await stage.wait(1.8); off(); this.busy = false; if (!this.over) this.session.start(); }
+  private async opening() { const { stage } = this.v; this.busy = true; this.hud.turn(0, 1); this.hud.busy(this.state.players[0], "Get ready"); stage.shot(SPOT[START], { view: 6, pitch: 0.75 }); await stage.wait(0.7); const off = this.hud.say("goal-say", "Stamp all 6 cities", "Then be first back at START. Red beams are hot spots: coins and a free photo."); await stage.wait(2.4); off(); this.busy = false; if (!this.over) this.session.start(); }
   private async drain() { if (this.busy) return; this.busy = true; let last: Result | undefined; while (this.q.length && !this.over) { last = this.q.shift()!; for (const e of last.events) { if (this.over) break; await this.play(e, last.state); } } this.busy = false; if (last && !this.over) this.prompt(last.state); }
   private prompt(s: GameState) {
     if (s.phase === "over") return; const p = s.players[s.turn], send = (a: Action) => { this.v.board.ends([]); this.v.board.unmark(); this.hud.busy(p, "On the way"); this.session.send(p.id, a); }, { board, stage } = this.v; this.hud.steps(null);
@@ -62,7 +62,7 @@ export class Director {
       case "stamp": { v.stamps.push(e.city); sfx.goal(); up(); board.needs(v.stamps); this.burst(SPOT[placeId(e.city)], 40); const off = hud.stamp(e.city, me === "You" ? "You have" : `${me} has`, v.stamps.length); board.target(goal(v.pos, v.stamps)); await st.wait(1.2); off(); break; }
       case "coins": { v.coins += e.delta; up(); (e.delta > 0 ? sfx.plus : sfx.minus)(); if (!this.gains && e.p === s.turn && e.delta > 0) { const off = hud.say("coin-say", `+${e.delta}`, "coins", ic("coin")); await st.wait(0.75); off(); } break; }
       case "land": { hud.steps(null); board.unmark(); tokens.settle(); break; }
-      case "hot": { this.gains = true; sfx.goal(); this.burst(SPOT[v.pos], 70); this.closeUp(e.p, v.pos); const off = hud.say("hot-say", "Hot spot!", `${me === "You" ? "You are" : `${me} is`} first here.`, ic("hot"), effects({ c: e.coins, ...(v.photos.includes(e.place) ? {} : { photo: true as const }) })); await tokens.cheer(e.p, 1.3); off(); break; }
+      case "hot": { this.gains = true; v.hots++; up(); sfx.goal(); this.burst(SPOT[v.pos], 70); this.closeUp(e.p, v.pos); const off = hud.say("hot-say", "Hot spot!", `${me === "You" ? "You are" : `${me} is`} first here.`, ic("hot"), effects({ c: e.coins, ...(v.photos.includes(e.place) ? {} : { photo: true as const }) })); await tokens.cheer(e.p, 1.3); off(); break; }
       case "photo": { v.photos.push(e.place); this.closeUp(e.p, v.pos); this.flash(); sfx.photo(); const off = hud.polaroid(pl.chara, e.place, e.n); await st.wait(1.35); off(); break; }
       case "pass": { v.pass = e.on; if (e.on && !this.gains) { sfx.plus(); const off = hud.say("coin-say", "Free ride", "Your next bus, train, ferry or balloon.", ic("pass")); await st.wait(1.1); off(); } break; }
       case "tired": { v.tired = true; break; }
@@ -83,6 +83,6 @@ export class Director {
   private async ending(rank: number[], s: GameState) {
     const { stage, tokens, board, pic } = this.v, w = s.players[rank[0]]; this.hud.map(false); tokens.setActive(-1); board.target(null); board.unmark(); stage.speed = 1; this.closeUp(w.id, START); sfx.win(); await stage.wait(0.5); this.burst(SPOT[START], 110); await tokens.cheer(w.id, 1.5); this.burst(SPOT[START], 90); await stage.wait(0.4); if (this.over) return;
     modal(this.root, "Results", "end", h("img", { class: "champ", src: pic.faces[w.chara], alt: "", style: `--c:${CHARA[w.chara].color}` }), h("h2", {}, w.name === "You" ? "You win Hot Spot Hunt!" : `${w.name} wins Hot Spot Hunt!`), h("p", {}, `${s.round} rounds`),
-      h("ol", {}, ...rank.map((i, k) => { const p = s.players[i], c = CHARA[p.chara]; return h("li", { style: `--c:${c.color}` }, h("b", {}, String(k + 1)), h("img", { src: pic.faces[p.chara], alt: "" }), h("span", {}, p.name), h("i", {}, ic("city"), String(p.stamps.length)), h("i", {}, ic("camera"), String(p.photos.length)), h("i", {}, ic("coin"), String(p.coins))); })), h("button", { class: "main", type: "button", onclick: () => { sfx.tap(); this.leave(); } }, "Play again"));
+      h("ol", {}, ...rank.map((i, k) => { const p = s.players[i], c = CHARA[p.chara]; return h("li", { style: `--c:${c.color}` }, h("b", {}, String(k + 1)), h("img", { src: pic.faces[p.chara], alt: "" }), h("span", {}, p.name), h("i", {}, ic("city"), String(p.stamps.length)), h("i", {}, ic("hot"), String(this.shown[i].hots)), h("i", {}, ic("camera"), String(p.photos.length)), h("i", {}, ic("coin"), String(p.coins))); })), h("button", { class: "main", type: "button", onclick: () => { sfx.tap(); this.leave(); } }, "Play again"));
   }
 }
