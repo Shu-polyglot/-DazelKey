@@ -1,0 +1,33 @@
+/* 音はすべてその場で合成（素材ファイルなし） */
+let ac: AudioContext | null = null, master: GainNode, music: GainNode, timer = 0, on = true;
+const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+function tone(m: number, at: number, len: number, vol: number, type: OscillatorType = "triangle", out: AudioNode = master, slide = 0) {
+  if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(hz(m), at); if (slide) o.frequency.exponentialRampToValueAtTime(hz(m + slide), at + len);
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, at + len); o.connect(g).connect(out); o.start(at); o.stop(at + len + 0.02);
+}
+function noise(at: number, len: number, vol: number, f: number, out: AudioNode = master) {
+  if (!ac) return; const b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+  const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; q.type = "bandpass"; q.frequency.value = f; g.gain.value = vol; s.connect(q).connect(g).connect(out); s.start(at);
+}
+export function unlock() {
+  if (ac) { void ac.resume(); return; }
+  try { ac = new AudioContext(); } catch { return; }
+  master = ac.createGain(); master.gain.value = on ? 0.8 : 0; const c = ac.createDynamicsCompressor(); master.connect(c).connect(ac.destination); music = ac.createGain(); music.gain.value = 0.32; music.connect(master); loop();
+}
+export function toggle() { on = !on; if (ac) master.gain.setTargetAtTime(on ? 0.8 : 0, ac.currentTime, 0.03); return on; }
+document.addEventListener("visibilitychange", () => { if (ac) void (document.hidden ? ac.suspend() : ac.resume()); });
+/* 旅の気分のBGM：C - Am - F - G を軽いマリンバ風に */
+function loop() {
+  const beat = 60 / 116, ch = [[48, 64, 67, 72], [45, 60, 64, 69], [41, 60, 65, 69], [43, 59, 62, 67]], mel = [76, 0, 79, 76, 0, 74, 72, 0, 72, 0, 76, 74, 0, 72, 69, 0, 69, 0, 72, 77, 0, 76, 74, 0, 74, 0, 71, 74, 0, 79, 77, 0]; let bar = 0, next = ac!.currentTime + 0.1;
+  const run = () => { if (!ac) return; while (next < ac.currentTime + 0.6) { const c = ch[bar % 4]; for (let i = 0; i < 8; i++) { const t = next + i * beat / 2 + (i % 2 ? beat * 0.08 : 0); if (i % 4 === 0) tone(c[0], t, 0.4, 0.34, "sine", music); if (i % 2) { tone(c[1], t, 0.16, 0.1, "triangle", music); tone(c[2], t, 0.16, 0.1, "triangle", music); noise(t, 0.04, 0.12, 7000, music); } const m = mel[(bar % 4) * 8 + i]; if (m && bar % 8 < 6) { tone(m, t, 0.3, 0.2, "sine", music); tone(m + 12, t, 0.1, 0.05, "sine", music); } } next += beat * 4; bar++; } timer = window.setTimeout(run, 200); };
+  clearTimeout(timer); run();
+}
+const now = () => (ac ? ac.currentTime : 0);
+export const sfx = {
+  tap: () => tone(84, now(), 0.09, 0.2), hop: (i: number) => { tone(67 + [0, 2, 4, 7, 9, 12][i % 6], now(), 0.14, 0.26, "sine", master, 5); noise(now(), 0.05, 0.12, 1800); },
+  roll: () => { for (let i = 0; i < 5; i++) noise(now() + i * 0.055, 0.05, 0.4, 1400 + i * 260); }, dice: () => { noise(now(), 0.09, 0.7, 900); [72, 79, 84].forEach((m, i) => tone(m, now() + 0.05 + i * 0.05, 0.25, 0.22)); },
+  plus: () => [76, 83, 88].forEach((m, i) => tone(m, now() + i * 0.07, 0.22, 0.2, "square")), minus: () => [64, 60, 55].forEach((m, i) => tone(m, now() + i * 0.11, 0.24, 0.24)),
+  photo: () => { noise(now(), 0.05, 0.8, 3200); noise(now() + 0.09, 0.07, 0.6, 2200); }, goal: () => [72, 76, 79, 84, 79, 84, 88].forEach((m, i) => { tone(m, now() + i * 0.1, 0.35, 0.24, "triangle"); tone(m - 12, now() + i * 0.1, 0.3, 0.12, "square"); }),
+  card: () => [79, 74, 81].forEach((m, i) => tone(m, now() + i * 0.08, 0.2, 0.2)), jet: () => { noise(now(), 1.3, 0.5, 700); tone(50, now(), 1.2, 0.2, "sawtooth", master, 14); },
+  win: () => [60, 64, 67, 72, 76, 79, 84, 88].forEach((m, i) => { tone(m, now() + i * 0.09, 0.9, 0.2); }),
+};
