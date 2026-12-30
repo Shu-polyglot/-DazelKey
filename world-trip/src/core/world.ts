@@ -58,9 +58,10 @@ export const FERRIES: { a: string; b: string; via?: [number, number][] }[] = [
   { a: "athens", b: "cairo" }, { a: "cairo", b: "dubai", via: [[40, 16], [52, 11], [62, 18]] }, { a: "dubai", b: "mumbai" }, { a: "mumbai", b: "singapore", via: [[84, 2]] }, { a: "singapore", b: "perth", via: [[104, -22]] }, { a: "singapore", b: "manila", via: [[116, 4]] },
   { a: "manila", b: "tokyo", via: [[136, 24]] }, { a: "manila", b: "cairns", via: [[138, 4]] }, { a: "cairns", b: "sydney", via: [[158, -22]] }, { a: "sydney", b: "auckland" }, { a: "honolulu", b: "losangeles" }, { a: "losangeles", b: "lima", via: [[-114, 10], [-94, -8]] }, { a: "perth", b: "capetown", via: [[70, -42]] },
 ];
-export const COST: Record<Mode, number> = { bus: 1, train: 1, ferry: 1, balloon: 1, plane: 4 };
-/** What each one does besides moving you */
+/** Fares in coins */
+export const COST: Record<Mode, number> = { bus: 1, train: 3, ferry: 3, balloon: 2, plane: 12 };
+/** Bus, train and ferry leave you a move after the ride; balloon and plane end the turn */
 export const PERK: Record<Mode, { name: string; note: string }> = {
-  bus: { name: "Bus", note: "Then roll 2 dice" }, train: { name: "Train", note: "Then roll 1 die" }, ferry: { name: "Ferry", note: "Then roll 1 die" },
+  bus: { name: "Bus", note: "Next place, then move" }, train: { name: "Train", note: "Any station, then 1 card" }, ferry: { name: "Ferry", note: "Across the sea, then 1 card" },
   balloon: { name: "Balloon", note: "The wind picks one of 3" }, plane: { name: "Plane", note: "Any airport, ends your turn" },
 };

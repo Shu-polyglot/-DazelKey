@@ -1,31 +1,53 @@
-import { BOARD, leadsTo, NEXT, placeId, ridesAt, toGo } from "./board.ts";
+import { BOARD, NEXT, placeId, ridesAt, toGo } from "./board.ts";
 import { eventOf, type Effect } from "./events.ts";
-import { canTurn, exits, MAX_TICKETS, rides } from "./game.ts";
+import { BONUS_COINS, canPhoto, canTurn, fare, HOT_COINS, MAX_HAND, MAX_INCOME, maxPlay, PHOTO_COST, PHOTO_SET, rides } from "./game.ts";
 import type { Action, GameState, Player } from "./types.ts";
 
-/* CPU travelers use the same actions as people. Everything is measured in "steps saved". */
-const TICKET = 1.6, TURN = 7;
+/* CPU travelers use the same actions as people and see only what people see. Everything is measured in "steps saved". */
+const COIN = 0.75, PIP = 0.55, PACE = 6;
 const have = (p: Player, at: number) => { const c = BOARD[at].place; return c?.kind === "city" && !p.stamps.includes(c.key) ? [...p.stamps, c.key] : p.stamps; };
+/** what a photo here is worth: coins every turn for the rest of the trip, and a free ride for every third one */
+function photoWorth(p: Player, at: number) { const c = BOARD[at].place; if (!c || p.photos.includes(c.key)) return 0; const turns = Math.max(0, toGo(at, p.stamps) / PACE - 1); return (p.photos.length < MAX_INCOME ? turns * COIN : 0) + ((p.photos.length + 1) % PHOTO_SET === 0 && !p.pass ? 4 : 0.8); }
 function worth(p: Player, f: Effect): number {
-  const now = toGo(p.pos, p.stamps), t = Math.max(-p.tickets, Math.min(MAX_TICKETS - p.tickets, f.t ?? 0)); let v = t * TICKET + (f.b ?? 0) * 0.9 - (f.z ? 3.5 : 0) + (f.take ?? 0) * 2 - (f.all ?? 0) * 0.8;
-  if (f.w) v += f.w > 0 ? Math.min(f.w, now) : f.w; if (f.fly === "goal") v += 11; if (f.fly === "any") v += 26 - now * 0.45 - 6; return v;
+  const now = toGo(p.pos, p.stamps); let v = Math.max(-p.coins, f.c ?? 0) * COIN + Math.min(f.d ?? 0, MAX_HAND - p.hand.length) * 2 * PIP - (f.z ? 3.2 : 0) + (f.take ?? 0) * COIN * 1.4 - (f.all ?? 0) * 0.4 + (f.photo ? photoWorth(p, p.pos) : 0) + (f.pass && !p.pass ? 3.5 : 0);
+  if (f.w) v += f.w > 0 ? Math.min(f.w, now) : f.w; if (f.fly === "goal") v += 11; if (f.fly === "any") v += 20 - now * 0.45; return v;
+}
+/** what stopping on a space is worth */
+function stopWorth(s: GameState, p: Player, at: number): number {
+  const b = BOARD[at], c = b.place; if (b.kind === "bonus") return BONUS_COINS * COIN; if (!c) return 2.6;
+  const hot = s.hot.includes(c.key), photo = photoWorth(p, at); return 2.4 + (hot ? HOT_COINS * COIN + photo : p.coins >= PHOTO_COST ? Math.max(0, photo - PHOTO_COST * COIN) : 0);
+}
+interface Plan { v: number; go: number | null }
+/** Best way to spend the steps from here. go = the first road to take, null = stay. */
+function plan(s: GameState, p: Player, at: number, from: number | null, left: number, stamps: string[], quiet: boolean, fresh: boolean): Plan {
+  const c = BOARD[at].place, got = c?.kind === "city" && !stamps.includes(c.key) ? [...stamps, c.key] : stamps; if (at === 0 && got.length === 6 && !fresh) return { v: 1000 + left, go: null };
+  const stay: Plan = { v: quiet ? -toGo(at, got) : -toGo(at, got) + stopWorth(s, p, at), go: null }; if (!left) return stay;
+  let best: Plan = c && !fresh ? stay : { v: -Infinity, go: null };
+  for (const to of c && (fresh || from === null) ? NEXT[at] : NEXT[at].filter((x) => x !== from)) { const v = plan(s, p, to, at, left - 1, got, quiet, false).v; if (v > best.v) best = { v, go: to }; }
+  return best;
 }
 export function chooseAction(s: GameState): Action {
-  const p = s.players[s.turn], now = toGo(p.pos, p.stamps);
-  if (s.phase === "event") { const A = eventOf(s.event!).answers; let best = 0, b = -Infinity; A.forEach((x, i) => { if (x.cost > p.tickets) return; const v = x.out.reduce((n, o) => n + o.p * worth(p, o.fx), 0) - x.cost * TICKET; if (v > b) { b = v; best = i; } }); return { type: "choose", i: best }; }
-  if (s.phase === "fork") {
-    const left = s.walk!.left; let best: Action = { type: "roll" }, b = Infinity;
-    for (const to of exits(s)) { const l = leadsTo(p.pos, to), end = l.steps <= left ? l.steps + toGo(l.id, have(p, l.id)) : left + toGo(l.ids[left], p.stamps); if (end < b) { b = end; best = { type: "go", to }; } }
-    // Stop early only when every road leads away, or a cheap ride from here is worth more than the rest of the roll
-    if (!s.walk!.fresh) { const ride = bestRide(p); const stay = s.walk!.quiet ? now + left : now + left - 1.5 - Math.max(0, ride.v); if (stay < b) best = { type: "stop" }; }
-    return best;
+  const p = s.players[s.turn];
+  if (s.phase === "event") {
+    if (canPhoto(s) && photoWorth(p, p.pos) > PHOTO_COST * COIN) return { type: "photo" };
+    let best = 0, b = -Infinity; eventOf(s.event!).answers.forEach((x, i) => { if (x.cost > p.coins) return; const v = x.out.reduce((n, o) => n + o.p * worth(p, o.fx), 0) - x.cost * COIN; if (v > b) { b = v; best = i; } }); return { type: "choose", i: best };
   }
-  const r = bestRide(p, rides(s).length > 0); if (r.i >= 0 && r.v > 2) return { type: "ride", i: r.i };
-  if (canTurn(s)) { const back = p.from!, on = NEXT[p.pos].find((x) => x !== back)!; if (toGo(back, have(p, back)) < toGo(on, have(p, on))) return { type: "back" }; }
-  return { type: "roll" };
+  if (s.phase === "fork") { const w = s.walk!, go = plan(s, p, p.pos, p.from, w.left, p.stamps, w.quiet, w.fresh).go; return go === null ? { type: "stop" } : { type: "go", to: go }; }
+  const at = (from: number | null, n: number) => plan(s, p, p.pos, from, n, p.stamps, false, !!BOARD[p.pos].place).v;
+  // cards: every total the hand can make, using the fewest cards for it
+  const n = p.hand.length, room = Math.max(0, n + 2 - MAX_HAND), sets = new Map<number, number[]>();
+  for (let m = 1; m < 1 << n; m++) { const c = [...Array(n).keys()].filter((i) => m & (1 << i)); if (c.length > maxPlay(p)) continue; const t = c.reduce((x, i) => x + p.hand[i], 0), old = sets.get(t); if (!old || old.length > c.length) sets.set(t, c); }
+  let a: Action = { type: "roll" }, v = [1, 2, 3, 4, 5, 6].reduce((x, k) => x + at(p.from, k), 0) / 6 - room * PIP * 1.5;
+  for (const [t, cards] of sets) { const kept = cards.reduce((x, i) => x + p.hand[i], 0), w = at(p.from, t) - Math.max(0, kept - room * 2) * PIP; if (w > v) { v = w; a = { type: "play", cards }; } }
+  if (s.rode && -toGo(p.pos, p.stamps) + stopWorth(s, p, p.pos) > v) return { type: "stop" };
+  if (canTurn(s)) { const on = NEXT[p.pos].find((x) => x !== p.from)!; if (toGo(p.from!, have(p, p.from!)) < toGo(on, have(p, on))) return { type: "back" }; }
+  const r = bestRide(s, p, v); return r >= 0 ? { type: "ride", i: r } : a;
 }
-function bestRide(p: Player, open = true) {
-  let i = -1, v = 0; if (!open) return { i, v }; const now = toGo(p.pos, p.stamps);
-  ridesAt(p.pos).forEach((r, k) => { if (r.cost > p.tickets) return; const then = r.to.reduce((n, key) => { const id = placeId(key); return n + toGo(id, have(p, id)); }, 0) / r.to.length, gain = now - then - r.cost * TICKET - (r.mode === "bus" ? 0 : r.mode === "plane" || r.mode === "balloon" ? TURN - 2 : 2.5); if (gain > v) { v = gain; i = k; } });
-  return { i, v };
+/** A ride has to beat the best move on foot */
+function bestRide(s: GameState, p: Player, walk: number) {
+  let i = -1, best = walk + 1.2; if (!rides(s).length) return i;
+  ridesAt(p.pos).forEach((r, k) => {
+    const cost = fare(p, r); if (cost > p.coins) return; const flight = r.mode === "plane" || r.mode === "balloon", after = r.mode === "bus" ? 6 : 2.6;
+    const v = r.to.reduce((n, key) => { const id = placeId(key), st = have(p, id), done = id === 0 && st.length === 6; return n + (done ? 1000 : -toGo(id, st) + (flight ? stopWorth(s, p, id) : after)); }, 0) / r.to.length - cost * COIN ; if (v > best) { best = v; i = k; }
+  }); return i;
 }
