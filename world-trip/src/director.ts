@@ -27,7 +27,7 @@ export class Director {
       ride: (r) => { const p = this.state.players[this.state.turn].pos; if (!r) { board.unmark(); return; } board.rideTo(r.mode, p, r.to); const T = r.to.map((k) => SPOT[placeId(k)]), c = T.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(T.length), far = Math.max(...T.map((t) => t.distanceTo(c))); stage.shot(c, { ...SHOT.look, view: Math.max(SHOT.look.view, far * 1.25) }); },
       look: (k) => { if (k === null) this.stand(this.state.turn, SHOT.turn); else stage.map(true, typeof k === "number" ? tokens.list[k].position : SPOT[placeId(k)]); }, map: (on) => stage.map(on),
     });
-    this.shown = s.players.map((p) => ({ coins: p.coins, stamps: [], photos: [], hand: p.hand.slice(0, FIRST_HAND), pass: false, tired: false, pos: START })); this.hud.onLayout = (l, t, r, b) => stage.inset(l, t, r, b);
+    this.shown = s.players.map((p) => ({ coins: p.coins, stamps: [], photos: [], hand: p.hand.slice(0, FIRST_HAND[p.id]), pass: false, tired: false, pos: START })); this.hud.onLayout = (l, t, r, b) => stage.inset(l, t, r, b);
     tokens.setup(s.players.map((p) => p.chara), s.players.map((p) => p.pos)); board.signsOn = true; this.hud.mount(s, this.shown, session.seats); this.off = stage.every(() => { const a = tokens.list[s.turn < 0 ? 0 : this.state.turn]; if (a) { const [x, y] = stage.screen(a.position); this.hud.ringArrows(x, y); } });
     session.onResult = (r) => { this.q.push(r); void this.drain(); }; void this.opening();
   }

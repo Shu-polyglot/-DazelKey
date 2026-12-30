@@ -3,12 +3,12 @@ import { DECK, eventOf } from "./events.ts";
 import { PLACES } from "./world.ts";
 import type { Action, Card, GameEvent, GameState, Player, PlayerSetup, Result, Ride } from "./types.ts";
 
-export const MAX_HAND = 7, DRAW = 2, MAX_PLAY = 3, FIRST_HAND = 3;
+export const MAX_HAND = 7, DRAW = 2, MAX_PLAY = 3, FIRST_HAND = [3, 3, 4, 6];
 /** Souvenir photos: the price of one, how many of them pay you, and how many earn a free ride */
 export const PHOTO_COST = 3, MAX_INCOME = 3, PHOTO_SET = 3;
 export const BONUS_COINS = 4, HOT_COINS = 5, HOT_SPOTS = 3, MAX_COINS = 99;
 /** Later seats start with a little more, which evens out the turn order */
-const COINS = [4, 6, 8, 10];
+const COINS = [2, 6, 7, 11];
 
 /* The random seed is part of the state: same state + same action = same result on every device */
 function rand(s: GameState): number {
@@ -23,7 +23,7 @@ const GROUND = new Set(["bus", "train", "ferry"]);
 
 export function createGame(setup: PlayerSetup[], seed: number): Result {
   const state: GameState = { rng: seed | 0, round: 1, turn: 0, phase: "move", seq: 0, walk: null, event: null, rode: false, hot: [], players: setup.map((p, id) => ({ ...p, id, pos: START, from: null, stamps: [], coins: COINS[id] ?? 4, hand: [], photos: [], tired: false, pass: false })) }, ev: GameEvent[] = [];
-  for (const p of state.players) for (let i = 0; i < FIRST_HAND; i++) p.hand.push(card(state));
+  for (const p of state.players) for (let i = 0; i < FIRST_HAND[p.id]; i++) p.hand.push(card(state));
   while (state.hot.length < HOT_SPOTS) state.hot.push(newHot(state)); ev.push({ t: "hotspots", places: [...state.hot] });
   startTurn(state, ev); return { state, events: ev };
 }

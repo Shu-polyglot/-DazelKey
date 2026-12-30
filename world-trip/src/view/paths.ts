@@ -47,7 +47,7 @@ export const lane = (a: string, b: string): THREE.Vector3[] => { const f = FERRI
 function along(P: THREE.Vector3[]): Way { const acc = [0]; for (let i = 1; i < P.length; i++) acc.push(acc[i - 1] + P[i].distanceTo(P[i - 1])); const len = acc.at(-1)!; return { len, at: (t, o = new THREE.Vector3()) => { const w = Math.min(1, Math.max(0, t)) * len; let i = 1; while (i < P.length - 1 && acc[i] < w) i++; return o.copy(P[i - 1]).lerp(P[i], (w - acc[i - 1]) / (acc[i] - acc[i - 1] || 1)); } }; }
 export function air(a: THREE.Vector3, b: THREE.Vector3, lift: number): Way { const len = a.distanceTo(b); return { len, at: (t, o = new THREE.Vector3()) => { o.copy(a).lerp(b, t); o.y += Math.sin(t * Math.PI) ** 0.8 * lift; return o; } }; }
 export function rideWay(mode: Mode, from: number, to: number): Way {
-  const a = BOARD[from].place!.key, b = BOARD[to].place!.key, A = SPOT[from], B = SPOT[to];
+  const a = BOARD[from].place?.key ?? "", b = BOARD[to].place!.key, A = SPOT[from], B = SPOT[to];
   if (mode === "bus") { const q = roadOf(a, b)!, P = LINE[idx.get(q.r)!].map((p) => p.clone().setY(p.y + 0.02)); return along(q.flip ? P.reverse() : P); }
   if (mode === "train") { const l = RAILS.find((l) => l.includes(a) && l.includes(b))!, i = l.indexOf(a), j = l.indexOf(b), s = i < j ? 1 : -1, P: THREE.Vector3[] = []; for (let k = i; k !== j; k += s) P.push(...track(l[k], l[k + s])); return along(P); }
   if (mode === "ferry") { const w = along(lane(a, b)), k = 1.5 / w.len; return { len: w.len, at: (t, o) => { const p = w.at(t, o), e = Math.min(1, Math.min(t, 1 - t) / k); p.y = Math.max(p.y, (t < 0.5 ? A.y : B.y) * (1 - e)); return p; } }; }
