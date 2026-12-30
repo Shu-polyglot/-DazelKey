@@ -1,3 +1,6 @@
+import { Grove } from "./view/grove.ts";
+import { curtain } from "./ui/curtain.ts";
+import { PACE } from "./pace.ts";
 import "@fontsource-variable/grandstander/wght.css";
 import "./style.css";
 import "./rpg.css";
@@ -28,10 +31,15 @@ async function boot() {
   const stage = new Stage(document.getElementById("stage")!), board = new BoardView(stage), tokens = new Tokens(stage), dice = new Dice(stage), store = new Map<string, string>(), once = (k: string, f: () => string) => { let v = store.get(k); if (!v) store.set(k, (v = f())); return v; };
   const faces = CHARA.map((_, i) => { const g = makeTraveler(i); g.rotation.y = 0.3; return photo(stage, [g], 0.8, 0.66); });
   const portrait = (l: Look) => once("face" + lookKey(l), () => shoot(l, "head", 0.3, 224)), shoot = (l: Look, part: "head" | "body", turn: number, N: number) => { const g = makeTraveler(0, l); g.rotation.y = turn; return part === "head" ? photo(stage, [g], 0.8, 0.68, 0.08, N) : photo(stage, [g], 0.53, 1.2, 0.08, N); };
-  dropPhotos();
+  dropPhotos(); curtain.speed = () => stage.speed; stage.covered = () => curtain.covers;
   const view: View = { stage, board, tokens, dice, pic: { faces, sight: (k) => once(k, () => { const g = landmark(k); g.rotation.y = 0.4; return photo(stage, [g], 0.7, 2.15, 0.3, 128); }), portrait, snap: (c, k, l) => once(c + k + (l ? lookKey(l) : ""), () => souvenir(stage, c, k, l)) } };
-  const title = () => { dice.hide(); board.target(null); board.signsOn = false; const wide = innerWidth > innerHeight; stage.inset(0, wide ? 0 : innerHeight * 0.12, wide ? 400 : 0, wide ? 0 : 380); stage.cruise(); stage.renderer.domElement.setAttribute("aria-label", t("3D world map. Drag to look around, pinch or scroll to zoom.")); titleScreen(ui, { faces, portrait, shoot, dress: (looks) => tokens.setup([0, 1, 2, 3], [START, START, START, START], looks), sight: view.pic.sight, start: play, setLang }); }, setLang = (l: Lang) => { useLang(l); saved.setLang(l); wear(); board.relabel(); title(); }, play = (p: PlayerSetup[], seed?: number): Director => { const d = new Director(ui, view, new LocalSession(p.map((x, i) => (x.kind === "human" ? { ...x, hero: hero(i) } : x)), minis.recent(), seed), title, () => { play(p.map((x) => ({ ...x, gift: undefined }))); }); if (debug) (window as any).G.director = d; return d; };
-  const debug = new URLSearchParams(location.search).has("debug"); if (debug) Object.assign(window, { G: { ...view, play, title } }); title(); stage.cut();
+  const grove = (stage.grove = new Grove(stage.lite)); let still = false;
+  /** One quiet picture of the forest lies behind every change of scene */
+  const snapshot = () => { if (still) return; still = true; const g = grove, w = innerWidth, k = document.createElement("canvas"), c = stage.renderer.domElement; g.staff(false); stage.shoot(); k.width = Math.round((720 * w) / Math.max(w, innerHeight)); k.height = Math.round((720 * innerHeight) / Math.max(w, innerHeight)); k.getContext("2d")!.drawImage(c, 0, 0, k.width, k.height); g.staff(true); document.documentElement.style.setProperty("--grove", `url(${k.toDataURL("image/jpeg", 0.8)})`); };
+  const title = () => { grove.on = true; grove.back(); snapshot(); document.body.classList.add("wood"); dice.hide(); board.target(null); board.signsOn = false; const wide = innerWidth > innerHeight; stage.inset(0, wide ? 0 : innerHeight * 0.12, wide ? 400 : 0, wide ? 0 : 380); stage.cruise(); stage.renderer.domElement.setAttribute("aria-label", t("3D world map. Drag to look around, pinch or scroll to zoom.")); titleScreen(ui, { faces, portrait, shoot, dress: (looks, me) => { tokens.setup([0, 1, 2, 3], [START, START, START, START], looks); grove.dress(me, looks[me]); }, sight: view.pic.sight, start: launch, setLang }); }, setLang = (l: Lang) => { useLang(l); saved.setLang(l); wear(); board.relabel(); title(); }, play = (p: PlayerSetup[], seed?: number): Director => { const d = new Director(ui, view, new LocalSession(p.map((x, i) => (x.kind === "human" ? { ...x, hero: hero(i) } : x)), minis.recent(), seed), title, () => { launch(p.map((x) => ({ ...x, gift: undefined }))); }); if (debug) (window as any).G.director = d; return d; };
+  /** From the title, or after the results: the curtain closes, the trip is built behind it, and Round 1 follows */
+  const launch = (p: PlayerSetup[]) => { let d: Director | null = null; grove.go(); void curtain.play({ id: "mission", mood: "signal", over: "MISSION", title: t("Collect 6 stamps"), sub: t("Then race back to START."), parts: [h("p", { class: "lore" }, t("Somewhere out there, a quiet signal is waiting."))], sec: PACE.mission, more: true, mid: () => { grove.on = false; document.body.classList.remove("wood"); d = play(p); stage.cut(); } }).then(() => d?.begin()); };
+  const debug = new URLSearchParams(location.search).has("debug"); if (debug) Object.assign(window, { G: { ...view, play: (p: PlayerSetup[], seed?: number) => { grove.on = false; document.body.classList.remove("wood"); const d = play(p, seed); d.begin(); return d; }, title, curtain } }); title(); stage.cut();
 }
 
 const LOW = -60; // far below the map, where the horizon rule of the big camera does not apply

@@ -2,6 +2,7 @@ import { dailyPlace, dayNumber } from "./core/daily.ts";
 import { PLACES } from "./core/world.ts";
 import { fromConfig, toConfig, type Look } from "./avatar.ts";
 import { asHero, type Hero } from "./core/rpg.ts";
+import { asTrail, type Trail } from "./core/signal.ts";
 
 /* Everything that is kept on this device. Nothing is ever sent. If the browser refuses to save, it lives until the page is closed. */
 const PRE = "hotspothunt.", mem = new Map<string, string>();
@@ -30,6 +31,10 @@ export const setProfile = (seat: number, p: Partial<Profile>) => { const n = { .
 /** Level, bag, quests and friends of a seat. Kept from trip to trip. */
 export const hero = (seat: number): Hero => asHero(read<unknown>("hero." + seat, null, () => true));
 export const saveHero = (seat: number, h: Hero) => write("hero." + seat, { schemaVersion: 1, ...h });
+
+/** Signals of a seat: found, still calling, abilities that were explained */
+export const trail = (seat: number): Trail => asTrail(read<unknown>("signal." + seat, null, () => true));
+export const saveTrail = (seat: number, t: Trail) => write("signal." + seat, { schemaVersion: 1, ...t });
 
 export interface Visit { n: number; first: string }
 const KEYS = new Set(PLACES.map((p) => p.key));

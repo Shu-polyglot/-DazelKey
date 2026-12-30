@@ -8,13 +8,15 @@ export const HALF = 90 * TALL * U;
 const lin = (c: string) => { const k = new THREE.Color(c); return `vec3(${k.r.toFixed(4)},${k.g.toFixed(4)},${k.b.toFixed(4)})`; };
 
 /** A 256 px tile that repeats without a seam. R = broad patches, G = fine grain, B and A = slope of G, used as small waves */
-function noise() {
+let kept: THREE.DataTexture | null = null;
+export function noise() {
+  if (kept) return kept;
   const N = 256, hash = (x: number, y: number, s: number) => { let h = (x * 374761393 + y * 668265263 + s * 974711) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
   const layer = (x: number, y: number, n: number, s: number) => { const u = (x / N) * n, v = (y / N) * n, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b), h = (X: number, Y: number) => hash(X % n, Y % n, s); return (h(i, j) * (1 - p) + h(i + 1, j) * p) * (1 - q) + (h(i, j + 1) * (1 - p) + h(i + 1, j + 1) * p) * q; };
   const sum = (n: number, s: number) => Float32Array.from({ length: N * N }, (_, k) => { let v = 0, w = 0.5; for (let o = 0; o < 4; o++, w /= 2) v += layer(k % N, Math.floor(k / N), n << o, s + o) * w; return v / 0.9375; });
   const a = sum(4, 1), b = sum(10, 9), px = new Uint8Array(N * N * 4), at = (x: number, y: number) => b[((y + N) % N) * N + ((x + N) % N)], byte = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px.set([byte(a[y * N + x]), byte(b[y * N + x]), byte(0.5 + (at(x + 1, y) - at(x - 1, y)) * 5), byte(0.5 + (at(x, y + 1) - at(x, y - 1)) * 5)], (y * N + x) * 4);
-  const t = new THREE.DataTexture(px, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const t = new THREE.DataTexture(px, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return (kept = t);
 }
 
 /** Drawn once: R = contact shade under everything that stands on the ground, G = forest floor around the trees. Costs no draw calls. */
@@ -36,23 +38,23 @@ export function surfaces(info: THREE.Texture, time: { value: number }, trees: [T
   const make = (key: string, o: THREE.MeshStandardMaterialParameters, color: string, normal = "", rough = "") => { const m = new THREE.MeshStandardMaterial(o); m.customProgramCacheKey = () => key; m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { info: { value: info }, grain: { value: grain }, marks: { value: marks }, time });
     s.vertexShader = "varying vec3 wp;varying float up;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nwp=(modelMatrix*vec4(position,1.)).xyz;up=normal.y;");
-    s.fragmentShader = head + s.fragmentShader.replace("#include <color_fragment>", uv + color).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + normal).replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + rough); }; return m; };
+    s.fragmentShader = "#define NORIM\n" + head + s.fragmentShader.replace("#include <color_fragment>", uv + color).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + normal).replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + rough); }; return m; };
   // land: sand at the coast, grass on the plains, dark green under the trees, rock where it is high or steep, snow in the far north
   const ground = make("land", { roughness: 0.92, metalness: 0 }, `
     vec4 k=texture2D(info,q),b=texture2D(marks,q),n1=texture2D(grain,wp.xz*.045),n2=texture2D(grain,wp.xz*.31); float a=n1.r-.5,f=n2.g-.5,y=wp.y;
-    vec3 g=mix(${lin("#84974f")},${lin("#A6A56D")},smoothstep(-.16,.16,a+f*.25)); g=mix(g,${lin("#65865A")},smoothstep(.16,.5,b.g+a*.5+f*.22)); g=mix(g,${lin("#4d7547")},.7*smoothstep(.55,.95,b.g+f*.4));
-    g=mix(g,mix(${lin("#2f5a34")},${lin("#4a7a3e")},smoothstep(-.2,.2,f+a*.5)),.85*smoothstep(.3,.7,b.b+a*.4+f*.15));
-    vec3 dry=mix(${lin("#b8935f")},${lin("#d3b88a")},smoothstep(-.2,.2,a*.8+f*.6)); g=mix(g,dry,smoothstep(.34,.66,k.g+a*.35+f*.12));
-    vec3 rock=mix(${lin("#8f8371")},${lin("#D8C9A9")},smoothstep(-.22,.22,f+a*.4)); g=mix(g,rock,clamp(smoothstep(.5,.85,y+f*.35)+smoothstep(.12,.3,1.-up+f*.1)*step(.34,y),0.,1.));
-    g=mix(g,${lin("#e9ecea")}*(.96+f*.12),max(smoothstep(1.1,1.32,y+f*.25),smoothstep(.4,.62,k.b+a*.3+f*.1)));
-    vec3 sand=mix(${lin("#b09468")},${lin("#d2b588")},smoothstep(.5,.56,k.r+f*.02))*(1.+f*.16); g=mix(sand,g,smoothstep(.6,.67,k.r+f*.05+a*.03));
-    diffuseColor.rgb=g*(1.+f*.2)*mix(vec3(1.),vec3(.40,.38,.42),b.r);`);
+    vec3 g=mix(${lin("#7fae4a")},${lin("#a9c65f")},smoothstep(-.16,.16,a+f*.25)); g=mix(g,${lin("#5f9a52")},smoothstep(.16,.5,b.g+a*.5+f*.22)); g=mix(g,${lin("#478546")},.7*smoothstep(.55,.95,b.g+f*.4));
+    g=mix(g,mix(${lin("#2c7040")},${lin("#4f9a48")},smoothstep(-.2,.2,f+a*.5)),.85*smoothstep(.3,.7,b.b+a*.4+f*.15));
+    vec3 dry=mix(${lin("#d2a566")},${lin("#ecd097")},smoothstep(-.2,.2,a*.8+f*.6)); g=mix(g,dry,smoothstep(.34,.66,k.g+a*.35+f*.12));
+    vec3 rock=mix(${lin("#8d8f8c")},${lin("#d3cfc0")},smoothstep(-.22,.22,f+a*.4)); g=mix(g,rock,clamp(smoothstep(.5,.85,y+f*.35)+smoothstep(.12,.3,1.-up+f*.1)*step(.34,y),0.,1.));
+    g=mix(g,${lin("#f4f8fa")}*(.96+f*.12),max(smoothstep(1.1,1.32,y+f*.25),smoothstep(.4,.62,k.b+a*.3+f*.1)));
+    vec3 sand=mix(${lin("#d3b681")},${lin("#f2dfae")},smoothstep(.5,.56,k.r+f*.02))*(1.+f*.16); g=mix(sand,g,smoothstep(.6,.67,k.r+f*.05+a*.03));
+    diffuseColor.rgb=g*(1.+f*.2)*mix(vec3(1.),vec3(.52,.56,.58),b.r);`);
   // sea: the soft shelf (alpha of info) carries the depth, the crisp mask the shore line
-  const sea = make("sea", { roughness: 0.3, metalness: 0 }, `
+  const sea = make("sea", { roughness: 0.68, metalness: 0 }, `
     bool out_=q.x<0.||q.x>1.||q.y<0.||q.y>1.; vec4 k=out_?vec4(0.):texture2D(info,q); float b=out_?0.:texture2D(marks,q).r; vec4 n1=texture2D(grain,wp.xz*.03+time*.0012),n2=texture2D(grain,wp.xz*.24+vec2(time*.011,-time*.007));
-    float a=n1.r-.5,f=n2.g-.5,d=k.a+a*.10+f*.03; vec3 c=mix(${lin("#12507a")},${lin("#1a6c97")},smoothstep(-.02,.1,d)); c=mix(c,${lin("#2a93ab")},smoothstep(.05,.24,d)); c=mix(c,${lin("#46bfc0")},smoothstep(.2,.46,d)); c=mix(c,${lin("#7fbdb4")},.7*smoothstep(.2,.42,k.r+f*.05));
+    float a=n1.r-.5,f=n2.g-.5,d=k.a+a*.10+f*.03; vec3 c=mix(${lin("#1c78a8")},${lin("#258fb9")},smoothstep(-.02,.1,d)); c=mix(c,${lin("#3ab0c6")},smoothstep(.05,.24,d)); c=mix(c,${lin("#62d0cb")},smoothstep(.2,.46,d)); c=mix(c,${lin("#a5e6d6")},.7*smoothstep(.2,.42,k.r+f*.05));
     float w=.375+.014*sin(time*.8+wp.x*.7+wp.z*.5),foam=smoothstep(.04,.008,abs(k.r+f*.05-w))*smoothstep(-.2,.06,f+a*.4); foam+=.45*smoothstep(.03,.005,abs(k.r+f*.06-w+.13))*smoothstep(0.,.2,f);
-    c=mix(c,${lin("#eef4ef")},min(1.,foam)*.62); diffuseColor.rgb=c*1.35*(1.-.35*b);`,
+    c=mix(c,${lin("#eef4ef")},min(1.,foam)*.62); diffuseColor.rgb=c*1.22*(1.-.3*b);`,
     `vec2 s1=texture2D(grain,wp.xz*.16+vec2(time*.012,time*.006)).ba-.5,s2=texture2D(grain,wp.xz*.43+vec2(-time*.016,time*.013)).ba-.5; normal=normalize(normal+(viewMatrix*vec4((s1.x+s2.x*.7)*.34,0.,(s1.y+s2.y*.7)*.34,0.)).xyz);`,
     "roughnessFactor=mix(roughnessFactor,.8,min(1.,foam));");
   return { ground, sea };

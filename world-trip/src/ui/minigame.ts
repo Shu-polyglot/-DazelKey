@@ -1,10 +1,12 @@
 import { sfx } from "../audio.ts";
 import { byChance, CAT, miniOf, MINIS, WINS, type Cat, type Mini } from "../core/mini.ts";
 import { MINI_PAY } from "../core/game.ts";
-import { lang, nth, t } from "../i18n.ts";
+import { nth, t } from "../i18n.ts";
 import { ENGINES, L, type Ctx } from "../mini/engines.ts";
 import { h, ic, type Child } from "./dom.ts";
 import { btn, modal, sheet } from "./modal.ts";
+import { PACE } from "../pace.ts";
+import { curtain } from "./curtain.ts";
 
 /* intro -> countdown -> play -> result. The coins are given out by core/game.ts; this only measures how people did. */
 export interface Seat { name: string; face: string; color: string }
@@ -32,25 +34,21 @@ export async function runMini(root: HTMLElement, id: string, seats: Seat[], head
   const g = miniOf(id), out: (number | null)[] = [];
   for (const [i, who] of seats.entries()) {
     const body = h("div", { class: "mini", style: `--k:${COLOR[g.cat]}` }), m = modal(root, L(g.name), "minibox", body), face = h("div", { class: "seat", style: `--c:${who.color}` }, h("img", { src: who.face, alt: "" }), h("b", {}, who.name), h("span", { class: "score", "aria-live": "off" }));
-    const go = await new Promise<boolean>((ok) => { body.replaceChildren(h("p", { class: "kick" }, practice ? t("Practice: no coins") : head), h("h2", {}, L(g.name)), h("p", { class: "rule" }, L(g.rule)), h("p", { class: "fx prizes" }, ...[0, 1, 2].map((k) => h("span", { class: "chip gold" }, `${nth(k + 1)} +${MINI_PAY[k]}`))), seats.length > 1 ? face : "", h("details", {}, h("summary", {}, t("Details")), badge(g), ...facts(g).slice(1).filter((x): x is Node => !!x), practice ? "" : h("p", { class: "note" }, t("Skip = it is played for you at average skill, with the same prizes."))), h("div", { class: "row" }, btn("second", () => ok(false), [practice ? t("Close") : t("Skip")], practice ? { "data-close": true } : {}), btn("main", () => ok(true), [t("Play")]))); body.querySelector<HTMLElement>(".main")!.focus({ preventScroll: true }); });
+    const go = await new Promise<boolean>((ok) => { body.replaceChildren(h("p", { class: "kick" }, practice ? t("Practice: no coins") : head), h("h2", {}, L(g.name)), h("p", { class: "rule" }, L(g.rule)), h("p", { class: "fx prizes" }, ...[0, 1, 2].map((k) => h("span", { class: "chip gold" }, `${nth(k + 1)} +${MINI_PAY[k]}`))), seats.length > 1 ? face : "", h("details", {}, h("summary", {}, t("Details")), badge(g), ...facts(g).slice(1).filter((x): x is Node => !!x), practice ? "" : h("p", { class: "note" }, t("Skip = it is played for you at average skill, with the same prizes."))), h("div", { class: "row" }, btn("second", () => ok(false), [practice ? t("Close") : t("Skip")], practice ? { "data-close": true } : {}), btn("main", () => ok(true), [t("Play")]))); body.querySelector<HTMLElement>(".main")!.focus({ preventScroll: true }); void curtain.open(); });
     if (!go) { out.push(null); m.remove(); continue; }
     const area = h("div", { class: "stagebox" }), score = face.querySelector(".score")!; body.replaceChildren(h("header", {}, h("h2", {}, L(g.name)), face), h("p", { class: "remind" }, L(g.rule)), area);
-    for (const n of ["3", "2", "1"]) { area.replaceChildren(h("div", { class: "cd", role: "status" }, n)); sfx.tap(); await wait(600); }
+    for (const n of ["3", "2", "1"]) { area.replaceChildren(h("div", { class: "cd", role: "status" }, n)); sfx.tap(); await wait(900); }
     const raw = await play(g, area, (s) => (score.textContent = s)); out.push(raw); sfx.goal(); body.classList.add("done"); area.append(h("div", { class: "yours", role: "status" }, h("small", {}, t("Your result")), h("strong", {}, result(g, raw))));
-    if (practice) { await new Promise<void>((ok) => { area.append(h("div", { class: "row" }, btn("second", ok, [t("Close")], { "data-close": true }), btn("main", () => { ok(); void runMini(root, id, seats, head, true); }, [t("Again")]))); }); } else await wait(1200);
-    m.remove(); if (i < seats.length - 1) await wait(100);
+    if (practice) { await new Promise<void>((ok) => { area.append(h("div", { class: "row" }, btn("second", ok, [t("Close")], { "data-close": true }), btn("main", () => { ok(); void runMini(root, id, seats, head, true); }, [t("Again")]))); }); } else { await wait(1000); await curtain.play({ id: "score", mood: "mini", over: "RESULT", title: result(g, raw), sub: `${who.name} · ${L(g.name)}`, art: h("img", { class: "face", src: who.face, alt: "" }), me: who.color, sec: PACE.score, more: i < seats.length - 1, mid: () => m.remove() }); }
+    m.remove();
   } return out;
 }
 
 export interface Row { seat: Seat; raw: number; auto: boolean; rank: number; pay: number; place: number; bonus: number; before: number; after: number }
-/** The end of a round on one card: who came where, and the coins each one gets. The parts of the sum open on demand, and then the card stays until it is closed. */
-export function miniResult(root: HTMLElement, id: string, round: number, rows: Row[], sec: number): Promise<void> {
-  const g = miniOf(id), all = [...rows].sort((a, b) => a.rank - b.rank); return new Promise((ok) => {
-    const next = btn("main timed", () => close(), [t("Next round")], { "data-close": true, style: `--s:${sec}s` }), img = (r: Row) => h("img", { src: r.seat.face, alt: "" });
-    const table = h("details", {}, h("summary", {}, t("How the coins add up")), h("div", { class: "scroll" }, h("table", { class: "ledger mres" }, h("thead", {}, h("tr", {}, h("th", {}, t("Traveler")), h("th", {}, t("Result")), h("th", {}, t("Mini-game")), h("th", {}, t("Standings payout")), h("th", {}, t("Coins")))), h("tbody", {}, ...all.map((r) => h("tr", { style: `--c:${r.seat.color}` }, h("th", { scope: "row" }, r.seat.name, r.auto ? h("small", {}, ` (${t("auto")})`) : null), h("td", {}, result(g, r.raw)), h("td", {}, h("b", {}, r.pay ? "+" + r.pay : "0"), h("small", {}, nth(r.rank))), h("td", {}, h("b", {}, "+" + r.bonus), h("small", {}, nth(r.place))), h("td", {}, h("b", {}, String(r.after)), h("small", {}, `${r.before} → ${r.after}`))))))), h("p", { class: "note" }, t("Mini-game: prize for the result. Standings: payout for the place in the race.")));
-    const m = modal(root, t("Round {n}: result", { n: round }), "minibox roundend", h("p", { class: "kick" }, `${t("Mini-game")}${lang() === "ja" ? "：" : ": "}${L(g.name)}`), h("h2", {}, t("End of round {n}", { n: round })), h("ol", { class: "podium" }, ...all.map((r) => h("li", { style: `--c:${r.seat.color}` }, h("b", {}, nth(r.rank)), img(r), h("span", {}, r.seat.name), h("em", {}, "+" + (r.pay + r.bonus)), h("strong", {}, ic("coin"), String(r.after))))), table, h("div", { class: "row" }, next));
-    const close = () => { clearTimeout(timer); if (m.isConnected) { m.remove(); ok(); } }, timer = setTimeout(close, sec * 1000); table.addEventListener("toggle", () => { clearTimeout(timer); next.classList.remove("timed"); });
-  });
+/** The end of a round on one page: who came where, and the two parts of the coins each one gets */
+export function miniResult(id: string, round: number, rows: Row[]): Promise<void> {
+  const g = miniOf(id), all = [...rows].sort((a, b) => a.rank - b.rank);
+  return curtain.play({ id: "roundend", mood: "round", over: "ROUND END", title: t("End of round {n}", { n: round }), sub: t("Mini-game prize + standings payout"), sec: PACE.roundEnd, parts: all.map((r) => h("div", { class: "line pod", style: `--c:${r.seat.color}`, title: result(g, r.raw) }, h("b", { class: "nth" }, nth(r.rank)), h("img", { class: "face", src: r.seat.face, alt: "" }), h("span", {}, r.seat.name, h("small", {}, result(g, r.raw))), h("em", {}, `+${r.pay} +${r.bonus}`), h("strong", {}, ic("coin"), String(r.after)))) });
 }
 
 /** All 50 games with their rules, to read or to practice */

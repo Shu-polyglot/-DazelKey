@@ -20,6 +20,7 @@ export const GLYPH = {
   talk: "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 4.5V17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 7.500v2h10v-2zM7 11v2h7v-2z",
   bag: "M8 6a4 4 0 0 1 8 0h3a2 2 0 0 1 2 2v11a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a2 2 0 0 1 2-2zM10 6h4a2 2 0 0 0-4 0zM7 12v5h10v-5z",
   quest: "M5 2h14v20l-3.5-2-3.5 2-3.5-2L5 22zM8 6.500v2h8v-2zM8 11v2h8v-2z",
+  signal: "M12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM6.300 5.200L8 6.900a7.200 7.200 0 0 0 0 10.200l-1.700 1.700a9.600 9.600 0 0 1 0-13.600zM17.700 5.200a9.600 9.600 0 0 1 0 13.600L16 17.100a7.200 7.200 0 0 0 0-10.200zM3.400 2.300l1.700 1.700a11.300 11.300 0 0 0 0 16l-1.700 1.700a13.700 13.700 0 0 1 0-19.400zM20.600 2.300a13.700 13.700 0 0 1 0 19.400L18.900 20a11.300 11.300 0 0 0 0-16z",
   star: "M12 1.800l3 6.6 7.2.8-5.4 4.9 1.5 7.100L12 17.600l-6.3 3.6 1.5-7.100L1.8 9.2 9 8.400z",
   umbrella: "M12 2a10 10 0 0 1 10 10H13.200v6.500a3.2 3.2 0 0 1-6.4 0h2a1.2 1.2 0 0 0 2.4 0V12H2A10 10 0 0 1 12 2z",
   snack: "M12 7c1-3 3-4.5 5-4.5-.2 2-1.4 3.6-3 4.3 4-.6 7 1.8 7 6 0 4.5-3 9.2-6 9.2-1.2 0-2-.6-3-.6s-1.8.6-3 .6c-3 0-6-4.7-6-9.2 0-4.2 3.5-7 9-5.800z",
@@ -63,9 +64,9 @@ export type Glyph = keyof typeof GLYPH;
 
 /** A stepping stone in the road: only the icon, in a quiet colour. What it does is told beside it, in the dock and in the guide. */
 export function drawStep(kind: SpaceKind, size = 128, c = document.createElement("canvas")) {
-  c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind], harsh = (EXTREME as readonly string[]).includes(kind); g.scale(size / 256, size / 256); g.fillStyle = "#e9ddc2"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 100, 0, 7); g.fill(); g.fillStyle = "rgba(90,70,45,.16)"; g.fill();
-  if (isSpecial(kind)) { g.lineWidth = 10; g.strokeStyle = harsh ? "#ffd23e" : "#ffffff"; g.setLineDash(harsh ? [22, 20] : [14, 13]); g.beginPath(); g.arc(128, 128, 90, 0, 7); g.stroke(); }
-  g.fillStyle = k.ink; g.translate(128, 128); g.scale(5.6, 5.6); g.translate(-12, -12); g.fill(new Path2D(GLYPH[kind === "bonus" ? "coin" : kind]), "evenodd"); return c;
+  c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind], harsh = (EXTREME as readonly string[]).includes(kind); g.scale(size / 256, size / 256); g.fillStyle = "#d9d4c4"; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 60; i++) { g.fillStyle = i % 2 ? "rgba(120,116,104,.10)" : "rgba(255,255,248,.16)"; g.beginPath(); g.ellipse((i * 97) % 256, (i * 61) % 256, 10 + (i % 5) * 5, 6 + (i % 4) * 4, i, 0, 7); g.fill(); }
+  g.lineWidth = 9; g.strokeStyle = k.color; g.globalAlpha = 0.8; if (harsh) g.setLineDash([26, 15]); else if (isSpecial(kind)) g.setLineDash([9, 13]); g.beginPath(); g.arc(128, 128, 88, 0, 7); g.stroke(); g.globalAlpha = 1; g.setLineDash([]); // carved into the stone: a thin ring and the sign, both in the colour of the kind
+  g.fillStyle = k.color; g.translate(128, 128); g.scale(5.4, 5.4); g.translate(-12, -12); g.fill(new Path2D(GLYPH[kind === "bonus" ? "coin" : kind]), "evenodd"); return c;
 }
 
 /** The top of a tile: icon plus one word. A dashed ring = uncertain, warning stripes = harsh. */

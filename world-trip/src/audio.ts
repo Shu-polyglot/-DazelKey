@@ -16,14 +16,17 @@ export function unlock() {
 }
 export function toggle() { on = !on; if (ac) master.gain.setTargetAtTime(on ? 0.8 : 0, ac.currentTime, 0.03); return on; }
 document.addEventListener("visibilitychange", () => { if (ac) void (document.hidden ? ac.suspend() : ac.resume()); });
-/* 旅の気分のBGM：C - Am - F - G を軽いマリンバ風に */
+/* The air of the forest: wind that comes and goes, slow chords far away, now and then one bright note or a bird. All made here, no recordings. */
 function loop() {
-  const beat = 60 / 116, ch = [[48, 64, 67, 72], [45, 60, 64, 69], [41, 60, 65, 69], [43, 59, 62, 67]], mel = [76, 0, 79, 76, 0, 74, 72, 0, 72, 0, 76, 74, 0, 72, 69, 0, 69, 0, 72, 77, 0, 76, 74, 0, 74, 0, 71, 74, 0, 79, 77, 0]; let bar = 0, next = ac!.currentTime + 0.1;
-  const run = () => { if (!ac) return; while (next < ac.currentTime + 0.6) { const c = ch[bar % 4]; for (let i = 0; i < 8; i++) { const t = next + i * beat / 2 + (i % 2 ? beat * 0.08 : 0); if (i % 4 === 0) tone(c[0], t, 0.4, 0.34, "sine", music); if (i % 2) { tone(c[1], t, 0.16, 0.1, "triangle", music); tone(c[2], t, 0.16, 0.1, "triangle", music); noise(t, 0.04, 0.12, 7000, music); } const m = mel[(bar % 4) * 8 + i]; if (m && bar % 8 < 6) { tone(m, t, 0.3, 0.2, "sine", music); tone(m + 12, t, 0.1, 0.05, "sine", music); } } next += beat * 4; bar++; } timer = window.setTimeout(run, 200); };
+  const a = ac!, b = a.createBuffer(1, a.sampleRate * 4, a.sampleRate), d = b.getChannelData(0); let q = 0; for (let i = 0; i < d.length; i++) { q = q * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = q * 6 * Math.min(1, i / 4000, (d.length - i) / 4000); }
+  const w = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), l = a.createOscillator(), k = a.createGain(); w.buffer = b; w.loop = true; f.type = "bandpass"; f.frequency.value = 420; f.Q.value = 0.5; g.gain.value = 0.16; l.frequency.value = 0.07; k.gain.value = 0.09; l.connect(k).connect(g.gain); w.connect(f).connect(g).connect(music); w.start(); l.start();
+  const pad = (m: number, at: number, len: number, vol: number) => { const o = a.createOscillator(), e = a.createGain(); o.type = "sine"; o.frequency.value = hz(m); e.gain.setValueAtTime(0, at); e.gain.linearRampToValueAtTime(vol, at + len * 0.4); e.gain.linearRampToValueAtTime(0, at + len); o.connect(e).connect(music); o.start(at); o.stop(at + len); }, ch = [[45, 57, 64, 71], [41, 60, 64, 69], [48, 55, 64, 74], [43, 59, 62, 69]], mel = [76, 0, 83, 0, 0, 81, 0, 79, 0, 0, 74, 0, 76, 0, 0, 0]; let bar = 0, next = a.currentTime + 0.2;
+  const run = () => { if (!ac) return; if (next < ac.currentTime) next = ac.currentTime + 0.1; while (next < ac.currentTime + 1.2) { ch[bar % 4].forEach((m, i) => pad(m, next, 9.5, i ? 0.10 : 0.22)); for (let i = 0; i < 4; i++) { const m = mel[(bar * 4 + i) % 16]; if (m) { tone(m, next + i * 1.75, 2.6, 0.10, "sine", music); tone(m + 12, next + i * 1.75, 1.2, 0.025, "sine", music); } } if (bar % 3 === 1) for (let i = 0; i < 3; i++) tone(100 + ((bar * 5 + i * 3) % 7), next + 3.2 + i * 0.16, 0.11, 0.035, "sine", music, 4); next += 7; bar++; } timer = window.setTimeout(run, 400); };
   clearTimeout(timer); run();
 }
 const now = () => (ac ? ac.currentTime : 0);
 export const sfx = {
+  tick: () => tone(88, now(), 0.12, 0.07, "sine"),
   tap: () => tone(84, now(), 0.09, 0.2), hop: (i: number) => { tone(67 + [0, 2, 4, 7, 9, 12][i % 6], now(), 0.14, 0.26, "sine", master, 5); noise(now(), 0.05, 0.12, 1800); },
   roll: () => { for (let i = 0; i < 5; i++) noise(now() + i * 0.055, 0.05, 0.4, 1400 + i * 260); }, dice: () => { noise(now(), 0.09, 0.7, 900); [72, 79, 84].forEach((m, i) => tone(m, now() + 0.05 + i * 0.05, 0.25, 0.22)); },
   plus: () => [76, 83, 88].forEach((m, i) => tone(m, now() + i * 0.07, 0.22, 0.2, "square")), minus: () => [64, 60, 55].forEach((m, i) => tone(m, now() + i * 0.11, 0.24, 0.24)),
@@ -35,3 +38,12 @@ export const sfx = {
 /** One note, for the mini-games */
 export const beep = (midi: number) => tone(midi, now(), 0.3, 0.3);
 export const soundOn = () => on;
+
+/** The sound in the middle of a change of scene. Soft on purpose, it is heard often. */
+export type Chime = "soft" | "bell" | "turn" | "good" | "gold" | "low" | "signal";
+export function chime(k: Chime) {
+  const n = now(), play = (ms: number[], gap: number, len: number, vol: number) => ms.forEach((m, i) => { tone(m, n + i * gap, len, vol, "sine"); tone(m + 12, n + i * gap, len * 0.5, vol * 0.25, "sine"); });
+  if (k === "signal") { signal(4, 0.3); play([69, 76, 81, 88], 0.28, 2.2, 0.15); } else if (k === "gold") play([72, 76, 79, 84], 0.13, 1.4, 0.15); else if (k === "bell") play([64, 71], 0.22, 1.9, 0.18); else if (k === "turn") play([72, 79], 0.16, 1.3, 0.17); else if (k === "good") play([74, 78], 0.14, 1.1, 0.14); else if (k === "low") play([62, 57], 0.2, 1.3, 0.16); else play([69], 0, 1.2, 0.11);
+}
+/** The detector: 320, 420, 560 and 720 Hz, higher when the signal is closer */
+export function signal(near: number, vol = 0.12) { const f = [0, 320, 420, 560, 720][near]; if (f) { const m = 69 + 12 * Math.log2(f / 440); tone(m, now(), 0.5, vol, "sine"); tone(m + 12, now(), 0.3, vol * 0.3, "sine"); } }

@@ -1,3 +1,4 @@
+import { PACE } from "../pace.ts";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Stage } from "./stage.ts";
@@ -17,7 +18,7 @@ export class Dice {
     FACE.forEach((v, i) => { const n = N[i]; X.set(n.y || n.z ? 1 : 0, 0, n.x ? 1 : 0); Y.crossVectors(n, X); for (const [a, b] of PIP[v]) { const m = new THREE.Mesh(dot, v === 1 ? red : ink), r = v === 1 ? 0.105 : 0.062; m.scale.set(r, r, 0.012); m.quaternion.setFromUnitVectors(N[4], n); m.position.copy(n).multiplyScalar(S / 2).addScaledVector(X, a * 0.155).addScaledVector(Y, b * 0.155); this.die.add(m); } });
     const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d")!, q = g.createRadialGradient(32, 32, 4, 32, 32, 32); q.addColorStop(0, "rgba(30,20,70,.5)"); q.addColorStop(1, "rgba(30,20,70,0)"); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
     this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false })); this.shade.renderOrder = 4;
-    stage.camera.add(this.die, this.shade); this.hide(); stage.every((dt) => { this.t += dt; if (this.idle) this.set(0, 0.16 + Math.sin(this.t * 3) * 0.05, new THREE.Quaternion().setFromEuler(new THREE.Euler(this.t * 0.9, this.t * 1.3, 0))); });
+    for (const o of [this.die, this.shade]) o.traverse((x) => x.layers.set(1)); stage.camera.add(this.die, this.shade); this.hide(); stage.every((dt) => { this.t += dt; if (this.idle) this.set(0, 0.16 + Math.sin(this.t * 3) * 0.05, new THREE.Quaternion().setFromEuler(new THREE.Euler(this.t * 0.9, this.t * 1.3, 0))); });
   }
   /** x and height above the table, in die units */
   private set(x: number, y: number, q: THREE.Quaternion) {
@@ -32,11 +33,11 @@ export class Dice {
     this.idle = false; this.die.visible = this.shade.visible = true; this.die.scale.setScalar(1);
     const n = N[FACE.indexOf(v)], rest = new THREE.Quaternion().setFromAxisAngle(UP, -0.35).multiply(new THREE.Quaternion().setFromUnitVectors(n, UP)), ax = new THREE.Vector3(0.75, 0.25 + Math.random() * 0.4, -0.65).normalize(), spin = Math.PI * 2 * (2 + Math.random() * 0.35), half = this.stage.diceRoom(), from = Math.random() < 0.5 ? half : -half;
     const hit = [0.42, 0.72, 0.9]; let k = 0;
-    await this.stage.tween(0.95, (t) => {
+    await this.stage.tween(PACE.dice[0], (t) => {
       const y = t < hit[0] ? 1.9 * (1 - (t / hit[0]) ** 2) : t < hit[1] ? 0.85 * (1 - (((t - hit[0]) / (hit[1] - hit[0])) * 2 - 1) ** 2) : t < hit[2] ? 0.26 * (1 - (((t - hit[1]) / (hit[2] - hit[1])) * 2 - 1) ** 2) : 0;
       if (k < 3 && t >= hit[k]) { k++; bounce(); } const left = (1 - Math.min(1, t / 0.93)) ** 1.6; this.set(from * (1 - t) ** 2.2, y, new THREE.Quaternion().setFromAxisAngle(ax, spin * left).multiply(rest));
     });
-    await this.stage.tween(0.2, (t) => this.die.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.14)); await this.stage.wait(0.25);
+    await this.stage.tween(PACE.dice[1], (t) => this.die.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.14)); await this.stage.wait(PACE.dice[2]);
   }
-  async away() { await this.stage.tween(0.18, (t) => { this.die.scale.setScalar(Math.max(0.001, 1 - t)); (this.shade.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t); }); this.hide(); }
+  async away() { await this.stage.tween(PACE.dice[3], (t) => { this.die.scale.setScalar(Math.max(0.001, 1 - t)); (this.shade.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t); }); this.hide(); }
 }

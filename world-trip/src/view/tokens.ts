@@ -37,9 +37,9 @@ export class Tokens {
   }
   private gait = 0;
   /** walk along the road to the next space */
-  async hop(p: number, from: number, to: number, i: number, land: (k: number) => void, sec = 0.44) {
+  async hop(p: number, from: number, to: number, i: number, land: (k: number) => void, sec = 0.9) {
     const g = this.list[p], l = limbs(g), way = between(from, to), shift = g.position.clone().sub(way.at(0)), first = i === 0, k0 = this.gait; this.busy = p; this.at[p] = to; if (this.at.includes(from)) this.layout(p); g.scale.setScalar(S); const e = way.at(0.5).sub(way.at(0)), a = this.yaw[p], d = Math.atan2(e.x, e.z), b = a + Math.atan2(Math.sin(d - a), Math.cos(d - a)); this.yaw[p] = b; sfx.hop(i);
-    await this.stage.tween(sec, (t) => { const k = first ? Math.min(1, t * 4) : Math.max(k0, Math.min(1, t * 4)); way.at(t, g.position).addScaledVector(shift, (1 - t) ** 2); g.rotation.y = a + (b - a) * ease.out(Math.min(1, t * 2.4)); this.gait = k; this.stride(l, (t * 2) % 1, k); land(Math.max(0, Math.sin((t - 0.6) * Math.PI * 1.25)) * 0.35); });
+    await this.stage.tween(sec, (t) => { const k = first ? Math.min(1, t * 4) : Math.max(k0, Math.min(1, t * 4)); const u = t + (ease.io(t) - t) * 0.55; way.at(u, g.position).addScaledVector(shift, (1 - t) ** 2); g.rotation.y = a + (b - a) * ease.out(Math.min(1, t * 2.4)); this.gait = k; this.stride(l, (u * 2) % 1, k * (1 - 0.45 * Math.max(0, t * 8 - 7))); land(Math.max(0, Math.sin((t - 0.6) * Math.PI * 1.25)) * 0.35); });
     g.position.copy(SPOT[to]); this.busy = -1;
   }
   settle() { this.layout(); }

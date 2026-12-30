@@ -15,6 +15,9 @@ import { h, ic, icon, type Child } from "./dom.ts";
 import { capText, chip, help, odds, pityText, TRICK_ICON, TRICK_NAME, trickRule, trickText, who } from "./guide.ts";
 import { miniList } from "./minigame.ts";
 import { btn, modal, sheet } from "./modal.ts";
+import { curtain } from "./curtain.ts";
+import { signalSheet } from "./signal.ts";
+import { BLINK, type Near } from "../core/signal.ts";
 import type { Look } from "../avatar.ts";
 import { lookOf, nameOf, placeName, turnOf } from "./names.ts";
 import { dailySheet, passportSheet } from "./panels.ts";
@@ -23,10 +26,10 @@ import { dailySheet, passportSheet } from "./panels.ts";
 export interface Shown { coins: number; stamps: string[]; photos: string[]; hand: Card[]; pass: boolean; tired: boolean; pos: number; frozen: string[]; cold: boolean; bomb: boolean; shield: boolean; revenge: number | null; hero: Hero }
 export interface Pictures { faces: string[]; sight: (key: string) => string; snap: (chara: number, key: string, look?: Look) => string; portrait: (look: Look) => string }
 /** What the buttons can ask the 3D view to do */
-/** One panel with everything that just happened to one traveler */
+/** One page with everything that just happened to one traveler */
 export interface Line { icon: Glyph; text: string; chips?: HTMLElement[]; tone?: "good" | "bad" | "gold" | "note" }
 export interface Report { p: number; title: string; tone: "good" | "bad" | "gold" | ""; lines: Line[]; pic?: Node | null; coins: [number, number]; xp: [number, number] | null }
-export interface Wish { wait: (sec: number) => Promise<void>; hurry: () => void; ends: (n: number | null) => void; ride: (r: Ride | null) => void; look: (key: string | number | null) => void; map: (on: boolean) => void; speed: () => boolean; quit: () => void }
+export interface Wish { hurry: () => void; /** no talk now, on with the place */ later: () => void; ends: (n: number | null) => void; ride: (r: Ride | null) => void; look: (key: string | number | null) => void; map: (on: boolean) => void; speed: () => boolean; quit: () => void }
 
 export const looks = (id: string) => (id.startsWith("place:") ? KIND[BOARD[placeId(id.slice(6))].kind] : KIND[id.split(":")[0] as SpaceKind]);
 const NO: Record<NoTrick, () => string> = { round: () => t("from round {n}", { n: TRICK_ROUND }), used: () => t("already used this turn"), self: () => "", behind: () => t("not ahead of you"), shield: () => t("safe for now"), poor: () => t("has no coins"), blocked: () => t("already limited"), coins: () => t("not enough coins"), right: () => t("no right to it") };
@@ -37,11 +40,11 @@ const tint = (p: Player) => CHARA[p.chara].color;
 
 export class Hud {
   private root: HTMLElement; private pic: Pictures; private wish: Wish; private players: Player[] = []; private cards: HTMLElement[] = []; shown: Shown[] = []; private active = 0; private seats: readonly number[] = [];
-  /* Three layers. Core: round, travelers with their coins, place. Phase: the dock, always at the same spot. World: the veil with one short message. */
-  private top = h("div", { class: "top" }); private veil = h("div", { class: "veil", role: "status", "aria-live": "polite" }); private field = h("div", { class: "field" }); private dock = h("section", { class: "dock", "aria-label": t("Your choices") }); private round = h("div", { class: "round" }); private plate = btn("plate", () => this.map(!this.mapOn), []); private bar = h("div", { class: "core" });
+  /* Two layers here. Core: round, travelers with their coins, place. Phase: the dock, always at the same spot. Every change of scene is told by the curtain, over the whole window. */
+  private top = h("div", { class: "top" }); private field = h("div", { class: "field" }); private dock = h("section", { class: "dock", "aria-label": t("Your choices") }); private round = h("div", { class: "round" }); private plate = btn("plate", () => this.map(!this.mapOn), []); private bar = h("div", { class: "core" });
   private count = h("div", { class: "count", "aria-hidden": "true" }); private arrows: { b: HTMLElement; a: number }[] = []; private keep: (() => void) | null = null; private mapOn = false; private fast = false; onLayout: (l: number, t: number, r: number, b: number) => void = () => {}; private ro: ResizeObserver;
   constructor(root: HTMLElement, pic: Pictures, wish: Wish) {
-    this.root = root; this.pic = pic; this.wish = wish; this.bar.append(this.round, this.plate, btn("tool", () => this.menu(), [icon.menu(), h("small", {}, t("Menu"))], { "data-link": "menu" })); this.field.append(this.count); this.veil.addEventListener("click", () => this.tapped?.());
+    this.root = root; this.pic = pic; this.wish = wish; this.bar.append(this.round, this.plate, btn("tool", () => this.menu(), [icon.menu(), h("small", {}, t("Menu"))], { "data-link": "menu" })); this.field.append(this.count);
     this.ro = new ResizeObserver(() => this.layout()); addEventListener("resize", this.relayout);
   }
   /** The person the bars talk about: whoever plays now, or played last on this device */
@@ -52,12 +55,14 @@ export class Hud {
   free() { this.ro.disconnect(); removeEventListener("resize", this.relayout); }
   mount(s: GameState, shown: Shown[], seats: readonly number[]) {
     this.players = s.players; this.shown = shown; this.seats = seats; this.me = seats[0] ?? 0; this.cards = s.players.map((p) => btn("who", () => this.ranks(), [h("span", { class: "fc" }, this.img(p.id), p.kind === "human" ? h("small", { class: "lv" }, "Lv1") : null), h("span", { class: "tx" }, h("b", { class: "nm" }, nameOf(p)), h("span", { class: "co" }, ic("coin"), h("i", {}, "0"))), p.kind === "human" ? h("span", { class: "xp" }, h("i")) : null], { style: `--c:${CHARA[p.chara].color}` }));
-    this.top.replaceChildren(...this.cards); this.root.replaceChildren(this.field, this.bar, this.veil, this.top, this.dock); for (const e of [this.dock, this.bar, this.top]) this.ro.observe(e); s.players.forEach((p) => this.refresh(p.id)); this.layout();
+    this.top.replaceChildren(...this.cards); this.root.replaceChildren(this.field, this.bar, this.top, this.dock); for (const e of [this.dock, this.bar, this.top]) this.ro.observe(e); s.players.forEach((p) => this.refresh(p.id)); this.layout();
   }
   /** Tells the camera which part of the screen is free */
   private layout() {
-    const d = this.dock.getBoundingClientRect(), g = this.top.getBoundingClientRect(), W = innerWidth, H = innerHeight, side = W > H; const T = g.bottom + 4, r = side ? W - d.left : 0, b = side ? 8 : H - d.top; if (!d.width) return; this.field.style.cssText = `left:0;top:${T}px;right:${r}px;bottom:${b}px`; this.veil.style.setProperty("--r", r + "px"); this.veil.style.setProperty("--b", (side ? 0 : b) + "px"); this.onLayout(0, T, r, b);
+    const d = this.dock.getBoundingClientRect(), g = this.top.getBoundingClientRect(), W = innerWidth, H = innerHeight, side = W > H; const T = g.bottom + 4, r = side ? W - d.left : 0, b = side ? 8 : H - d.top; if (!d.width) return; this.field.style.cssText = `left:0;top:${T}px;right:${r}px;bottom:${b}px`; this.onLayout(0, T, r, b);
   }
+  /** The detector lives on the sign with the place: it blinks faster when a signal is closer. No extra window, no numbers. */
+  private sig: string[] = []; near(n: Near, keys: string[]) { this.sig = keys; this.plate.dataset.near = String(n); this.plate.style.setProperty("--blink", BLINK[n] + "s"); }
   private kick(e: Element | null) { if (!e) return; e.classList.remove("hit"); void (e as HTMLElement).offsetWidth; e.classList.add("hit"); }
   /** show the numbers of a player, and give changed ones a little jump */
   refresh(p: number) {
@@ -73,23 +78,11 @@ export class Hud {
   where(pos: number) { const [a, b] = whereIs(pos).split(" · "), c = BOARD[pos].place; this.plate.replaceChildren(ic(c ? "stop" : "chart"), h("b", {}, c ? placeName(c.key) : a)); this.plate.setAttribute("aria-label", `${c ? placeName(c.key) : a} · ${b}. ${t("Open the map")}`); }
   turn(p: number, round: number) { this.active = p; if (this.seats.includes(p)) this.me = p; this.cards.forEach((c, i) => c.classList.toggle("on", i === p)); this.round.replaceChildren(h("small", {}, "ROUND"), h("b", {}, String(round).padStart(2, "0"))); this.round.setAttribute("aria-label", t("Round {n}", { n: round })); this.live(); this.root.style.setProperty("--me", CHARA[this.players[p].chara].color); this.where(this.shown[p].pos); }
 
-  /* ---- the veil: one short message in the middle, the world a little darker behind it ---- */
-  private tapped: (() => void) | null = null;
-  private lift(cls: string, ...kids: Child[]) { this.veil.className = "veil on " + cls; this.veil.replaceChildren(...kids.filter((x): x is Node => !!x)); }
-  /** Takes the message away at once, because the player already goes on */
-  unveil() { this.tapped?.(); this.tapped = null; this.veil.className = "veil"; this.veil.replaceChildren(); }
-  /** ROUND 01, YOUR TURN, LEVEL UP: one phrase, long enough to read. A tap goes on. */
-  async word(kind: string, over: string, title: string, sub = "", sec = 1.3, glyph?: Glyph) {
-    const e = h("div", { class: "word" }, glyph ? h("i", { class: "g" }, ic(glyph)) : null, lang() === "ja" && over ? h("small", {}, over) : null, h("strong", {}, title), sub ? h("span", {}, sub) : null); this.unveil(); this.lift(kind, e); const go = new Promise<void>((ok) => (this.tapped = ok)); await Promise.race([this.wish.wait(sec), go]); if (!e.isConnected) return; this.tapped = null; this.veil.classList.add("out"); await Promise.race([this.wish.wait(0.2), new Promise((ok) => setTimeout(ok, 240))]); if (e.isConnected) this.unveil();
-  }
-  /** The result panel. sec = goes on by itself after that time; without it the player reads and taps. */
-  async result(x: Report, sec: number | null) {
+  /** The result page: everything that just happened to one traveler, line by line. 0 seconds = the player reads and taps. */
+  result(x: Report, sec: number) {
     if (this.mapOn) this.map(false);
-    const [a, b] = x.coins, d = b - a, xp = x.xp && x.xp[0] !== x.xp[1] ? x.xp : null, l = xp ? [levelOf(xp[0]), levelOf(xp[1])] : [], bar = h("i"), card = h("div", { class: "report " + x.tone, role: "group", "aria-label": x.title }, h("header", {}, this.img(x.p), h("small", {}, nameOf(this.players[x.p])), h("h2", {}, x.title)), x.pic ?? null,
-      h("ul", {}, ...x.lines.map((q) => h("li", { class: q.tone ?? "" }, h("i", { class: "g" }, ic(q.icon)), h("div", {}, h("span", {}, q.text), q.chips?.length ? h("p", { class: "fx" }, ...q.chips) : null)))),
-      d ? h("p", { class: "bal " + (d > 0 ? "up" : "down") }, ic("coin"), h("span", {}, `${a} → `, h("b", {}, String(b))), h("em", {}, (d > 0 ? "+" : "−") + Math.abs(d))) : null, xp ? h("p", { class: "bal lvup" }, h("span", { class: "lvb" }, "Lv" + l[1]), h("span", { class: "meter" }, bar), h("em", {}, `+${xp[1] - xp[0]} XP`)) : null);
-    this.unveil(); this.lift("panel-on " + x.tone, card); if (xp) { bar.style.width = (l[0] === l[1] ? this.meter(xp[0]) : 0) + "%"; setTimeout(() => (bar.style.width = this.meter(xp[1]) + "%"), 250); }
-    const go = new Promise<void>((ok) => { this.tapped = ok; this.show(() => { const m = btn("main" + (sec ? " timed" : ""), ok, [t("Next")], { style: sec ? `--s:${sec}s` : undefined }); this.set("result", this.head(this.players[x.p], x.title), h("div", { class: "act" }, m)); if (!sec) m.focus({ preventScroll: true }); }); }); await (sec ? Promise.race([this.wish.wait(sec), go]) : go); this.tapped = null; this.unveil();
+    const [a, b] = x.coins, d = b - a, xp = x.xp && x.xp[0] !== x.xp[1] ? x.xp : null, l = xp ? [levelOf(xp[0]), levelOf(xp[1])] : [], me = this.seats.includes(x.p), line = (q: Line) => h("div", { class: "row " + (q.tone ?? "") }, h("i", { class: "g" }, ic(q.icon)), h("div", {}, h("span", {}, q.text), q.chips?.length ? h("p", { class: "fx" }, ...q.chips) : null)), sum = h("div", { class: "sums" }, d ? h("p", { class: "bal " + (d > 0 ? "up" : "down") }, ic("coin"), h("span", {}, `${a} → `, h("b", {}, String(b))), h("em", {}, (d > 0 ? "+" : "−") + Math.abs(d))) : null, xp ? h("p", { class: "bal lvup" }, h("span", { class: "lvb" }, "Lv" + l[1]), h("span", { class: "meter" }, h("i", { style: `--from:${l[0] === l[1] ? this.meter(xp[0]) : 0}%;width:${this.meter(xp[1])}%` })), h("em", {}, `+${xp[1] - xp[0]} XP`)) : null);
+    return curtain.play({ id: "result", mood: x.tone || "calm", title: x.title, over: "RESULT", art: x.pic ?? this.img(x.p), sub: nameOf(this.players[x.p]), me: tint(this.players[x.p]), parts: [...x.lines.map(line), d || xp ? sum : null], sec, hurry: me ? undefined : () => this.wish.hurry() });
   }
   steps(n: number | null) { this.count.textContent = n ? String(n) : ""; this.count.classList.toggle("on", !!n); }
 
@@ -132,10 +125,10 @@ export class Hud {
     const p = s.players[s.turn], k = REGION_OF[p.pos], l = localIn(k), n = p.hero.friends[k] ?? 0, T = talks(s); this.dock.style.setProperty("--k", "#14b3a4"); this.dock.style.setProperty("--ki", "#fff");
     this.set("event talk", h("header", {}, h("img", { class: "npc", src: this.pic.portrait(localLook(l)), alt: "" }), h("h2", {}, t(l.name), h("small", { class: "kind" }, t(l.job))), h("span", { class: "hearts right", role: "img", "aria-label": t("Friendship {n}", { n }) }, ...[0, 1, 2].map((i) => h("i", { class: i < n ? "on" : "" })))), h("p", { class: "line" }, t(friendly(p.hero, k) ? l.friend : l.hello)),
       h("div", { class: "answers" }, ...T.map((x, i) => btn("answer", () => send({ type: "talk", i }), [h("span", { class: "l" }, h("b", {}, x.kind === "quest" ? `${t("Can I help?")} ${t(x.quest!.name)}` : x.kind === "tip" ? t("Any tips for the road?") : x.kind === "buy" ? t("What do you sell?") : t("I brought you sweets!")), x.kind === "quest" ? h("small", {}, t(x.quest!.text)) : null, x.cost ? chip("coin", "−" + x.cost, x.cost > p.coins ? "bad" : "pay") : null, x.kind === "gift" ? itemChip("sweets", "pay", "−") : null),
-        h("span", { class: "fx" }, ...(x.quest ? reward(x.quest) : []), x.cards ? chip("card", "+" + x.cards, "ink") : null, x.coins ? chip("coin", "+" + x.coins, "gold") : null, x.item ? itemChip(x.item, "ink", "+") : null)], { disabled: x.cost > p.coins, "data-talk": x.kind }))), this.foot(() => { this.met = this.stop(s); this.event(s, send); }, t("Maybe later")));
+        h("span", { class: "fx" }, ...(x.quest ? reward(x.quest) : []), x.cards ? chip("card", "+" + x.cards, "ink") : null, x.coins ? chip("coin", "+" + x.coins, "gold") : null, x.item ? itemChip(x.item, "ink", "+") : null)], { disabled: x.cost > p.coins, "data-talk": x.kind }))), this.foot(() => { this.met = this.stop(s); this.wish.later(); }, t("Maybe later")));
   }
   /** the stop where the talk was already offered */
-  private met = ""; private stop(s: GameState) { return `${s.round}/${s.turn}/${s.players[s.turn].pos}`; }
+  private met = ""; talking(s: GameState) { return talks(s).length > 0 && this.met !== this.stop(s); } private stop(s: GameState) { return `${s.round}/${s.turn}/${s.players[s.turn].pos}`; }
   private journal() { const S = this.seats.length ? this.seats : [this.me]; journal(this.root, S.map((i) => ({ name: nameOf(this.players[i]), face: this.face(i), hero: this.shown[i].hero })), this.pic.portrait, Math.max(0, S.indexOf(this.me))); }
   /** What is going on with this traveler: bomb, ice, protection */
   private state(p: Player) { const x = [p.bomb ? chip("bomb", t("Bomb goes off in {n}, this one included", { n: num(p.bomb, "turn") }), "bad") : null, p.freeze ? chip("freeze", p.frozen.length ? t("{n} frozen, arrives at the end of this turn", { n: num(p.frozen.length, "stamp") }) : t("New stamps arrive later"), "bad") : null, p.boost ? chip("walk", t("+{n} steps on this move", { n: p.boost }), "go") : null, p.shield ? chip("pass", t("Safe from tricks: {n}", { n: num(p.shield, "turn") }), "go") : null].filter((x): x is HTMLElement => !!x); return x.length ? h("p", { class: "fx state" }, ...x) : null; }
@@ -146,7 +139,7 @@ export class Hud {
     this.set("tricks", this.head(p, t("Tricks")),
       ...kinds.map((k) => h("section", { class: "tk", "data-trick": k }, h("p", { class: "tkh" }, h("i", { class: "g" }, ic(TRICK_ICON[k])), h("span", {}, h("b", {}, t(TRICK_NAME[k])), " ", trickText(k)), TRICK[k].cost ? chip("coin", "−" + TRICK[k].cost, "pay") : chip("coin", t("Free"), "go")), h("div", { class: "dests" }, ...s.players.filter((q) => q !== p && (k !== "revenge" || q.id === p.revenge)).map((q) => { const no = noTrick(s, k, q.id); return btn("dest", () => send({ type: "trick", kind: k, to: q.id }), [this.img(q.id), h("span", {}, nameOf(q), h("small", {}, no ? NO[no]() : `${nth(R[q.id])} · ${num(q.coins, "coin")}`))], { disabled: !!no }); })))), h("details", {}, h("summary", {}, t("Rules")), h("p", { class: "note" }, trickRule())), this.foot(() => this.move(s, send)));
   }
-  private badges(p: Player, s: GameState, k: string) { return [place(k).kind === "city" && !p.stamps.includes(k) ? h("i", { class: "bd stamp", title: t("Stamp") }, ic("city")) : null, s.hot.includes(k) ? h("i", { class: "bd hot", title: t("Hot spot") }, ic("hot")) : null, k !== "start" && !p.photos.includes(k) && !s.hot.includes(k) ? h("i", { class: "bd cam", title: t("New photo") }, ic("camera")) : null, k === "start" && p.stamps.length === 6 ? h("i", { class: "bd home", title: t("Home") }, ic("start")) : null]; }
+  private badges(p: Player, s: GameState, k: string) { return [this.sig.includes(k) ? h("i", { class: "bd sig", title: t("Signal") }, ic("signal")) : null, place(k).kind === "city" && !p.stamps.includes(k) ? h("i", { class: "bd stamp", title: t("Stamp") }, ic("city")) : null, s.hot.includes(k) ? h("i", { class: "bd hot", title: t("Hot spot") }, ic("hot")) : null, k !== "start" && !p.photos.includes(k) && !s.hot.includes(k) ? h("i", { class: "bd cam", title: t("New photo") }, ic("camera")) : null, k === "start" && p.stamps.length === 6 ? h("i", { class: "bd home", title: t("Home") }, ic("start")) : null]; }
   private travel(s: GameState, send: (a: Action) => void) { this.wish.ends(null); this.show(() => this.drawTravel(s, send)); }
   private drawTravel(s: GameState, send: (a: Action) => void) {
     const p = s.players[s.turn], R = rides(s), modes = [...new Set(R.map((r) => r.mode))]; let mode: Mode = modes.find((m) => R.some((r) => r.mode === m && fare(p, r) <= p.coins)) ?? modes[0], pick: Ride | null = null; const tabs = h("div", { class: "tabs", role: "group", "aria-label": t("How to travel") }), list = h("div", { class: "dests", role: "group", "aria-label": t("Where to") }), note = h("p", { class: "note" }), main = btn("main", () => { this.wish.ends(null); send({ type: "ride", i: R.indexOf(pick!) }); }, []);
@@ -173,7 +166,7 @@ export class Hud {
   private clearArrows() { for (const { b } of this.arrows) b.remove(); this.arrows = []; }
   event(s: GameState, send: (a: Action) => void) {
     this.show(() => {
-      const p = s.players[s.turn], id = s.event!, e = eventNow(s), sp = isSpecial(id.split(":")[0] as Special), kind = id.split(":")[0] as SpaceKind, k = looks(id), c = BOARD[p.pos].place, near = localOf(id); if (talks(s).length && this.met !== this.stop(s)) { this.drawTalk(s, send); return; } // first the person, then the place: one decision at a time
+      const p = s.players[s.turn], id = s.event!, e = eventNow(s), sp = isSpecial(id.split(":")[0] as Special), kind = id.split(":")[0] as SpaceKind, k = looks(id), c = BOARD[p.pos].place, near = localOf(id); if (this.talking(s)) { this.drawTalk(s, send); return; } // first the person, then the place: one decision at a time
       this.dock.style.setProperty("--k", k.color); this.dock.style.setProperty("--ki", k.ink); const gl: Glyph = id.startsWith("place:") ? "stop" : (kind as Glyph);
       this.set("event", h("header", {}, h("i", { class: "g" }, ic(c?.kind === "start" ? "start" : c?.kind === "city" ? "city" : gl)), h("h2", {}, t(e.title))), h("p", { class: "note" }, t(e.text)),
         h("div", { class: "answers" }, ...e.answers.map((a, i) => btn("answer", () => send({ type: "choose", i }), [h("span", { class: "l" }, h("b", {}, who(a.label, s, a.who)), a.cost ? chip("coin", "−" + a.cost, a.cost > p.coins ? "bad" : "pay") : null, a.need ? itemChip(a.need, p.hero.items.includes(a.need) ? "pay" : "bad", p.hero.items.includes(a.need) ? "−" : t("needs") + " ") : null), odds(a)], { disabled: a.cost > p.coins || (!!a.need && !p.hero.items.includes(a.need)) }))),
@@ -183,10 +176,10 @@ export class Hud {
   }
 
   /* ---- map ---- */
-  map(on: boolean) { if (on && this.tapped) return;
+  map(on: boolean) {
     if (on === this.mapOn) return; this.mapOn = on; this.plate.classList.toggle("on", on); this.clearArrows(); this.wish.map(on); if (!on) { this.keep?.(); return; }
     const me = this.shown[this.active], jump = (k: string | number, kids: Child[], cls = "") => btn("dest " + cls, () => this.wish.look(k), kids), hot = this.hotNow; this.set("map", h("header", {}, h("i", { class: "g" }, icon.map()), h("h2", {}, t("World map")), h("span", { class: "right" }, this.back(t("Close map"), () => this.map(false)))),
-      h("h3", {}, t("Stamps")), h("div", { class: "dests" }, ...CITIES.map((k) => jump(k, [placeName(k), me.stamps.includes(k) ? icon.check() : h("i", { class: "bd stamp" }, ic("city"))], me.stamps.includes(k) ? "done" : "")), jump("start", [t("START"), h("i", { class: "bd home" }, ic("start"))])), h("h3", {}, t("Hot spots")), h("div", { class: "dests" }, ...hot.map((k) => jump(k, [placeName(k), h("small", {}, num(walk(me.pos, placeId(k)), "step")), h("i", { class: "bd hot" }, ic("hot"))]))), h("h3", {}, t("Travelers")), h("div", { class: "dests" }, ...this.players.map((p) => jump(p.id, [this.img(p.id), nameOf(p)]))));
+      h("h3", {}, t("Stamps")), h("div", { class: "dests" }, ...CITIES.map((k) => jump(k, [placeName(k), me.stamps.includes(k) ? icon.check() : h("i", { class: "bd stamp" }, ic("city"))], me.stamps.includes(k) ? "done" : "")), jump("start", [t("START"), h("i", { class: "bd home" }, ic("start"))])), ...(this.sig.length ? [h("h3", {}, t("Signals")), h("div", { class: "dests" }, ...this.sig.map((k) => jump(k, [placeName(k), h("i", { class: "bd sig" }, ic("signal"))])))] : []), h("h3", {}, t("Hot spots")), h("div", { class: "dests" }, ...hot.map((k) => jump(k, [placeName(k), h("small", {}, num(walk(me.pos, placeId(k)), "step")), h("i", { class: "bd hot" }, ic("hot"))]))), h("h3", {}, t("Travelers")), h("div", { class: "dests" }, ...this.players.map((p) => jump(p.id, [this.img(p.id), nameOf(p)]))));
   }
   hotNow: string[] = [];
 
@@ -198,7 +191,7 @@ export class Hud {
   }
   private menu() {
     const snd = btn("item", () => { snd.lastChild!.textContent = t(toggle() ? "On" : "Off"); }, [t("Sound"), h("em", {}, t(soundOn() ? "On" : "Off"))]), mg = btn("item", () => { minis.setAuto(!minis.auto()); mg.lastChild!.textContent = t(minis.auto() ? "Auto" : "Play"); }, [t("Mini-games"), h("em", {}, t(minis.auto() ? "Auto" : "Play"))]), link = (id: string, name: string, g: Glyph, f: () => void) => btn("cell", () => { m.remove(); f(); }, [ic(g), t(name)], { "data-link": id }); const sp = btn("item", () => { this.fast = this.wish.speed(); sp.lastChild!.textContent = this.fast ? "×2" : "×1"; }, [t("Speed"), h("em", {}, this.fast ? "×2" : "×1")]);
-    const m = modal(this.root, t("Menu"), "menu", h("h2", {}, t("Menu")), h("div", { class: "cells" }, link("journal", "Quests and level", "quest", () => this.journal()), link("map", "Map", "chart", () => this.map(true)), link("ranks", "Standings", "ranks", () => this.ranks()), link("album", "Album", "camera", () => this.album(this.focus())), link("passport", "Passport", "pass", () => passportSheet(this.root, this.pic.sight)), link("daily", "Today's discovery", "star", () => dailySheet(this.root, this.pic.sight)), link("react", "React", "smile", () => this.reactions()), link("minis", "All mini-games", "game", () => miniList(this.root, this.seat(this.me))), link("help", "How to play", "chance", () => help(this.root))), btn("main", () => m.remove(), [t("Keep playing")], { "data-close": true }), h("details", {}, h("summary", {}, t("Settings")), snd, sp, mg), btn("item leave", () => { m.remove(); const q = modal(this.root, t("Quit game"), "", h("h2", {}, t("Quit this trip?")), h("p", {}, t("This trip will not be saved. Your passport and records stay.")), h("div", { class: "row" }, btn("second", () => q.remove(), [t("Keep playing")], { "data-close": true }), btn("main", () => this.wish.quit(), [t("Quit")]))); }, [t("Quit game")]));
+    const m = modal(this.root, t("Menu"), "menu", h("h2", {}, t("Menu")), h("div", { class: "cells" }, link("journal", "Quests and level", "quest", () => this.journal()), link("signals", "Signals", "signal", () => signalSheet(this.root, this.me, nameOf(this.players[this.me]), this.shown[this.me].hero)), link("map", "Map", "chart", () => this.map(true)), link("ranks", "Standings", "ranks", () => this.ranks()), link("album", "Album", "camera", () => this.album(this.focus())), link("passport", "Passport", "pass", () => passportSheet(this.root, this.pic.sight)), link("daily", "Today's discovery", "star", () => dailySheet(this.root, this.pic.sight)), link("react", "React", "smile", () => this.reactions()), link("minis", "All mini-games", "game", () => miniList(this.root, this.seat(this.me))), link("help", "How to play", "chance", () => help(this.root))), btn("main", () => m.remove(), [t("Keep playing")], { "data-close": true }), h("details", {}, h("summary", {}, t("Settings")), snd, sp, mg), btn("item leave", () => { m.remove(); const q = modal(this.root, t("Quit game"), "", h("h2", {}, t("Quit this trip?")), h("p", {}, t("This trip will not be saved. Your passport and records stay.")), h("div", { class: "row" }, btn("second", () => q.remove(), [t("Keep playing")], { "data-close": true }), btn("main", () => this.wish.quit(), [t("Quit")]))); }, [t("Quit game")]));
   }
   seat(p: number) { return { name: nameOf(this.players[p]), face: this.face(p), color: tint(this.players[p]) }; }
 

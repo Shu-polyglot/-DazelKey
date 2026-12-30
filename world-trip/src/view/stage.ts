@@ -3,37 +3,48 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { bent } from "./bend.ts";
 import { Land } from "./land.ts";
+import { closeLeaves, sparks } from "./foliage.ts";
+import type { Grove } from "./grove.ts";
+import { Lens } from "./lens.ts";
+import { Sky } from "./sky.ts";
+import { noise } from "./surface.ts";
 
 export const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
 export const ease = { io: (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2), out: (t: number) => 1 - (1 - t) ** 3 };
 /** How far the camera sees around its target (map units), how steeply it looks down, how far it turns */
 export interface Shot { view: number; pitch: number; yaw?: number }
-export const SHOT = { turn: { view: 3.7, pitch: 0.66 }, walk: { view: 3.3, pitch: 0.58 }, fork: { view: 4.8, pitch: 0.84 }, event: { view: 2.6, pitch: 0.46 }, ride: { view: 6.2, pitch: 0.7 }, look: { view: 6.5, pitch: 0.95 }, map: { view: 17, pitch: 1.2 } } satisfies Record<string, Shot>;
+export const SHOT = { turn: { view: 4.1, pitch: 0.31 }, walk: { view: 3.6, pitch: 0.29 }, fork: { view: 4.6, pitch: 0.66 }, event: { view: 2.6, pitch: 0.32 }, ride: { view: 6.2, pitch: 0.46 }, look: { view: 6.5, pitch: 0.95 }, map: { view: 17, pitch: 1.2 } } satisfies Record<string, Shot>;
 /** Late morning sun, about 5400 K: from the front left, 40 degrees to the side and 42 degrees high, so shadows fall to the back right */
-const AZ = (40 * Math.PI) / 180, EL = (42 * Math.PI) / 180, SUN = new THREE.Vector3(-Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL)).multiplyScalar(60);
+/* The sun stands behind the scene, up on the right: long soft shadows come toward the camera and every edge gets a warm line of light. */
+const AZ = (142 * Math.PI) / 180, EL = (38 * Math.PI) / 180, SUN = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL)).multiplyScalar(60);
 /** Haze for the camera distance d: 2 % at the middle of the picture, 18 % three times as far */
-const HAZE = 0.15;
+const HAZE = 0.2;
 type Target = THREE.Vector3 | (() => THREE.Vector3);
 
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(40, 1, 0.5, 400); land: Land; readonly lite: boolean;
   /** playback speed */
-  speed = 1; maxStep = 0.05; private sun = new THREE.DirectionalLight("#ffefe0", 3.6); private jobs = new Set<(dt: number) => void>(); private last = 0; private fog = new THREE.FogExp2("#c4e2e6", 0.004);
+  speed = 1; maxStep = 0.05; private sun = new THREE.DirectionalLight("#ffd59a", 5.6); private jobs = new Set<(dt: number) => void>(); private last = 0; private fog = new THREE.FogExp2("#b9d6bd", 0.004); private sky: Sky;
   focus = new THREE.Vector3(-7, 0, -8); private target: Target = this.focus.clone(); private to: Required<Shot> = { ...SHOT.map, yaw: 0 }; private now: Required<Shot> = { ...SHOT.map, yaw: 0 }; private saved: { target: Target; to: Required<Shot> } | null = null;
   /** what the player changed by hand; the next camera move clears it */
   private look = { x: 0, z: 0, zoom: 1 }; private resetting = false; moved = () => {}; mapMode = false; private drift = false; private t = 0;
   /** screen area left free by the panels */
-  box = { l: 0, t: 0, r: 0, b: 0 }; cx = 0; cy = 0; private pr = 1; private first = true; private slow = 0; private tick = 0; private skip = 1; private ratio: number;
+  box = { l: 0, t: 0, r: 0, b: 0 }; cx = 0; cy = 0; private pr = 1; private first = true; private slow = 0; private tick = 0; private skip = 1; private ratio: number; private lens: Lens; grove: Grove | null = null; private leaves: HTMLElement; private flies: THREE.Points;
+  /** black bars at the top and the bottom, for a moment that matters: 0..1 */
+  cinema = 0; /** true while a curtain hides the whole view: nothing is drawn then */
+  covered = () => false; private bars = 0;
   constructor(host: HTMLElement) {
     this.lite = matchMedia("(pointer:coarse)").matches || innerWidth < 760; this.ratio = Math.min(devicePixelRatio, 1.5);
-    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" })); r.setPixelRatio(this.ratio); r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; this.skip = this.lite ? 2 : 1; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 0.78; host.append(r.domElement); r.domElement.setAttribute("aria-label", "3D world map. Drag to look around, pinch or scroll to zoom."); r.domElement.setAttribute("role", "img");
-    const c = document.createElement("canvas"); c.width = 8; c.height = 512; const g = c.getContext("2d")!, q = g.createLinearGradient(0, 0, 0, 512); for (const [o, k] of [[0, "#3f8fd0"], [0.35, "#86c4e6"], [0.6, "#cfe9e6"], [1, "#f6e8c4"]] as [number, string][]) q.addColorStop(o, k); g.fillStyle = q; g.fillRect(0, 0, 8, 512); const bg = new THREE.CanvasTexture(c); bg.colorSpace = THREE.SRGBColorSpace; this.scene.background = bg; this.scene.fog = this.fog;
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" })); r.setPixelRatio(this.ratio); r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; this.skip = this.lite ? 2 : 1; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 0.78; host.append(r.domElement); r.domElement.setAttribute("aria-label", "3D world map. Drag to look around, pinch or scroll to zoom."); r.domElement.setAttribute("role", "img");
+    this.sky = new Sky(noise(), SUN); this.scene.add(this.sky.mesh); this.scene.fog = this.fog;
     const pm = new THREE.PMREMGenerator(r); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.32; pm.dispose();
-    this.scene.add(new THREE.HemisphereLight("#c4daf0", "#b8a98c", 0.75)); const s = this.sun; s.castShadow = true; s.shadow.mapSize.setScalar(this.lite ? 1536 : 2048); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.radius = 2.5; s.shadow.camera.near = 1; s.shadow.camera.far = 160; this.scene.add(s, s.target);
+    this.scene.add(new THREE.HemisphereLight("#8fc9cc", "#5d6a48", 0.85)); const s = this.sun, fill = new THREE.DirectionalLight("#a9d6d2", 0.95); fill.position.set(-3, 4, 6); this.scene.add(fill); s.castShadow = true; s.shadow.mapSize.setScalar(this.lite ? 1536 : 2048); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.radius = 2.5; s.shadow.camera.near = 1; s.shadow.camera.far = 160; this.scene.add(s, s.target);
+    this.fog.color.setRGB(0.70, 0.88, 0.72); this.lens = new Lens(r, this.lite); this.flies = sparks(this.lite ? 60 : 100, [-6, 0.25, -7, 6, 3.4, 4.5], "#ffe0a0", 70); this.scene.add(this.flies); this.scene.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(1); });
+    this.leaves = document.createElement("div"); this.leaves.className = "leaves"; [3, 9, 14, 21].forEach((n, i) => { const c = closeLeaves(n, i === 1 ? 1 : 0).image as HTMLCanvasElement; c.className = "l" + i; this.leaves.append(c); }); host.append(this.leaves);
     this.land = new Land(this.lite); this.scene.add(this.land.group, this.camera); this.input(r.domElement); addEventListener("resize", () => this.resize()); this.resize(); r.setAnimationLoop((t) => this.frame(t));
   }
   inset(l: number, t: number, r: number, b: number) { this.box = { l, t, r: innerWidth - r, b: innerHeight - b }; }
-  resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; if (!this.box.r) this.box = { l: 0, t: 0, r: w, b: h }; }
+  resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.grove?.resize(w, h); if (!this.box.r) this.box = { l: 0, t: 0, r: w, b: h }; }
   private input(el: HTMLElement) {
     const P = new Map<number, [number, number]>(); let gap = 0;
     el.addEventListener("pointerdown", (e) => { P.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); gap = 0; });
@@ -48,7 +59,7 @@ export class Stage {
   /** Whole-map view; closing it returns to where the game is */
   map(on: boolean, at?: THREE.Vector3) { if (on) { if (!this.mapMode) this.saved = { target: this.target, to: this.to }; this.mapMode = true; const wide = this.box.r - this.box.l > (this.box.b - this.box.t) * 1.3; this.target = (at ?? this.focus).clone(); this.to = { ...SHOT.map, view: at ? 9 : wide ? 20 : 17, yaw: 0 }; this.recenter(); } else if (this.mapMode) { this.mapMode = false; const s = this.saved!; this.shot(s.target, s.to); } }
   /** slow flight over the world behind the title */
-  cruise() { this.drift = true; this.mapMode = false; this.to = { view: 7.5, pitch: 0.62, yaw: 0 }; this.recenter(); }
+  cruise() { this.drift = true; this.mapMode = false; this.to = { view: 5.6, pitch: 0.37, yaw: 0 }; this.recenter(); }
   every(f: (dt: number) => void) { this.jobs.add(f); return () => this.jobs.delete(f); }
   tween(sec: number, f: (t: number) => void) { return new Promise<void>((ok) => { let t = 0; const off = this.every((dt) => { t = Math.min(1, t + (dt * this.speed) / sec); f(t); if (t >= 1) { off(); ok(); } }); }); }
   wait(sec: number) { return this.tween(sec, () => {}); }
@@ -57,10 +68,18 @@ export class Stage {
   private frame(ms: number) {
     const raw = (ms - this.last) / 1000 || 0.016, dt = Math.min(this.maxStep, raw); this.last = ms; this.t += dt;
     // slow device: lower the resolution step by step, never the frame rate
-    if (raw < 0.5) { this.slow = damp(this.slow, raw > 0.027 ? 1 : 0, 0.5, dt); if (this.slow > 0.85 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.25); this.renderer.setPixelRatio(this.ratio); this.slow = 0; } else if (this.slow > 0.85 && this.skip < 4) { this.skip++; this.slow = 0; } }
-    if (!(this.tick++ % this.skip)) this.renderer.shadowMap.needsUpdate = true; // on phones the shadows are redrawn every second frame, on slow ones less often
-    for (const f of [...this.jobs]) f(dt); this.place(dt); this.land.update(dt, this); this.renderer.render(this.scene, this.camera);
+    if (raw < 0.5) { this.slow = damp(this.slow, raw > 0.027 ? 1 : 0, 0.5, dt); if (this.slow > 0.85 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.25); this.renderer.setPixelRatio(this.ratio); this.slow = 0; } else if (this.slow > 0.85 && !this.lens.level) { this.lens.level = 1; this.slow = 0; } else if (this.slow > 0.85 && this.skip < 4) { this.skip++; this.slow = 0; } }
+    for (const f of [...this.jobs]) f(dt); const r = this.renderer, g = this.grove, px = innerHeight * r.getPixelRatio() / 900;
+    if (g?.on) { g.update(dt, px); if (this.covered()) return; if (g.fresh) { r.shadowMap.needsUpdate = true; g.fresh = false; } this.lens.render(g.scene, g.camera, g.look, dt); return; }
+    if (!(this.tick++ % this.skip)) r.shadowMap.needsUpdate = true; // on phones the shadows are redrawn every second frame, on slow ones less often
+    this.place(dt); this.land.update(dt, this); this.sky.update(dt, this.now.pitch); this.flies.position.copy(this.focus); this.flies.visible = !this.mapMode; const u = (this.flies.material as THREE.ShaderMaterial).uniforms; u.t.value = this.t; u.px.value = px; this.bars = damp(this.bars, this.cinema, 2.4, dt); this.leaves.classList.toggle("off", this.mapMode);
+    const d = this.dist, c = this.camera, v = SUN.clone().transformDirection(c.matrixWorldInverse), k = (0.5 * this.f) / (innerHeight / 2), sun: [number, number] = v.z < -0.05 ? [this.cx / innerWidth + ((v.x / -v.z) * k) / c.aspect, 1 - this.cy / innerHeight + (v.y / -v.z) * k] : [0.8, 1.2]; sun[0] = Math.max(-0.2, Math.min(1.2, sun[0])); sun[1] = Math.max(0.9, Math.min(1.5, sun[1]));
+    if (this.covered()) return; this.lens.render(this.scene, c, { exposure: this.mapMode ? 0.62 : 0.50, sun, shafts: this.mapMode ? 0 : 0.42, bloom: 0.34, contrast: 0.7, focus: d, near: this.mapMode ? 0 : 1, far: this.mapMode ? 0 : 0.8, vignette: this.mapMode ? 0.3 : 0.8, mist: this.mapMode ? 0 : 0.22, bars: this.bars * 0.075 }, dt);
+    // names, marks and the die are drawn on top, untouched by blur and grade
+    c.layers.set(1); r.autoClear = false; r.clearDepth(); r.render(this.scene, c); r.autoClear = true; c.layers.set(0);
   }
+  /** draw the forest once, right now */
+  shoot() { const g = this.grove!; g.update(0, innerHeight / 900); this.renderer.shadowMap.needsUpdate = true; this.lens.render(g.scene, g.camera, g.look, 0); }
   /** pixels per unit at distance 1 */
   get f() { return innerHeight / 2 / Math.tan((this.camera.fov * Math.PI) / 360); }
   private place(dt: number) {
