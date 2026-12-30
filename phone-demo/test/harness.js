@@ -11,7 +11,7 @@ function page(tenant, layer = true) {
   // 一往復ずつ、画面と声を通さずに進める
   ctx.__say = null;
   run(`function __start(){S=newState();S.live=true;S.busy=false;S.greeting=false;pending=[];booked={};return S}
-  function __turn(x){S.greeting=false;S.lines.push(["me",x]);const r=polish(answer(x));S.lines.push(["ai",r]);return r}`);
+  function __turn(x){S.greeting=false;S.lines.push(["me",x]);const r=polish((typeof respond==="function"?respond:answer)(x));S.lines.push(["ai",r]);return r}`);
   return { run, start: () => run("__start()"), turn: (x) => { ctx.__say = x; return run("__turn(typeof __say==='function'?__say():__say)"); }, scenario: (n) => { ctx.__n = n; return run("SCN[__n]()"); }, state: () => run("S") };
 }
 // 日付は、いつ実行しても通るように、2週間以上先の水曜・木曜（年末年始を除く）から選ぶ

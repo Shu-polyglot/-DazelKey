@@ -2,23 +2,36 @@
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>声の聞き比べ｜DazelKey AI</title><link rel="icon" type="image/png" href="/favicon.png">
 <style>body{margin:0;background:#fff;color:#000;font:16px/1.8 "Hiragino Sans","Yu Gothic Medium","Noto Sans JP",sans-serif}main{max-width:760px;margin:auto;padding:32px 20px 64px}h1{font-size:26px;line-height:1.5;margin:0 0 8px}section{border-top:1px solid #ccc;padding:20px 0}h2{font-size:17px;margin:0 0 12px}.b{display:flex;flex-wrap:wrap;gap:8px}button,select{font:inherit;min-height:44px;padding:8px 16px;border:1px solid #000;background:#fff;color:#000}button:disabled{color:#767676;border-color:#bbb}button.on{background:#000;color:#fff}#st{min-height:1.8em}</style></head>
-<body><main><h1>同じ言葉で、声を聞き比べる</h1><p>「変更前」と「いま」は、この端末に入っている音声です。「クラウド」は、音声サービスのキーを設定すると押せます。</p><p id="st" role="status"></p><div id="list"></div></main>
+<body><main><h1>台本と間を、聞き比べる</h1><p>「変更前」は前の台本と間、「変更後」は今回の台本と間です。声は同じです。</p><p id="st" role="status"></p><div id="scenes"></div>
+<h1>声を聞き比べる</h1><p>「端末」は、この端末に入っている音声です。</p><div id="list"></div></main>
 <script>
-const LINES=@@LINES@@, CLIPS=@@CLIPS@@;
-let run=0,au=null;const st=document.getElementById("st"),list=document.getElementById("list");
-const rank=v=>(/natural|online|neural|premium|enhanced|プレミアム|拡張/i.test(v.name)?8:0)+(/google/i.test(v.name)?4:0)+(/nanami|kyoko|o-ren|haruka|ayumi|sayaka/i.test(v.name)?2:0)-(/eloquence|compact|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i.test(v.name+v.voiceURI)?6:0);
+const LINES=@@LINES@@, CLIPS=@@CLIPS@@, PAUSE={ack:[100,200],clause:[150,250],question:[200,300],confirm:[250,400],look:[500,900],old:[250,450]};
+@@SHAPE@@
+let run=0,AC=null,cur=null;const $=x=>document.getElementById(x),st=$("st"),sleep=ms=>new Promise(r=>setTimeout(r,ms)),rnd=k=>PAUSE[k][0]+Math.random()*(PAUSE[k][1]-PAUSE[k][0]);
 const ja=()=>window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang)):[];
-function stop(){run++;if(au){au.pause();au=null}if(window.speechSynthesis)speechSynthesis.cancel();document.querySelectorAll(".on").forEach(b=>b.classList.remove("on"))}
-function local(b,text,now){
-  stop();const me=run,vs=ja(),v=now?[...vs].sort((x,y)=>rank(y)-rank(x))[0]:vs[0];if(!v){st.textContent="この端末には日本語の音声がありません。";return}
-  b.classList.add("on");st.textContent="再生中："+v.name;const ps=text.match(/[^。！？]+[。！？]?/g);let i=0;
-  (function next(){if(me!==run)return;if(i>=ps.length)return stop();const u=new SpeechSynthesisUtterance(ps[i++]);u.lang="ja-JP";u.voice=v;u.rate=now?LINES.rate:.95;u.onend=()=>setTimeout(next,now?250+Math.random()*200:450);u.onerror=()=>{if(me===run)stop()};window.__u=u;speechSynthesis.speak(u)})();
+function stop(){run++;if(cur){try{cur.stop()}catch(e){}cur=null}if(window.speechSynthesis)speechSynthesis.cancel();document.querySelectorAll(".on").forEach(b=>b.classList.remove("on"))}
+const fetchClip=k=>fetch(CLIPS[k]).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(b=>AC.decodeAudioData(b));
+async function cloud(b,keys,fresh){
+  stop();const me=run;b.classList.add("on");st.textContent="読み込み中";
+  try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume();const bufs=await Promise.all(keys.map(k=>fetchClip(k[1])));if(me!==run)return;st.textContent="再生中";
+    for(let i=0;i<bufs.length;i++){
+      await new Promise(done=>{let n;if(fresh)n=sound1(AC,bufs[i]).node;else{n=AC.createBufferSource();n.buffer=bufs[i];n.connect(AC.destination);n.start()}cur=n;n.onended=done});if(me!==run)return;
+      if(i<bufs.length-1){await sleep(rnd(fresh?keys[i][2]||"clause":"old"));if(me!==run)return}
+    }
+    stop();st.textContent="";
+  }catch(e){if(me===run){stop();st.textContent="再生できませんでした。"}}
 }
-function cloud(b,src){stop();const me=run;b.classList.add("on");st.textContent="再生中：クラウド音声";au=new Audio(src);au.onended=()=>{if(me===run)stop()};au.play().catch(()=>{if(me===run){stop();st.textContent="再生できませんでした。"}})}
-LINES.items.forEach(({text,key},i)=>{
-  const s=document.createElement("section"),h=document.createElement("h2"),d=document.createElement("div");h.textContent=(i+1)+"　"+text;d.className="b";
-  [["変更前",b=>local(b,text,false)],["いま",b=>local(b,text,true)],["クラウド",b=>cloud(b,CLIPS[key]),!CLIPS[key]]].forEach(([n,f,off])=>{const b=document.createElement("button");b.textContent=n;b.disabled=!!off;b.onclick=()=>f(b);d.append(b)});
-  s.append(h,d);list.append(s);
-});
+function local(b,text){
+  stop();const me=run,v=ja()[0];if(!v){st.textContent="この端末には日本語の音声がありません。";return}
+  b.classList.add("on");st.textContent="再生中："+v.name;const u=window.__u=new SpeechSynthesisUtterance(text);u.lang="ja-JP";u.voice=v;u.rate=LINES.rate;u.onend=u.onerror=()=>{if(me===run){stop();st.textContent=""}};speechSynthesis.speak(u);
+}
+function row(to,title,lines,btns){
+  const s=document.createElement("section"),h=document.createElement("h2"),d=document.createElement("div");h.textContent=title;d.className="b";s.append(h);
+  lines.forEach(t=>{const p=document.createElement("p");p.textContent=t;p.style.margin="0 0 8px";s.append(p)});
+  btns.forEach(([n,f,off])=>{const b=document.createElement("button");b.textContent=n;b.disabled=!!off;b.onclick=()=>f(b);d.append(b)});s.append(d);$(to).append(s);
+}
+const miss=ks=>ks.some(k=>!CLIPS[k[1]]), text=ks=>ks.map(k=>k[0]).join("");
+LINES.scenes.forEach(({title,before,after})=>row("scenes",title,["変更前："+text(before),"変更後："+text(after)],[["変更前",b=>cloud(b,before,false),miss(before)],["変更後",b=>cloud(b,after,true),miss(after)]]));
+LINES.items.forEach(({text,key},i)=>row("list",(i+1)+"　"+text,[],[["クラウド",b=>cloud(b,[[text,key]],true),!CLIPS[key]],["端末",b=>local(b,text)]]));
 if(window.speechSynthesis)speechSynthesis.getVoices();
 </script></body></html>

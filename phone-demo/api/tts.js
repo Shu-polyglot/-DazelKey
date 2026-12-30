@@ -1,5 +1,5 @@
 // POST /api/tts {text, tenant, intent} → 音声。GET は動作状況だけ（キーも提供元の名前も返さない）
-const { TENANTS, INTENTS, MAX_CHARS, config, cacheKey, synthesize } = require("../lib/tts.js");
+const { TENANTS, INTENTS, MAX_CHARS, config, tune, cacheKey, synthesize } = require("../lib/tts.js");
 const { reserve } = require("../lib/limits.js");
 const PHRASES = require("../lib/phrases.json");
 
@@ -27,7 +27,7 @@ module.exports = async function handler(req, res) {
   let audio = keep && clips.get(key), hit = !!audio;
   if (!audio) {
     const ip = String(req.headers["x-real-ip"] || req.headers["x-forwarded-for"] || "local").split(",")[0].trim();
-    const no = await reserve(ip, text.length);
+    const no = await reserve(ip, (tune(c, text).markup || text).length);
     if (no) { console.log(JSON.stringify({ tts: no, tenant, intent, chars: text.length })); return fail(no === "counter" ? 503 : 429, no); }
     try { audio = await synthesize(c, text); if (!audio.length) throw new Error("empty"); }
     catch (e) { console.error(JSON.stringify({ tts: "failed", provider: c.provider, status: e.status || e.name, tenant, ms: Date.now() - t0 })); return fail(502, "provider"); }

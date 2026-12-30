@@ -39,12 +39,14 @@ async function build(dist = "dist", env = process.env) {
     fs.writeFileSync(file, h);
     // 聞き比べのページ（業種ごと）
     const ab = path.join(path.dirname(file), "voice-ab"), items = AB.map(([text, key]) => ({ text, key }));
+    const shape = js.slice(js.indexOf("/*SHAPE"), js.indexOf("/*END*/"));
     fs.mkdirSync(ab, { recursive: true });
-    fs.writeFileSync(path.join(ab, "index.html"), once(once(read("src/voice-ab.html"), "@@LINES@@", JSON.stringify({ rate: TENANTS[tenant].speed, items })), "@@CLIPS@@", JSON.stringify(clips)));
+    fs.writeFileSync(path.join(ab, "index.html"), once(once(once(read("src/voice-ab.html"), "@@SHAPE@@", shape), "@@LINES@@", JSON.stringify({ rate: TENANTS[tenant].speed, items, scenes: PHRASES.scenes[tenant] })), "@@CLIPS@@", JSON.stringify(clips)));
   }
   if (!Object.keys(done).length) throw new Error("speech: 対象のページがありません");
   const mic = path.join(dist, "mic.js");
-  fs.writeFileSync(mic, once(fs.readFileSync(mic, "utf8"), "try{speechSynthesis.cancel()}catch(e){}set(true)", "yieldTurn();set(true)"));
+  if (!fs.existsSync(mic)) throw new Error("speech: mic.js がありません");
+  fs.writeFileSync(mic, read("src/listen.js"));
 }
 module.exports = { build };
 if (require.main === module) build().catch((e) => { console.error(e); process.exit(1); });

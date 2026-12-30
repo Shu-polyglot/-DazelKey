@@ -2,11 +2,19 @@
 const crypto = require("crypto");
 
 const TENANTS = {
-  izakaya: { style: "friendly", speed: 1.0 },
-  suido: { style: "calm", speed: 0.96 },
+  izakaya: { style: "friendly", speed: 1.06, careful: 1.03 },
+  suido: { style: "calm", speed: 0.98, careful: 0.95 },
 };
 const INTENTS = ["greeting", "question", "acknowledgement", "empathy", "confirmation", "closing", "answer"];
 const MAX_CHARS = 300;
+
+/* 日時・番号・住所と最終確認は、ゆっくりはっきり。最後の復唱では項目の間も空ける（タグは Chirp 3 HD だけが解釈する） */
+const CAREFUL = /\d月|\d時|\d+名様|ゼロ|丁目|号室|お名前は.+様。|お間違いない/;
+function tune(c, text) {
+  const speed = CAREFUL.test(text) ? c.careful || c.speed : c.speed;
+  const markup = c.provider === "google" && /Chirp3-HD/.test(c.voice) && /\d(日|曜日).*、.*\d名様。$/.test(text) ? text.replace(/、/g, "、[pause short]") : null;
+  return { ...c, speed, markup };
+}
 
 const mp3 = async (url, headers, body) => {
   const r = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(8000) });
@@ -22,9 +30,9 @@ const PROVIDERS = {
     keys: ["GOOGLE_TTS_API_KEY"],
     model: "chirp3-hd",
     voices: { izakaya: "ja-JP-Chirp3-HD-Leda", suido: "ja-JP-Chirp3-HD-Kore" },
-    async synthesize({ text, voice, speed, env }) {
+    async synthesize({ text, markup, voice, speed, env }) {
       const r = await mp3("https://texttospeech.googleapis.com/v1/text:synthesize", { ...json, "X-Goog-Api-Key": env.GOOGLE_TTS_API_KEY },
-        JSON.stringify({ input: { text }, voice: { languageCode: "ja-JP", name: voice }, audioConfig: { audioEncoding: "MP3", speakingRate: speed } }));
+        JSON.stringify({ input: markup ? { markup } : { text }, voice: { languageCode: "ja-JP", name: voice }, audioConfig: { audioEncoding: "MP3", speakingRate: speed } }));
       return Buffer.from((await r.json()).audioContent, "base64");
     },
   },
@@ -88,9 +96,9 @@ function config(tenant, env = process.env) {
   if (env.AZURE_SPEECH_REGION && !/^[a-z0-9]+$/.test(env.AZURE_SPEECH_REGION)) return null;
   const voice = env[`TTS_VOICE_${tenant.toUpperCase()}`] || p.voices[tenant];
   if (!voice) return null;
-  return { provider: env.TTS_PROVIDER, model: env.TTS_MODEL || p.model, voice, speed: TENANTS[tenant].speed, type: p.type || "audio/mpeg" };
+  return { provider: env.TTS_PROVIDER, model: env.TTS_MODEL || p.model, voice, speed: TENANTS[tenant].speed, careful: TENANTS[tenant].careful, type: p.type || "audio/mpeg" };
 }
-const cacheKey = (c, text) => crypto.createHash("sha256").update(JSON.stringify([c.provider, c.model, c.voice, c.speed, text])).digest("hex").slice(0, 32);
-const synthesize = (c, text, env = process.env) => PROVIDERS[c.provider].synthesize({ ...c, text, env });
+const cacheKey = (c, text) => { const x = tune(c, text); return crypto.createHash("sha256").update(JSON.stringify([c.provider, c.model, c.voice, x.speed, x.markup || text])).digest("hex").slice(0, 32); };
+const synthesize = (c, text, env = process.env) => PROVIDERS[c.provider].synthesize({ ...tune(c, text), text, env });
 
-module.exports = { TENANTS, INTENTS, MAX_CHARS, PROVIDERS, config, cacheKey, synthesize };
+module.exports = { TENANTS, INTENTS, MAX_CHARS, PROVIDERS, config, tune, cacheKey, synthesize };

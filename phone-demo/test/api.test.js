@@ -1,5 +1,5 @@
 const test = require("node:test"), assert = require("node:assert"), http = require("http");
-const { config, cacheKey, synthesize, PROVIDERS } = require("../lib/tts.js"), { reserve } = require("../lib/limits.js"), handler = require("../api/tts.js");
+const { config, tune, cacheKey, synthesize, PROVIDERS } = require("../lib/tts.js"), { reserve } = require("../lib/limits.js"), handler = require("../api/tts.js");
 const KEYS = ["TTS_PROVIDER", "TTS_ENABLED", "TTS_DAILY_CHARS", "TTS_RATE_PER_MINUTE", "VERCEL_ENV", "GOOGLE_TTS_API_KEY"];
 const env = (o = {}) => { KEYS.forEach((k) => delete process.env[k]); Object.assign(process.env, o); };
 async function call(body, { method = "POST", origin = "https://demo.test", ip = "1.1.1.1" } = {}) {
@@ -46,7 +46,13 @@ test("各社への要求の形（通信は偽物）", async () => {
     const E = { GOOGLE_TTS_API_KEY: "g", ELEVENLABS_API_KEY: "e", CARTESIA_API_KEY: "c", AZURE_SPEECH_KEY: "a", AZURE_SPEECH_REGION: "japaneast", TTS_VOICE_SUIDO: "v1", TTS_COMMERCIAL_LICENSE: "true" };
     for (const p of ["google", "elevenlabs", "cartesia", "azure"]) { const x = { ...E, TTS_PROVIDER: p }; assert.equal((await synthesize(config("suido", x), "はい&。", x)).toString(), "AUDIO"); }
   } finally { global.fetch = real; }
-  assert.equal(JSON.parse(seen[0][1].body).audioConfig.speakingRate, 0.96); assert.match(seen[1][0], /text-to-speech\/v1\?/); assert.equal(JSON.parse(seen[2][1].body).generation_config.speed, 0.96); assert.match(seen[3][1].body, /rate="-4%">はい&#38;。/);
+  assert.equal(JSON.parse(seen[0][1].body).audioConfig.speakingRate, 0.98); assert.match(seen[1][0], /text-to-speech\/v1\?/); assert.equal(JSON.parse(seen[2][1].body).generation_config.speed, 0.98); assert.match(seen[3][1].body, /rate="-2%">はい&#38;。/);
   for (const [u] of seen) assert.ok(!/[?&]key=/.test(u));
   global.fetch = async () => new Response("no", { status: 429 }); try { await assert.rejects(PROVIDERS.google.synthesize({ text: "あ", voice: "v", speed: 1, env: {} })); } finally { global.fetch = real; }
+});
+test("話し方：日時と最終確認はゆっくり。間のタグは Chirp 3 HD の復唱だけ", () => {
+  const g = config("izakaya", { TTS_PROVIDER: "google", GOOGLE_TTS_API_KEY: "k" }), s = config("suido", { TTS_PROVIDER: "google", GOOGLE_TTS_API_KEY: "k" });
+  assert.equal(tune(g, "お電話ありがとうございます！").speed, 1.06); assert.equal(tune(g, "1月13日水曜日ですね。").speed, 1.03); assert.equal(tune(s, "ああ、それはお困りですね。").speed, 0.98); assert.equal(tune(s, "以上で、お間違いないでしょうか？").speed, 0.95);
+  assert.equal(tune(g, "1月13日水曜日、夜7時から、4名様。").markup, "1月13日水曜日、[pause short]夜7時から、[pause short]4名様。"); assert.equal(tune(g, "1月13日水曜日、夜7時、4名様ですね。").markup, null);
+  assert.equal(tune({ ...g, provider: "azure" }, "1月13日水曜日、夜7時から、4名様。").markup, null);
 });
