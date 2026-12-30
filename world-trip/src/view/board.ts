@@ -10,6 +10,8 @@ import { drawFace, FONT, GLYPH, KIND, MODE } from "./look.ts";
 import { bridgeParts, drive, lane, PILLARS, rideWay, roadLines, SPOT, strip, track, trail, walkWay, type Way } from "./paths.ts";
 import { SITES } from "./site.ts";
 import type { Stage } from "./stage.ts";
+import { Names } from "./names.ts";
+import { vivid } from "./surface.ts";
 import { vehicle } from "./vehicles.ts";
 import { t as say } from "../i18n.ts";
 
@@ -29,13 +31,15 @@ export class BoardView {
   private signs: { id: number; s: THREE.Sprite; at: THREE.Vector3; top: number; todo?: THREE.Texture; done?: THREE.Texture; toy: THREE.Object3D }[] = []; private hots = new Map<string, { g: THREE.Group; s: THREE.Sprite; k: number; on: boolean }>();
   private chunks: { m: THREE.Mesh; x: number; z: number }[] = []; private rings: THREE.InstancedMesh; private pin = new THREE.Group(); private pinAt: THREE.Vector3 | null = null; private traffic: { o: THREE.Object3D; w: Way; sec: number; off: number; air: boolean }[] = []; private floats: THREE.Object3D[] = [];
   constructor(stage: Stage) {
-    this.stage = stage; this.tiles(); this.roads(); this.places(); this.moving(); this.clouds();
+    this.stage = stage; this.group.add(this.names.mesh); this.tiles(); this.roads(); this.places(); this.moving(); this.clouds();
     this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(0.62, 0.075, 8, 36).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }), 64); this.rings.count = 0; this.rings.frustumCulled = false; this.group.add(this.rings);
     const k = new Kit(); k.add(new THREE.ConeGeometry(0.17, 0.34, 20).rotateX(Math.PI), "#ff3d6e", 0, 0.17, 0).ball(0.2, "#ff3d6e", 0, 0.42, 0).ball(0.09, "#ffffff", 0, 0.46, 0.14); this.pin.add(k.mesh()); this.pin.visible = false; this.group.add(this.pin); stage.scene.add(this.group); stage.every((dt) => this.update(dt));
   }
+  private names = new Names();
   private faces: { kind: SpaceKind; tx: THREE.CanvasTexture }[] = [];
   /** Writes all names on the board again, after a change of language */
   relabel() {
+    this.names.write();
     for (const f of this.faces) { drawFace(f.kind, 256, f.tx.image as HTMLCanvasElement); f.tx.needsUpdate = true; }
     const swap = (s: THREE.Sprite, p: { t: THREE.Texture; r: number }) => { s.material.map = p.t; s.material.needsUpdate = true; s.userData.r = p.r; };
     for (const g of this.signs) { const p = BOARD[g.id].place!, c = p.kind === "city", was = g.done && g.s.material.map === g.done, a = pill(say(p.name), KIND[p.kind].dark, "#ffffff", c ? "city" : p.kind === "start" ? "start" : undefined), b = c ? pill(say(p.name), "#ffffff", KIND.city.dark, "city") : null; g.todo?.dispose(); g.done?.dispose(); g.todo = a.t; g.done = b?.t; swap(g.s, was && b ? b : a); }
@@ -44,8 +48,8 @@ export class BoardView {
   private tiles() {
     const by = new Map<SpaceKind, number[]>(); for (const s of BOARD) by.set(s.kind, [...(by.get(s.kind) ?? []), s.id]); const o = new THREE.Object3D();
     for (const [kind, ids] of by) {
-      const r = radius(kind), rim = new THREE.InstancedMesh(new THREE.LatheGeometry([[0, -THICK], [r * 0.88, -THICK], [r, -THICK * 0.55], [r, -THICK * 0.2], [r * 0.965, -0.012], [r * 0.93, 0]].map(([x, y]) => new THREE.Vector2(x, y)), kind === "city" || kind === "stop" || kind === "start" ? 36 : 26), new THREE.MeshStandardMaterial({ color: KIND[kind].dark, roughness: 0.45 }), ids.length), tx = new THREE.CanvasTexture(drawFace(kind)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; this.faces.push({ kind, tx });
-      const cap = new THREE.InstancedMesh(new THREE.CircleGeometry(r * 0.945, 32).rotateX(-Math.PI / 2).translate(0, 0.004, 0), new THREE.MeshStandardMaterial({ map: tx, roughness: 0.8, envMapIntensity: 0.3 }), ids.length);
+      const r = radius(kind), rim = new THREE.InstancedMesh(new THREE.LatheGeometry([[0, -THICK], [r * 0.88, -THICK], [r, -THICK * 0.55], [r, -THICK * 0.2], [r * 0.965, -0.012], [r * 0.93, 0]].map(([x, y]) => new THREE.Vector2(x, y)), kind === "city" || kind === "stop" || kind === "start" ? 36 : 26), vivid(new THREE.MeshStandardMaterial({ color: KIND[kind].dark, roughness: 0.45 })), ids.length), tx = new THREE.CanvasTexture(drawFace(kind)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; this.faces.push({ kind, tx });
+      const cap = new THREE.InstancedMesh(new THREE.CircleGeometry(r * 0.945, 32).rotateX(-Math.PI / 2).translate(0, 0.004, 0), vivid(new THREE.MeshStandardMaterial({ map: tx, roughness: 0.8, envMapIntensity: 0.3 })), ids.length);
       ids.forEach((id, i) => { o.position.copy(SPOT[id]); o.updateMatrix(); rim.setMatrixAt(i, o.matrix); cap.setMatrixAt(i, o.matrix); this.slot[id] = [rim, cap, i]; }); rim.castShadow = rim.receiveShadow = cap.receiveShadow = true; rim.frustumCulled = cap.frustumCulled = false; this.group.add(rim, cap);
     }
   }
@@ -91,7 +95,7 @@ export class BoardView {
   private mark(o: THREE.Mesh) { this.group.add(o); this.marks.push({ o }); }
   signsOn = true;
   private update(dt: number) {
-    this.t += dt; const T = this.t, st = this.stage, D = st.dist; for (const { o } of this.marks) (o.material as THREE.ShaderMaterial).uniforms.time.value = T; if (this.ringIds.length) this.turnRings();
+    this.t += dt; this.names.strength(this.stage.mapMode ? 1 : 0.6); const T = this.t, st = this.stage, D = st.dist; for (const { o } of this.marks) (o.material as THREE.ShaderMaterial).uniforms.time.value = T; if (this.ringIds.length) this.turnRings();
     for (const c of this.chunks) c.m.visible = st.sees(c.x, 0.5, c.z, 7.5); for (const r of this.traffic) { const u = (T / r.sec + r.off * 2) % 2, back = u > 1, t = 0.03 + (back ? 2 - u : u) * 0.94, w: Way = back ? { len: r.w.len, at: (x, o) => r.w.at(1 - x, o) } : r.w; drive(r.o, w, back ? 1 - t : t); const e = Math.min(1, Math.min(t - 0.03, 0.97 - t) * 14); r.o.scale.setScalar(Math.max(0.001, (r.air ? 0.62 : 0.78) * e)); }
     this.floats.forEach((o, i) => { o.position.y = o.userData.y + Math.sin(T * 0.9 + i) * 0.12; o.rotation.y = T * 0.15 + i; });
     if (this.pinAt) { this.pin.position.copy(this.pinAt); this.pin.position.y += 1.75 + Math.abs(Math.sin(T * 2.6)) * 0.25; this.pin.rotation.y = Math.sin(T) * 0.4; this.pin.scale.setScalar(Math.max(1, D * 0.045)); }

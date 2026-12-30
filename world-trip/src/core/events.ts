@@ -1,14 +1,15 @@
+import { LOCAL, type Item } from "./regions.ts";
 import type { SpaceKind } from "./types.ts";
 
 /* ---- Events as data. An event has 2-3 answers; an answer has one or more possible results.
    The effect chips on screen are drawn from this data, so what a button promises is always what happens. ---- */
 /** c: coins, d: draw cards, z: only one card next move, w: walk on now (minus = back), all: coins for everyone else, take: coins from the leader, fly: a free flight ("goal" = best next stop, "any" = random place), photo: free souvenir photo of this place, pass: the next ride is free */
-export interface Effect { c?: number; d?: number; z?: true; w?: number; all?: number; take?: number; fly?: "goal" | "any"; photo?: true; pass?: true;
+export interface Effect { c?: number; d?: number; z?: true; w?: number; all?: number; take?: number; fly?: "goal" | "any"; photo?: true; pass?: true; /** put this into the bag */ item?: Item;
   /** special spaces: coins from traveler `at`, trade places (steps = what you gain), freeze stamps, carry a bomb */
   steal?: number; at?: number; swap?: number; steps?: number; freeze?: true; bomb?: true }
 export interface Outcome { p: number; text: string; fx: Effect; bad?: true }
 /** who = the traveler that {who} in the texts stands for */
-export interface Answer { label: string; cost: number; out: Outcome[]; who?: number; /** counts for the pity rule */ risk?: true }
+export interface Answer { label: string; cost: number; out: Outcome[]; who?: number; /** counts for the pity rule */ risk?: true; /** only with this item, which is used up */ need?: Item }
 export interface Event { id: string; title: string; text: string; answers: Answer[] }
 
 const sure = (label: string, text: string, fx: Effect, cost = 0): Answer => ({ label, cost, out: [{ p: 1, text, fx }] });
@@ -85,6 +86,6 @@ export const STORY: Record<string, Event> = Object.fromEntries([
   E("buenosaires", "Tango street", "A hand reaches out.", risk("Tango!", 55, "Magnificent!", { c: 6, d: 1 }, "Sorry about your toes.", {}), sure("Watch and rest", "Lovely evening.", { d: 2 })),
 ].map((e) => [e.id, e]));
 
-const ALL = new Map<string, Event>(); for (const [k, d] of Object.entries(DECK)) for (const e of d!) ALL.set(k + ":" + e.id, e); for (const e of Object.values(STORY)) ALL.set("place:" + e.id, e);
+const ALL = new Map<string, Event>(); for (const [k, d] of Object.entries(DECK)) for (const e of d!) ALL.set(k + ":" + e.id, e); for (const e of Object.values(STORY)) ALL.set("place:" + e.id, e); for (const e of LOCAL) ALL.set(e.on + ":" + e.id, e);
 export const eventOf = (id: string): Event => ALL.get(id)!;
 export const EVENT_IDS = [...ALL.keys()];

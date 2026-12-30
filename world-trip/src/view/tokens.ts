@@ -1,28 +1,23 @@
 import * as THREE from "three";
 import type { Mode } from "../core/types.ts";
 import { sfx } from "../audio.ts";
+import type { Look } from "../avatar.ts";
 import { site, wide } from "./board.ts";
 import { between, drive, rideWay, SPOT, trail } from "./paths.ts";
-import { ease, SHOT, type Stage } from "./stage.ts";
-import { CHARA, limbs, makeTraveler } from "./travelers.ts";
+import { damp, ease, SHOT, type Stage } from "./stage.ts";
+import { CHARA, limbs, makeTraveler, type Limbs } from "./travelers.ts";
 import { MODE } from "./look.ts";
 import { SEAT, vehicle } from "./vehicles.ts";
 
-const S = 1.42, NEAR = [[-0.27, 0.16], [0.27, 0.16], [-0.27, -0.24], [0.27, -0.24]], WIDE = [[-0.46, 0.2], [0.46, 0.2], [-0.32, -0.36], [0.32, -0.36]];
+/** Size on the map. People are slim now, so they are a little taller than the old toys and still easy to see. */
+const S = 1.62, NEAR = [[-0.27, 0.16], [0.27, 0.16], [-0.27, -0.24], [0.27, -0.24]], WIDE = [[-0.46, 0.2], [0.46, 0.2], [-0.32, -0.36], [0.32, -0.36]];
 /** The travelers on the map: where they stand, how they face, hop, ride and cheer */
 export class Tokens {
   private stage: Stage; list: THREE.Group[] = []; private at: number[] = []; private yaw: number[] = []; private t = 0; active = -1; private busy = -1; private mark = new THREE.Group(); private ring: THREE.Mesh; private ink = new THREE.MeshBasicMaterial({ color: "#fff", toneMapped: false });
   constructor(stage: Stage) { this.stage = stage; this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.04, 8, 40).rotateX(Math.PI / 2), this.ink); this.mark.add(this.ring, new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.24, 4).rotateX(Math.PI), this.ink)); this.mark.visible = false; stage.scene.add(this.mark); stage.every((dt) => this.idle(dt)); }
-  private plates: (THREE.Group | null)[] = [];
-  /** Round picture above the head, for people who chose one. undefined = no picture. */
-  picture(p: number, url?: string) {
-    this.unplate(p); const g = this.list[p]; if (!url || !g) return; const img = new Image(), o = new THREE.Group(), q = CHARA[this.who[p]]; this.plates[p] = o; img.onload = () => { if (this.plates[p] !== o) return; const c = document.createElement("canvas"); c.width = c.height = 128; c.getContext("2d")!.drawImage(img, 0, 0, 128, 128); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const ring = new THREE.Mesh(new THREE.CircleGeometry(0.33, 36), new THREE.MeshBasicMaterial({ color: q.color, toneMapped: false })), pic = new THREE.Mesh(new THREE.CircleGeometry(0.285, 36).translate(0, 0, 0.01), new THREE.MeshBasicMaterial({ map: tx, toneMapped: false })); ring.frustumCulled = pic.frustumCulled = false; o.add(ring, pic); this.stage.scene.add(o); }; img.src = url;
-  }
-  private unplate(p: number) { const o = this.plates[p]; if (!o) return; this.stage.scene.remove(o); o.children.forEach((m) => { const x = m as THREE.Mesh, y = x.material as THREE.MeshBasicMaterial; x.geometry.dispose(); y.map?.dispose(); y.dispose(); }); this.plates[p] = null; }
-  private who: number[] = [];
   /** two travelers trade places */
   async swap(p: number, q: number, a: number, b: number) { const g = this.list[p], k = this.list[q], x = g.position.clone(), y = k.position.clone(); this.at[p] = b; this.at[q] = a; await this.stage.tween(0.9, (t) => { const e = ease.io(t), up = Math.sin(t * Math.PI) * 2.4; g.position.lerpVectors(x, y, e); k.position.lerpVectors(y, x, e); g.position.y += up; k.position.y += up * 0.7; g.rotation.y = this.yaw[p] + e * Math.PI * 4; k.rotation.y = this.yaw[q] - e * Math.PI * 4; }); this.layout(); }
-  setup(charas: number[], pos: number[]) { this.clear(); this.who = [...charas]; this.list = charas.map((c) => { const g = makeTraveler(c); g.traverse((o) => (o.frustumCulled = false)); this.stage.scene.add(g); return g; }); this.at = [...pos]; this.yaw = charas.map(() => 0); this.layout(); }
+  setup(charas: number[], pos: number[], looks: (Look | undefined)[] = []) { this.clear(); this.list = charas.map((c, i) => { const g = makeTraveler(c, looks[i]); g.traverse((o) => (o.frustumCulled = false)); this.stage.scene.add(g); return g; }); this.at = [...pos]; this.yaw = charas.map(() => 0); this.layout(); }
   private crowd(p: number) { return this.at.filter((x) => x === this.at[p]).length > 1; }
   private size(p: number) { return this.crowd(p) && !wide(this.at[p]) ? S * 0.78 : S; }
   private spot(p: number) { const id = this.at[p], o = !this.crowd(p) ? [0, 0] : wide(id) ? WIDE[p] : NEAR[p]; return SPOT[id].clone().add(new THREE.Vector3(o[0], 0, o[1])); }
@@ -32,13 +27,20 @@ export class Tokens {
   async face(p: number, to: THREE.Vector3, sec = 0.2) { const g = this.list[p], a = this.yaw[p], d = Math.atan2(to.x - g.position.x, to.z - g.position.z); const b = a + Math.atan2(Math.sin(d - a), Math.cos(d - a)); this.yaw[p] = b; await this.stage.tween(sec, (t) => (g.rotation.y = a + (b - a) * ease.out(t))); }
   /** turn round to the camera */
   toCamera(p: number, turn = 0) { const g = this.list[p]; return this.face(p, new THREE.Vector3(g.position.x + Math.sin(turn), 0, g.position.z + Math.cos(turn)), 0.3); }
-  private pose(g: THREE.Object3D, up: number) { const l = limbs(g); l.arms.forEach((a, i) => a.rotation.set(-up * 0.5, 0, (i ? 1 : -1) * up * 2.1)); l.legs.forEach((a, i) => (a.rotation.x = (i ? -1 : 1) * up * 0.75)); l.head.rotation.x = -up * 0.16; }
-  /** crouch, jump along the road, land with a squash */
+  /** up = 0: standing. up = 1: both arms in the air */
+  private pose(g: THREE.Object3D, up: number) { const l = limbs(g); l.arms.forEach((a, i) => a.rotation.set(-up * 0.4, 0, (i ? 1 : -1) * (l.rest + up * (2.5 - l.rest)))); l.elbows.forEach((e) => (e.rotation.x = -0.22 - up * 0.35)); l.legs.forEach((a, i) => (a.rotation.x = -up * (i ? 0.5 : 0.15))); l.knees.forEach((k, i) => (k.rotation.x = up * (i ? 0.95 : 0.3))); l.head.rotation.x = -up * 0.16; l.chest.rotation.set(0, 0, 0); l.inner.position.set(0, 0, 0); }
+  /** One stride per space, so the feet keep pace with the ground: the leg on the ground moves back exactly as fast as the body goes on. c = 0..1 */
+  private stride(l: Limbs, c: number, k: number) {
+    const A = c * Math.PI * 2, swing = l.swing * k, arm = 0.36 * k; l.legs.forEach((g, i) => { const a = A + (i ? Math.PI : 0), up = Math.max(0, Math.cos(a)); g.rotation.x = -Math.sin(a) * swing - 0.05 * k; l.knees[i].rotation.x = (0.1 + up * 0.95) * k; });
+    l.arms.forEach((g, i) => { const a = A + (i ? 0 : Math.PI); g.rotation.set(-Math.sin(a) * arm, 0, (i ? 1 : -1) * l.rest); l.elbows[i].rotation.x = -0.22 - (0.3 + 0.18 * Math.sin(a)) * k; });
+    l.inner.position.y = (0.006 * Math.cos(A * 2) - 0.012) * k; l.inner.rotation.x = 0.05 * k; l.chest.rotation.y = Math.sin(A) * 0.11 * k; l.chest.rotation.z = 0; l.inner.rotation.z = 0; l.inner.position.x = 0; l.head.rotation.set(-0.03 * k, -Math.sin(A) * 0.08 * k, 0);
+  }
+  private gait = 0;
+  /** walk along the road to the next space */
   async hop(p: number, from: number, to: number, i: number, land: (k: number) => void) {
-    const g = this.list[p], way = between(from, to), shift = g.position.clone().sub(way.at(0)); this.busy = p; this.at[p] = to; if (this.at.includes(from)) this.layout(p); const squash = (y: number) => g.scale.set(S * (1 + (1 - y) * 0.6), S * y, S * (1 + (1 - y) * 0.6)), e = way.at(1).sub(way.at(0)), a = this.yaw[p], d = Math.atan2(e.x, e.z), b = a + Math.atan2(Math.sin(d - a), Math.cos(d - a)); this.yaw[p] = b;
-    await this.stage.tween(0.06, (t) => { squash(1 - 0.2 * t); g.rotation.y = a + (b - a) * t; }); sfx.hop(i);
-    await this.stage.tween(0.3, (t) => { const h = Math.sin(t * Math.PI); way.at(t, g.position).addScaledVector(shift, 1 - t); g.position.y += h * 0.85; squash(0.8 + 0.34 * Math.min(1, t * 5) - 0.14 * t); this.pose(g, h); });
-    g.position.copy(SPOT[to]); this.pose(g, 0); await this.stage.tween(0.1, (t) => { const k = Math.sin(t * Math.PI); squash(1 - k * 0.26); land(k); }); g.scale.setScalar(S); this.busy = -1;
+    const g = this.list[p], l = limbs(g), way = between(from, to), shift = g.position.clone().sub(way.at(0)), first = i === 0, k0 = this.gait; this.busy = p; this.at[p] = to; if (this.at.includes(from)) this.layout(p); g.scale.setScalar(S); const e = way.at(0.5).sub(way.at(0)), a = this.yaw[p], d = Math.atan2(e.x, e.z), b = a + Math.atan2(Math.sin(d - a), Math.cos(d - a)); this.yaw[p] = b; sfx.hop(i);
+    await this.stage.tween(0.44, (t) => { const k = first ? Math.min(1, t * 4) : Math.max(k0, Math.min(1, t * 4)); way.at(t, g.position).addScaledVector(shift, (1 - t) ** 2); g.rotation.y = a + (b - a) * ease.out(Math.min(1, t * 2.4)); this.gait = k; this.stride(l, t, k); land(Math.max(0, Math.sin((t - 0.6) * Math.PI * 1.25)) * 0.35); });
+    g.position.copy(SPOT[to]); this.busy = -1;
   }
   settle() { this.layout(); }
   /** climb in, ride along the real line, climb out */
@@ -49,15 +51,25 @@ export class Tokens {
     await this.stage.tween(Math.min(3.2, 1.3 + w.len * 0.075), (t) => { const e = 0.002 + ease.io(t) * 0.996; drive(v, w, e, level); if (level) v.position.y += Math.sin(t * 9) * 0.05; (line.material as THREE.ShaderMaterial).uniforms.time.value = t * 4; g.quaternion.copy(v.quaternion); up.set(0, sy * big, sz * big).applyQuaternion(v.quaternion); g.position.copy(v.position).add(up); });
     this.yaw[p] = 0; const b = g.position.clone(), c = this.spot(p); g.rotation.set(0, 0, 0); await this.stage.tween(0.35, (t) => { v.scale.setScalar(Math.max(0.01, big * (1 - ease.out(t)))); g.position.copy(b).lerp(c, t); g.position.y += Math.sin(t * Math.PI) * 0.7; g.scale.setScalar(S * (0.65 + 0.35 * t)); }); this.stage.scene.remove(v, line); line.geometry.dispose(); (line.material as THREE.Material).dispose(); (v.children[0] as THREE.Mesh).geometry.dispose(); this.busy = -1; this.layout();
   }
-  async cheer(p: number, sec = 1) { const g = this.list[p], y = limbs(g).inner; await this.stage.tween(sec, (t) => { const h = Math.abs(Math.sin(t * Math.PI * 3)); y.position.y = h * 0.34; y.rotation.y = ease.io(t) * Math.PI * 2; this.pose(g, 0.55 + h * 0.45); }); y.position.y = y.rotation.y = 0; this.pose(g, 0); }
-  async slump(p: number) { const l = limbs(this.list[p]); await this.stage.tween(0.7, (t) => { const k = Math.sin(t * Math.PI); l.head.rotation.x = k * 0.5; l.inner.scale.y = 1 - k * 0.1; }); }
+  async cheer(p: number, sec = 1) { const g = this.list[p], y = limbs(g).inner; this.busy = p; await this.stage.tween(sec, (t) => { const h = Math.abs(Math.sin(t * Math.PI * 3)), in_ = Math.min(1, t * 6, (1 - t) * 5); this.pose(g, in_ * (0.62 + h * 0.38)); y.position.y = h * 0.16 * in_; }); this.pose(g, 0); this.busy = -1; }
+  async slump(p: number) { const l = limbs(this.list[p]); this.busy = p; await this.stage.tween(0.8, (t) => { const k = Math.sin(t * Math.PI); l.head.rotation.x = k * 0.55; l.chest.rotation.x = k * 0.2; l.arms.forEach((a) => (a.rotation.x = -k * 0.22)); l.knees.forEach((a) => (a.rotation.x = k * 0.28)); l.legs.forEach((a) => (a.rotation.x = -k * 0.14)); l.inner.position.y = -k * 0.012; }); this.busy = -1; }
+  /** Blinking (every 2.5 to 5.5 seconds) and small looks around. Everybody has their own rhythm, from the seed of the avatar. */
+  private live(l: Limbs, _dt: number) {
+    const q = (n: number) => { const x = Math.sin(l.seed * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); }, T = this.t + q(1) * 20, every = 4, n = Math.floor(T / every), at = 0.05 + q(n + 3) * 1.3, x = T - n * every - at; l.lids.visible = x > 0 && x < 0.13;
+    const m = Math.floor(T / 1.9), f = Math.min(1, (T / 1.9 - m) * 9), gx = (k: number) => (q(k + 50) < 0.45 ? 0 : (q(k + 90) - 0.5) * 0.0036), gy = (k: number) => (q(k + 50) < 0.45 ? 0 : (q(k + 130) - 0.5) * 0.0014); l.eyes.position.set(gx(m - 1) + (gx(m) - gx(m - 1)) * f, gy(m - 1) + (gy(m) - gy(m - 1)) * f, 0);
+  }
+  /** Standing: breathing every 3 to 5 seconds, the weight moves slowly from one leg to the other. Comes out of a walk without a jump. */
+  private stand(l: Limbs, dt: number) {
+    this.gait = this.busy < 0 ? Math.max(0, this.gait - dt * 5) : this.gait; const z = l.seed % 97, br = Math.sin((this.t * Math.PI * 2) / (3 + (z % 20) / 10) + z), sh = Math.sin((this.t * Math.PI * 2) / (7 + (z % 5)) + z * 2), D = (o: THREE.Euler, x: number, y: number, r: number) => { o.x = damp(o.x, x, 9, dt); o.y = damp(o.y, y, 9, dt); o.z = damp(o.z, r, 9, dt); };
+    l.chest.scale.set(1 + br * 0.006, 1 + br * 0.003, 1 + br * 0.012); l.inner.position.x = damp(l.inner.position.x, sh * 0.009, 6, dt); l.inner.position.y = damp(l.inner.position.y, 0, 12, dt); D(l.inner.rotation, 0, 0, 0); D(l.chest.rotation, 0, sh * 0.03, -sh * 0.018); D(l.head.rotation, br * 0.012, Math.sin(this.t * 0.37 + z) * 0.16, sh * 0.03);
+    l.arms.forEach((a, i) => D(a.rotation, br * 0.015, 0, (i ? 1 : -1) * (l.rest + br * 0.012))); l.elbows.forEach((e) => D(e.rotation, -0.22, 0, 0)); l.legs.forEach((a, i) => { const rel = (i ? -1 : 1) * sh, bend = Math.max(0, rel) * 0.1; D(a.rotation, -bend * 0.6, 0, -sh * 0.018); D(l.knees[i].rotation, bend, 0, 0); });
+  }
   private idle(dt: number) {
-    this.t += dt; this.list.forEach((g, p) => { const q = limbs(g).inner; q.scale.y = 1 + Math.sin(this.t * (p === this.active ? 5 : 2.4) + p) * (p === this.active ? 0.022 : 0.012); if (p !== this.busy && q.position.y === 0) limbs(g).head.rotation.z = Math.sin(this.t * 1.3 + p * 1.7) * 0.07; });
-    this.plates.forEach((o, p) => { const g = this.list[p]; if (!o || !g) return; o.position.copy(g.position); o.position.y += g.scale.y * 1.28 + 0.3; o.quaternion.copy(this.stage.camera.quaternion); });
-    const a = this.list[this.active]; this.mark.visible = !!a; if (a) { this.mark.position.copy(a.position); this.ring.visible = this.busy < 0; this.ring.position.y = 0.04; this.ring.scale.setScalar((a.scale.x / S) * (1.15 + Math.sin(this.t * 4) * 0.06)); const c = this.mark.children[1]; c.position.y = a.scale.y * 1.32 + (this.plates[this.active] ? 0.78 : 0.12) + Math.sin(this.t * 5) * 0.06; c.rotation.y = this.t * 2; c.scale.setScalar(Math.max(1, this.stage.dist * 0.05)); }
+    this.t += dt; this.list.forEach((g, p) => { const l = limbs(g); this.live(l, dt); if (p !== this.busy) this.stand(l, dt); });
+    const a = this.list[this.active]; this.mark.visible = !!a; if (a) { this.mark.position.copy(a.position); this.ring.visible = this.busy < 0; this.ring.position.y = 0.04; this.ring.scale.setScalar((a.scale.x / S) * (1.15 + Math.sin(this.t * 4) * 0.06)); const c = this.mark.children[1]; c.position.y = a.scale.y * 1.12 + 0.2 + Math.sin(this.t * 5) * 0.06; c.rotation.y = this.t * 2; c.scale.setScalar(Math.max(1, this.stage.dist * 0.05)); }
   }
   setActive(p: number, chara = 0) { this.active = p; if (p >= 0) this.ink.color.set(CHARA[chara].color); }
-  clear() { this.plates.forEach((_, p) => this.unplate(p)); this.plates = []; this.active = this.busy = -1; this.list.forEach((g) => { this.stage.scene.remove(g); g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }); this.list = []; }
+  clear() { this.active = this.busy = -1; this.list.forEach((g) => { this.stage.scene.remove(g); g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }); this.list = []; }
 }
 /** The camera turns a little toward the way ahead, never more than 25 degrees */
 export const lean = (d: THREE.Vector3) => { const l = Math.hypot(d.x, d.z); return l < 0.01 ? 0 : -0.42 * (d.x / l); };

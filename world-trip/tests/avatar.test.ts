@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as THREE from "three";
+import { ASYM, CLOTH, fromConfig, lookKey, PARTS, PRESETS, randomLook, sameLook, SCHEMA, toConfig, wearable, type Look } from "../src/avatar.ts";
+import { GEAR, xpFor } from "../src/core/rpg.ts";
+import { CHARA, limbs, makeTraveler } from "../src/view/travelers.ts";
+import { HEAD } from "../src/view/figure.ts";
+
+test("avatars: the saved form keeps everything, and carries a version but no picture", () => {
+  PRESETS.forEach((p, i) => { const c = toConfig(p); assert.equal(c.schemaVersion, SCHEMA); assert.deepEqual(fromConfig(JSON.parse(JSON.stringify(c))), p); assert.deepEqual(CLOTH[p.outfitColor], [CHARA[i].color, CHARA[i].dark]); assert.ok(!/data:|http/.test(JSON.stringify(c))); });
+  for (let i = 0; i < 50; i++) { const l = randomLook(); assert.deepEqual(fromConfig(JSON.parse(JSON.stringify(toConfig(l)))), l); for (const v of [l.quirk.eye, l.quirk.brow, l.quirk.mouth]) assert.ok(Math.abs(v) >= ASYM[0] && Math.abs(v) <= ASYM[1]); }
+  assert.ok(sameLook(PRESETS[1], { ...PRESETS[1] })); assert.ok(!sameLook(PRESETS[1], PRESETS[2])); assert.equal(new Set(PRESETS.map(lookKey)).size, 4);
+});
+test("avatars: older and damaged data", () => {
+  const old = { face: 1, skin: 2, extra: 1, hair: 8, hairColor: 8, eyes: 1, eyeColor: 2, mouth: 1, outfit: 5, outfitColor: 4 }, m = fromConfig(old)!; for (const [k, v] of Object.entries(old)) assert.equal(m[k as keyof typeof old], v, "version 1: " + k); assert.equal(m.body, PRESETS[0].body);
+  for (const bad of [null, 3, "data:image/jpeg;base64,AAAA", [], {}, { schemaVersion: "x" }, { schemaVersion: 2 }]) assert.equal(fromConfig(bad), undefined, JSON.stringify(bad));
+  const c = toConfig(PRESETS[2]) as any; c.hair.style = 99; c.face.skin = -1; c.asymmetry = { eye: 7, brow: "a", mouth: -9 }; c.animation = null; const x = fromConfig(c)!; assert.equal(x.hair, PRESETS[0].hair); assert.equal(x.skin, PRESETS[0].skin); assert.equal(x.face, PRESETS[2].face); assert.equal(x.quirk.eye, ASYM[1]); assert.equal(x.quirk.mouth, -ASYM[1]);
+  const l: Look = { ...PRESETS[0], wear: 5 }; assert.equal(wearable(l, 0).wear, 0); assert.equal(wearable(l, xpFor(GEAR[5].level)).wear, 5);
+});
+test("avatars: every part and many mixes can be built, 6.5 to 7.2 heads tall", () => {
+  assert.ok(1 / HEAD >= 6.5 && 1 / HEAD <= 7.2); const all = PARTS.flatMap((k) => Array.from({ length: 12 }, (_, i) => fromConfig({ ...PRESETS[0], [k]: i })!)), mixes = Array.from({ length: 40 }, () => randomLook());
+  for (const l of [...all, ...mixes]) { const g = makeTraveler(0, l), b = limbs(g); assert.equal(b.arms.length + b.legs.length + b.knees.length + b.elbows.length, 8); g.traverse((o) => { const q = (o as THREE.Mesh).geometry; if (q) for (const v of q.attributes.position.array) assert.ok(Number.isFinite(v)); }); }
+  const g = makeTraveler(0, { ...PRESETS[0], hair: 10, body: 1 }), box = new THREE.Box3().setFromObject(g), h = box.max.y - box.min.y; assert.ok(h > 0.98 && h < 1.05, String(h)); assert.ok(box.min.y > -0.02 && box.min.y < 0.02, String(box.min.y));
+});

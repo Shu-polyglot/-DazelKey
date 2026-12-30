@@ -10,7 +10,9 @@ A 3D world-map board game for 1 to 4 people on one device; the computer plays th
 - 50 mini-games, one after every round ([list](MINIGAMES.md)), and coins for the standings after every round and at the end
 - Special spaces: uncertain (Double or Nothing, Golden Chest, Mystery Box) and harsh (Pickpocket, Switcheroo, Stamp Freeze, Time Bomb), with odds, limits and bad luck protection shown on screen
 - Steal, block and one revenge, live standings, race to the hot spots, reactions, rematch
-- Japanese and English, names, pictures (processed in the browser only), passport, discovery of the day, records
+- The real world on the board: named seas, deserts, ranges and forests, 11 regions with their climate, a month that moves on every round, and regional events that fit both
+- A light role-playing layer: locals to talk to, a main story and regional quests, items, friendship, levels with gear to wear. Levels never add speed
+- Japanese and English, names, build-your-own 3D avatars (build, face, hair, eyes, brows, mouth, clothes, gear), passport, discovery of the day, records
 
 Live: https://gurutto-world.vercel.app
 
@@ -22,6 +24,10 @@ Live: https://gurutto-world.vercel.app
 - `src/session` who sends moves. `local.ts` runs people and CPU on one device; an online version can implement the same interface
 - `src/core/mini.ts` the 50 mini-games as data, `src/mini` the 21 engines and the question banks; `src/core/special.ts` special spaces, limits, pity
 - `src/i18n.ts`, `src/ja.ts` English text is the key; `tests/i18n.test.ts` fails when a Japanese text is missing
+- `src/avatar.ts` the parts of an avatar as data, `src/view/figure.ts` builds the figure (6.8 heads tall), `src/view/tokens.ts` moves it, `src/ui/avatar.ts` the editor
+- `src/core/regions.ts` regions, areas, items and regional events, `src/core/rpg.ts` quests, locals, levels; `src/ui/rpg.ts` the journal
+- `src/view/names.ts` the names printed on the map
+- `src/view/surface.ts` land and sea shaders, baked contact shade
 - `src/store.ts` everything kept in localStorage; nothing is sent anywhere
 - `mini-test.html` test page for the mini-games (`npm run dev`, not part of the build)
 - `src/director.ts` turns game events into scenes: camera, travelers, messages

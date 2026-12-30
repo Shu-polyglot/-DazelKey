@@ -9,23 +9,27 @@ export const ease = { io: (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2
 /** How far the camera sees around its target (map units), how steeply it looks down, how far it turns */
 export interface Shot { view: number; pitch: number; yaw?: number }
 export const SHOT = { turn: { view: 4.6, pitch: 0.82 }, walk: { view: 4.2, pitch: 0.72 }, fork: { view: 5.6, pitch: 0.92 }, event: { view: 2.7, pitch: 0.5 }, ride: { view: 6.2, pitch: 0.7 }, look: { view: 6.5, pitch: 0.95 }, map: { view: 17, pitch: 1.2 } } satisfies Record<string, Shot>;
+/** Late morning sun, about 5400 K: from the front left, 40 degrees to the side and 42 degrees high, so shadows fall to the back right */
+const AZ = (40 * Math.PI) / 180, EL = (42 * Math.PI) / 180, SUN = new THREE.Vector3(-Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL)).multiplyScalar(60);
+/** Haze for the camera distance d: 2 % at the middle of the picture, 18 % three times as far */
+const HAZE = 0.15;
 type Target = THREE.Vector3 | (() => THREE.Vector3);
 
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(40, 1, 0.5, 400); land: Land; readonly lite: boolean;
   /** playback speed */
-  speed = 1; maxStep = 0.05; private sun = new THREE.DirectionalLight("#fff1d6", 3.1); private jobs = new Set<(dt: number) => void>(); private last = 0; private fog = new THREE.Fog("#cfe9f7", 60, 200);
+  speed = 1; maxStep = 0.05; private sun = new THREE.DirectionalLight("#ffefe0", 3.6); private jobs = new Set<(dt: number) => void>(); private last = 0; private fog = new THREE.FogExp2("#c9d9d5", 0.004);
   focus = new THREE.Vector3(-7, 0, -8); private target: Target = this.focus.clone(); private to: Required<Shot> = { ...SHOT.map, yaw: 0 }; private now: Required<Shot> = { ...SHOT.map, yaw: 0 }; private saved: { target: Target; to: Required<Shot> } | null = null;
   /** what the player changed by hand; the next camera move clears it */
   private look = { x: 0, z: 0, zoom: 1 }; private resetting = false; moved = () => {}; mapMode = false; private drift = false; private t = 0;
   /** screen area left free by the panels */
   box = { l: 0, t: 0, r: 0, b: 0 }; cx = 0; cy = 0; private pr = 1; private first = true; private slow = 0; private ratio: number;
   constructor(host: HTMLElement) {
-    this.lite = matchMedia("(pointer:coarse)").matches || innerWidth < 760; this.ratio = Math.min(devicePixelRatio, this.lite ? 1.75 : 2);
-    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" })); r.setPixelRatio(this.ratio); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0; host.append(r.domElement); r.domElement.setAttribute("aria-label", "3D world map. Drag to look around, pinch or scroll to zoom."); r.domElement.setAttribute("role", "img");
-    const c = document.createElement("canvas"); c.width = 8; c.height = 512; const g = c.getContext("2d")!, q = g.createLinearGradient(0, 0, 0, 512); for (const [o, k] of [[0, "#4f9be8"], [0.35, "#9ccdf5"], [0.6, "#dff1fa"], [1, "#ffe9c9"]] as [number, string][]) q.addColorStop(o, k); g.fillStyle = q; g.fillRect(0, 0, 8, 512); const bg = new THREE.CanvasTexture(c); bg.colorSpace = THREE.SRGBColorSpace; this.scene.background = bg; this.scene.fog = this.fog;
-    const pm = new THREE.PMREMGenerator(r); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.38; pm.dispose();
-    this.scene.add(new THREE.HemisphereLight("#eaf5ff", "#ffd9ae", 1.0)); const s = this.sun; s.castShadow = true; s.shadow.mapSize.setScalar(this.lite ? 1536 : 2048); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.radius = 2.5; s.shadow.camera.near = 1; s.shadow.camera.far = 160; this.scene.add(s, s.target);
+    this.lite = matchMedia("(pointer:coarse)").matches || innerWidth < 760; this.ratio = Math.min(devicePixelRatio, 1.5);
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" })); r.setPixelRatio(this.ratio); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.95; host.append(r.domElement); r.domElement.setAttribute("aria-label", "3D world map. Drag to look around, pinch or scroll to zoom."); r.domElement.setAttribute("role", "img");
+    const c = document.createElement("canvas"); c.width = 8; c.height = 512; const g = c.getContext("2d")!, q = g.createLinearGradient(0, 0, 0, 512); for (const [o, k] of [[0, "#6f9fc4"], [0.35, "#a9c6d6"], [0.6, "#c9d9d5"], [1, "#e6dcc6"]] as [number, string][]) q.addColorStop(o, k); g.fillStyle = q; g.fillRect(0, 0, 8, 512); const bg = new THREE.CanvasTexture(c); bg.colorSpace = THREE.SRGBColorSpace; this.scene.background = bg; this.scene.fog = this.fog;
+    const pm = new THREE.PMREMGenerator(r); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.32; pm.dispose();
+    this.scene.add(new THREE.HemisphereLight("#c4daf0", "#b8a98c", 0.75)); const s = this.sun; s.castShadow = true; s.shadow.mapSize.setScalar(this.lite ? 1536 : 2048); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.radius = 2.5; s.shadow.camera.near = 1; s.shadow.camera.far = 160; this.scene.add(s, s.target);
     this.land = new Land(this.lite); this.scene.add(this.land.group, this.camera); this.input(r.domElement); addEventListener("resize", () => this.resize()); this.resize(); r.setAnimationLoop((t) => this.frame(t));
   }
   inset(l: number, t: number, r: number, b: number) { this.box = { l, t, r: innerWidth - r, b: innerHeight - b }; }
@@ -66,8 +70,8 @@ export class Stage {
     n.view = Math.exp(Math.log(n.view) + (Math.log(this.to.view * l.zoom) - Math.log(n.view)) * k); n.pitch += (this.to.pitch - n.pitch) * k; n.yaw += (this.to.yaw - n.yaw) * k;
     this.cx += ((b.l + b.r) / 2 - this.cx) * k2; this.cy += ((b.t + b.b) / 2 - this.cy) * k2; this.pr += (Math.max(70, Math.min(b.r - b.l, (b.b - b.t) * 1.15) / 2) - this.pr) * k2;
     const d = (n.view * this.f) / this.pr, W = innerWidth, H = innerHeight, c = this.camera, cp = Math.cos(n.pitch); c.position.set(this.focus.x + Math.sin(n.yaw) * cp * d, this.focus.y + Math.sin(n.pitch) * d, this.focus.z + Math.cos(n.yaw) * cp * d); c.near = Math.max(0.3, d * 0.1); c.lookAt(this.focus); c.setViewOffset(W, H, W / 2 - this.cx, H / 2 - this.cy, W, H); c.updateMatrixWorld();
-    this.fog.near = d * 1.5; this.fog.far = d * 5 + 30; const e = Math.max(9, Math.min(30, n.view * 2.3)), s = this.sun.shadow.camera; if (Math.abs(s.right - e) > e * 0.06) { s.left = s.bottom = -e; s.right = s.top = e; s.updateProjectionMatrix(); }
-    this.sun.target.position.copy(this.focus); this.sun.position.copy(this.focus).add(new THREE.Vector3(-26, 48, 22)); this.sun.target.updateMatrixWorld();
+    this.fog.density = HAZE / d; const e = Math.max(9, Math.min(30, n.view * 2.3)), s = this.sun.shadow.camera; if (Math.abs(s.right - e) > e * 0.06) { s.left = s.bottom = -e; s.right = s.top = e; s.updateProjectionMatrix(); }
+    this.sun.target.position.copy(this.focus); this.sun.position.copy(this.focus).add(SUN); this.sun.target.updateMatrixWorld();
   }
   get dist() { return this.camera.position.distanceTo(this.focus); }
   /** Screen position of a point on the map, in pixels */

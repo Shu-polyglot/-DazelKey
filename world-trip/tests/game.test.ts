@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { BOARD, CITIES, far, goal, leadsTo, NEXT, PATHS, placeId, ridesAt, SIZE, START, toGo } from "../src/core/board.ts";
 import { DECK, eventOf, EVENT_IDS, STORY } from "../src/core/events.ts";
 import { COST, PLACES } from "../src/core/world.ts";
-import { canPhoto, canTurn, createGame, eventNow, exits, fare, FINAL_PAY, FIRST_HAND, GIFT_COINS, HOT_COINS, HOT_RARITY, HOT_SPOTS, isLegal, MAX_HAND, maxPlay, MINI_PAY, noTrick, PHOTO_COST, ranking, reduce, rides, ROUND_PAY, SHIELD, standing, TRICK, TRICK_ROUND } from "../src/core/game.ts";
+import { canPhoto, canTurn, createGame, eventNow, exits, fare, FINAL_PAY, FIRST_HAND, GIFT_COINS, HOT_COINS, HOT_RARITY, HOT_SPOTS, isLegal, MAX_HAND, maxPlay, MINI_PAY, noTrick, canUse, talks, PHOTO_COST, ranking, reduce, rides, ROUND_PAY, SHIELD, standing, TRICK, TRICK_ROUND } from "../src/core/game.ts";
 import { chooseAction } from "../src/core/ai.ts";
 import { DAILY, dayNumber, dailyPlace, FACTS } from "../src/core/daily.ts";
 import { score, SOURCES, total } from "../src/core/score.ts";
 import { cpuScore, MINIS, miniOf, order, PICKS, SKILL } from "../src/core/mini.ts";
 import { CAP, PITY, SPECIALS, specialEvent } from "../src/core/special.ts";
+import { AREA_OF, AREAS, ITEM_KEYS, LOCAL, LOCAL_P, localEvents, REGION_OF, REGIONS } from "../src/core/regions.ts";
+import { advance, asHero, bagSize, fresh, levelOf, LOCALS, MAIN, MAX_LEVEL, offer, SIDE, xpFor } from "../src/core/rpg.ts";
 import type { Action, GameState, PlayerSetup } from "../src/core/types.ts";
 
 const HOT_PAY = HOT_RARITY.map((x) => HOT_COINS + x.bonus);
@@ -17,7 +19,8 @@ const four: PlayerSetup[] = [0, 1, 2, 3].map((chara) => ({ name: "P" + chara, ch
 function hands(s: GameState): Action[] { const p = s.players[s.turn], out: Action[] = []; for (let m = 1; m < 1 << p.hand.length; m++) { const cards = p.hand.map((_, i) => i).filter((i) => m & (1 << i)); if (cards.length <= maxPlay(p)) out.push({ type: "play", cards }); } return out; }
 /** every legal action in this state */
 function legal(s: GameState): Action[] {
-  const a: Action[] = s.phase === "move" ? [{ type: "roll" }, { type: "back" }, { type: "stop" }, ...hands(s), ...rides(s).map((_, i) => ({ type: "ride", i }) as Action)] : s.phase === "fork" ? [{ type: "stop" }, ...exits(s).map((to) => ({ type: "go", to }) as Action)] : s.phase === "mini" ? [{ type: "mini", scores: s.players.map(() => null) } as Action] : s.phase === "event" ? [{ type: "photo" } as Action, ...eventNow(s).answers.map((_, i) => ({ type: "choose", i }) as Action)] : [];
+  const a: Action[] = s.phase === "move" ? [{ type: "roll" }, { type: "back" }, { type: "stop" }, ...hands(s), ...rides(s).map((_, i) => ({ type: "ride", i }) as Action)] : s.phase === "fork" ? [{ type: "stop" }, ...exits(s).map((to) => ({ type: "go", to }) as Action)] : s.phase === "mini" ? [{ type: "mini", scores: s.players.map(() => null) } as Action] : s.phase === "event" ? [{ type: "photo" } as Action, ...eventNow(s).answers.map((_, i) => ({ type: "choose", i }) as Action), ...talks(s).map((_, i) => ({ type: "talk", i }) as Action)] : [];
+  if (s.phase === "move") a.push(...ITEM_KEYS.map((item) => ({ type: "use", item }) as Action));
   return a.filter((x) => isLegal(s, s.turn, x));
 }
 const stats: Record<string, number> = {}, seen = new Set<string>(), landed = new Set<number>(), minis = new Set<string>();
@@ -56,7 +59,8 @@ test("400 CPU games all finish in a sensible time, and no seat has a big edge", 
 });
 test("60 games: after 150 random moves nobody is trapped and the game can still be won", () => {
   for (let g = 1; g <= 60; g++) { const r = rng(g * 101); play(g, (s, n) => { const a = legal(s); return n < 150 ? a[Math.floor(r() * a.length)] : chooseAction(s); }); }
-  assert.equal(seen.size, EVENT_IDS.length + SPECIALS.length); assert.equal(minis.size, 50); assert.equal(landed.size, SIZE); assert.ok(stats.balloon > 0 && stats.dice > 0);
+  const missed = EVENT_IDS.filter((id) => !seen.has(id)); assert.ok(missed.length < 5 && missed.every((id) => LOCAL.some((e) => e.on + ":" + e.id === id)), String(missed)); // a few need one certain space in one month; the geography test checks that they can happen
+  assert.equal(minis.size, 50); assert.equal(landed.size, SIZE); assert.ok(stats.balloon > 0 && stats.dice > 0);
 });
 test("same seed and actions give the same game (needed for online play)", () => {
   const { s, log } = play(42); let r = JSON.parse(JSON.stringify(createGame(four, 42).state)) as GameState; for (const [by, a] of log) r = JSON.parse(JSON.stringify(reduce(r, by, a).state)); assert.deepEqual(r, s);
@@ -151,4 +155,35 @@ test("frozen stamps always arrive, a bomb can be defused, passed on or costs at 
   const s = createGame(four, 8).state, p = s.players[0]; p.pos = placeId("madrid"); p.freeze = 1; const i = rides(s).findIndex((r) => r.to[0] === "paris" && r.mode === "bus"); let r = reduce(s, 0, { type: "ride", i }); assert.deepEqual(r.state.players[0].stamps, []); assert.deepEqual(r.state.players[0].frozen, ["paris"]); while (r.state.turn === 0) r = reduce(r.state, 0, chooseAction(r.state)); assert.ok(r.state.players[0].stamps.includes("paris")); assert.deepEqual(r.state.players[0].frozen, []);
   const b = createGame(four, 8).state; b.round = 1; b.players[0].bomb = 3; b.players[0].coins = 20; assert.equal(noTrick(b, "pass", 1), null); let ok = 0; for (let n = 0; n < 4000; n++) { b.rng = n * 7919; const q = reduce(b, 0, { type: "trick", kind: "pass", to: 1 }).state; if (q.players[1].bomb) { ok++; assert.equal(q.players[0].bomb, 0); assert.equal(q.players[1].revenge, 0); } } assert.ok(Math.abs(ok / 4000 - TRICK.pass.p) < 0.03);
   b.players[0].bomb = 1; b.phase = "event"; b.event = "rest:camp"; const x = reduce(b, 0, { type: "choose", i: 0 }); assert.equal(x.state.players[0].coins, 15); assert.ok(x.events.some((e) => e.t === "boom" && e.coins === 5));
+});
+
+test("geography: every space has a region, and every regional event can happen there", () => {
+  assert.equal(REGION_OF.length, SIZE); assert.ok(REGION_OF.every((k) => REGIONS.some((r) => r.key === k))); assert.equal(new Set(REGIONS.flatMap((r) => r.places)).size, PLACES.length); assert.ok(AREA_OF.filter(Boolean).length > 60); assert.equal(new Set(AREAS.map((a) => a.name)).size, AREAS.length);
+  for (const e of LOCAL) { assert.ok(BOARD.some((b, i) => b.kind === e.on && REGION_OF[i] === e.region), e.id); assert.ok(Array.from({ length: 12 }, (_, m) => localEvents(e.region, e.on, m + 1).includes(e)).some(Boolean), e.id); assert.ok(e.why && e.title); }
+  for (const r of REGIONS) assert.ok(LOCAL.filter((e) => e.region === r.key).length >= 2 && LOCALS.some((l) => l.region === r.key) && SIDE.filter((q) => q.region === r.key).length === 2, r.key);
+});
+test("the shown chance of a regional event is the real one", () => {
+  const at = BOARD.findIndex((b, i) => b.kind === "rest" && REGION_OF[i] === "nafrica"), from = NEXT[at][0]; let n = 0; const N = 4000;
+  for (let i = 0; i < N; i++) { const s = createGame(four, i * 31 + 5).state; s.players[0].pos = from; s.players[0].from = NEXT[from].find((x) => x !== at) ?? null; s.players[0].hand = [1]; const p = s.players[0]; if (BOARD[from].place) { s.phase = "fork"; s.walk = { left: 1, fresh: true, quiet: false }; } const r = reduce(s, 0, s.phase === "fork" ? { type: "go", to: at } : { type: "play", cards: [0] }); assert.equal(r.state.players[0].pos, at); assert.ok(p); if (LOCAL.some((e) => r.state.event === e.on + ":" + e.id)) n++; }
+  assert.ok(Math.abs(n / N - LOCAL_P) < 0.03, String(n / N));
+});
+const person: PlayerSetup[] = four.map((p, i) => ({ ...p, kind: i ? "cpu" : "human" }));
+test("locals and quests: talk, take a quest, reach the goal, get the reward once, keep it for the next trip", () => {
+  const s = createGame(person, 3).state, p = s.players[0]; p.pos = placeId("bangkok"); p.stamps = []; s.phase = "event"; s.event = "place:bangkok"; const T = talks(s); assert.deepEqual(T.map((x) => x.kind), ["quest", "tip", "buy"]); assert.equal(T[0].quest!.id, "seasia-boats");
+  let r = reduce(s, 0, { type: "talk", i: 0 }); assert.equal(r.state.phase, "event"); assert.equal(r.state.players[0].hero.quests[0].n, 1, "the place where you accept it counts"); assert.deepEqual(talks(r.state), []); assert.equal(isLegal(r.state, 0, { type: "talk", i: 0 }), false);
+  const q = r.state; q.players[0].pos = NEXT[placeId("manila")][0]; q.players[0].from = null; q.phase = "fork"; q.event = null; q.walk = { left: 1, fresh: true, quiet: false }; const was = q.players[0].coins; r = reduce(q, 0, { type: "go", to: placeId("manila") }); const h = r.state.players[0].hero, d = r.events.filter((e) => e.t === "quest" && e.step === "done"); assert.deepEqual(d.map((e) => e.t === "quest" && e.id), ["seasia-boats"]); assert.ok(h.done.includes("seasia-boats") && !h.quests.length); assert.equal(r.state.players[0].ledger.quest, r.state.players[0].coins - was); assert.ok(h.xp > 25);
+  const again = createGame([{ ...person[0], hero: JSON.parse(JSON.stringify(h)) }, ...person.slice(1)], 9).state.players[0].hero; assert.deepEqual(again, h); assert.equal(offer(again, "seasia")!.id, "seasia-party");
+});
+test("items: each does what it says, once per turn", () => {
+  for (const k of ITEM_KEYS) { const s = createGame(person, 4).state, p = s.players[0]; p.hero.items = [k, k]; p.hand = [1, 1]; p.tired = true; const can = canUse(s, k); assert.equal(can, !["gear", "sweets"].includes(k)); if (!can) continue; const q = reduce(s, 0, { type: "use", item: k }).state, w = q.players[0]; assert.equal(w.hero.items.length, 1); assert.equal(canUse(q, k), false); if (k === "boots") { const r = reduce(q, 0, { type: "play", cards: [0] }), e = r.events.find((x) => x.t === "play"); assert.ok(e?.t === "play" && e.total === 3); assert.equal(r.state.players[0].boost, 0); } if (k === "ticket") assert.ok(w.pass); if (k === "snack") assert.ok(!w.tired && w.hand.length === 3); if (k === "charm") assert.equal(w.shield, 2); if (k === "map") assert.equal(w.hand.length, 4); }
+  const s = createGame(person, 4).state, p = s.players[0]; s.phase = "event"; s.event = "chance:seasia-squall"; assert.equal(isLegal(s, 0, { type: "choose", i: 0 }), false); p.hero.items = ["gear"]; assert.ok(isLegal(s, 0, { type: "choose", i: 0 })); assert.deepEqual(reduce(s, 0, { type: "choose", i: 0 }).state.players[0].hero.items, []);
+});
+test("progress: levels rise steadily, damaged saves are repaired", () => {
+  for (let l = 2; l <= MAX_LEVEL; l++) { assert.ok(xpFor(l) > xpFor(l - 1)); assert.equal(levelOf(xpFor(l)), l); assert.equal(levelOf(xpFor(l) - 1), l - 1); }
+  for (const bad of [null, 5, "x", [], { xp: -4, items: "no", quests: [null, { id: "nope" }], main: 3, done: [1], friends: 7 }]) assert.deepEqual(asHero(bad), fresh()); const h = asHero({ xp: 1e9, items: ["gear", "gear", "bomb", "map", "map", "map", "map"], done: ["main-1", "main-1", "zzz"], quests: [{ id: "europe-tour", n: 50, seen: ["paris", 4] }], friends: { europe: 4, mars: 2 } }); assert.equal(h.items.length, bagSize(h)); assert.deepEqual(h.done, ["main-1"]); assert.equal(h.main!.id, "main-2"); assert.equal(h.quests[0].n, 1); assert.deepEqual(h.friends, { europe: 4 });
+  const x = fresh(); assert.equal(advance(x, "stamp", "paris").length, 1); assert.equal(MAIN.length, 7);
+});
+test("30 trips with a person who takes every quest: ends, books balance, and progress never makes a trip hopeless for the others", () => {
+  let hero = fresh(), wins = 0; for (let i = 0; i < 30; i++) { let s = createGame([{ ...person[0], hero }, ...person.slice(1)], i * 977 + 3).state, n = 0; while (s.phase !== "over") { const T = s.turn === 0 ? talks(s) : [], k = T.findIndex((x) => x.kind === "quest"), a: Action = k >= 0 ? { type: "talk", i: k } : chooseAction(s); s = reduce(s, s.turn, a).state; assert.ok(++n < 3000); assert.ok(s.players[0].hero.items.length <= bagSize(s.players[0].hero)); for (const p of s.players) assert.equal(Object.values(p.ledger).reduce((x, y) => x + y, 0), p.coins); } hero = asHero(JSON.parse(JSON.stringify(s.players[0].hero))); assert.deepEqual(hero, s.players[0].hero); if (s.turn === 0) wins++; }
+  console.log("hero after 30 trips: level", levelOf(hero.xp), "quests", hero.done.length, "wins", wins); assert.ok(hero.done.length > 15 && wins < 20);
 });

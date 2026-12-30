@@ -1,4 +1,6 @@
 import type { Effect } from "./events.ts";
+import type { Hero } from "./rpg.ts";
+import type { Item, RegionKey } from "./regions.ts";
 /* Game types. core/ knows nothing about the screen or the network, so it can run on a server unchanged. */
 export type SpaceKind = "start" | "city" | "stop" | "bonus" | "chance" | "rest" | "festival" | "market" | "double" | "chest" | "box" | "pickpocket" | "swap" | "freeze" | "bomb";
 export type Mode = "bus" | "train" | "ferry" | "balloon" | "plane";
@@ -9,10 +11,10 @@ export interface Space { id: number; kind: SpaceKind; lon: number; lat: number; 
 
 export type Card = 1 | 2 | 3;
 /** name "" = the default name. you = the only person on this device, so the screen may say "You". gift = first game ever: the welcome reward is still to come */
-export interface PlayerSetup { name: string; chara: number; kind: "human" | "cpu"; you?: boolean; gift?: boolean }
+export interface PlayerSetup { name: string; chara: number; kind: "human" | "cpu"; you?: boolean; gift?: boolean; /** progress from earlier trips; missing = a fresh start */ hero?: Hero }
 export type Trick = "steal" | "block" | "revenge" | "pass";
 /** Where coins came from or went to. The sum of a ledger is always the number of coins in hand. */
-export type Source = "start" | "gift" | "spaces" | "events" | "album" | "hot" | "mini" | "round" | "final" | "tricks" | "special" | "spent";
+export type Source = "start" | "gift" | "spaces" | "events" | "album" | "hot" | "mini" | "round" | "final" | "tricks" | "special" | "quest" | "spent";
 export type Rarity = "common" | "rare" | "super";
 export interface Player extends PlayerSetup {
   id: number; pos: number; stamps: string[]; coins: number;
@@ -37,6 +39,10 @@ export interface Player extends PlayerSetup {
   ledger: Record<Source, number>;
   /** hot spots won */
   hots: number;
+  /** level, bag, quests and friends */
+  hero: Hero;
+  /** extra steps on the next move (walking boots) */
+  boost: number;
 }
 /** A way to leave a place without walking. Several targets = the wind decides. */
 export interface Ride { mode: Mode; to: string[]; cost: number }
@@ -51,6 +57,8 @@ export interface GameState {
   /** steps still to walk. quiet = started by an event, so it cannot start another one */
   walk: { left: number; fresh: boolean; quiet: boolean } | null;
   event: string | null; rode: boolean; /** one trick per turn */ tricked: boolean;
+  /** one talk and one item per turn */ talked: boolean; used: boolean;
+  /** 1 to 12. One round is one month, so the seasons change during a trip. */ month: number;
   /** places that are hot spots right now */
   hot: string[];
 }
@@ -61,7 +69,10 @@ export type Action =
   | { type: "go"; to: number } | { type: "stop" } | { type: "photo" } | { type: "choose"; i: number }
   /** raw results of the people; null = played automatically */
   | { type: "mini"; scores: (number | null)[] }
-  | { type: "trick"; kind: Trick; to: number };
+  | { type: "trick"; kind: Trick; to: number }
+  /** talk to the local at this place; i = which answer */
+  | { type: "talk"; i: number } | { type: "use"; item: Item };
+export type TalkKind = "quest" | "tip" | "buy" | "gift";
 
 /** What happened, in order. The screen only replays this list. */
 export type GameEvent =
@@ -69,7 +80,7 @@ export type GameEvent =
   | { t: "income"; p: number; n: number }
   | { t: "draw"; p: number; cards: Card[] }
   | { t: "play"; p: number; cards: number[]; total: number }
-  | { t: "dice"; p: number; value: number }
+  | { t: "dice"; p: number; value: number; plus?: number }
   | { t: "back"; p: number }
   | { t: "step"; p: number; from: number; to: number; left: number }
   | { t: "fork"; p: number; at: number; left: number; to: number[]; stop: boolean }
@@ -93,6 +104,11 @@ export type GameEvent =
   | { t: "frozen"; p: number; city: string }
   | { t: "bomb"; p: number; on: boolean }
   | { t: "boom"; p: number; coins: number }
+  | { t: "talk"; p: number; region: RegionKey; kind: TalkKind; friend: number }
+  /** full = the bag was full and it became a coin */
+  | { t: "item"; p: number; item: Item; on: boolean; full?: true }
+  | { t: "quest"; p: number; id: string; step: "new" | "on" | "done"; n: number; coins: number; bonus: number }
+  | { t: "level"; p: number; level: number }
   | { t: "ride"; p: number; mode: Mode; from: number; to: number }
   | { t: "win"; p: number; ranking: number[] };
 

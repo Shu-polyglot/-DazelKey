@@ -1,5 +1,7 @@
 import { dailyPlace, dayNumber } from "./core/daily.ts";
 import { PLACES } from "./core/world.ts";
+import { fromConfig, toConfig, type Look } from "./avatar.ts";
+import { asHero, type Hero } from "./core/rpg.ts";
 
 /* Everything that is kept on this device. Nothing is ever sent. If the browser refuses to save, it lives until the page is closed. */
 const PRE = "hotspothunt.", mem = new Map<string, string>();
@@ -17,10 +19,17 @@ export const saved = {
 /** Mini-games: play them or let them play themselves, and which ones came up lately */
 export const minis = { auto: () => read("mini.auto", false, (x) => typeof x === "boolean"), setAuto: (on: boolean) => write("mini.auto", on), recent: () => read<string[]>("mini.recent", [], (x) => isList(x) && (x as unknown[]).every(isText)), played: (id: string) => write("mini.recent", [...minis.recent().filter((x) => x !== id), id].slice(-30)) };
 
-export interface Profile { name: string; avatar?: string }
+/** look is missing as long as a person plays with the traveler as it is */
+export interface Profile { name: string; look?: Look }
 export const NAME_MAX = 12;
-export const profile = (seat: number): Profile => { const p = read<Partial<Profile>>("player." + seat, {}, isObj); return { name: typeof p.name === "string" ? p.name.slice(0, NAME_MAX) : "", avatar: typeof p.avatar === "string" && p.avatar.startsWith("data:image/") ? p.avatar : undefined }; };
-export const setProfile = (seat: number, p: Partial<Profile>) => write("player." + seat, { ...profile(seat), ...p });
+export const profile = (seat: number): Profile => { const p = read<Partial<Profile>>("player." + seat, {}, isObj); return { name: typeof p.name === "string" ? p.name.slice(0, NAME_MAX) : "", look: fromConfig((p as { avatar?: unknown }).avatar) ?? fromConfig(p.look) }; };
+/** An earlier version could keep a photo here. It is no longer used, so it is deleted from this device. */
+export const dropPhotos = () => { for (let i = 0; i < 4; i++) if (typeof (read<Record<string, unknown>>("player." + i, {}, isObj).avatar ?? 0) === "string") setProfile(i, {}); };
+export const setProfile = (seat: number, p: Partial<Profile>) => { const n = { ...profile(seat), ...p }; return write("player." + seat, { name: n.name, avatar: n.look && toConfig(n.look) }); };
+
+/** Level, bag, quests and friends of a seat. Kept from trip to trip. */
+export const hero = (seat: number): Hero => asHero(read<unknown>("hero." + seat, null, () => true));
+export const saveHero = (seat: number, h: Hero) => write("hero." + seat, { schemaVersion: 1, ...h });
 
 export interface Visit { n: number; first: string }
 const KEYS = new Set(PLACES.map((p) => p.key));
@@ -34,9 +43,9 @@ export const daily = () => { const day = dayNumber(new Date()), key = dailyPlace
 /** true = just found. There is no streak on purpose: a day without playing changes nothing. */
 export function discover(key: string): boolean { const d = daily(); if (d.found || d.key !== key) return false; write("daily", { ...finds(), [key]: dayNumber(new Date()) }); return true; }
 
-export interface Record1 { name: string; you: boolean; chara: number; rank: number; points: number; rounds: number; players: number; at: string }
+export interface Record1 { name: string; you: boolean; chara: number; rank: number; points: number; rounds: number; players: number; at: string; look?: Look }
 const LIST = 50;
 interface Book { games: number; wins: number; list: Record1[] }
-export const records = (): Book => { const b = read<Partial<Book>>("records", {}, isObj); return { games: Number(b.games) || 0, wins: Number(b.wins) || 0, list: isList(b.list) ? b.list.filter((r) => r && typeof r.points === "number" && typeof r.name === "string" && r.chara in [0, 1, 2, 3]) : [] }; };
+export const records = (): Book => { const b = read<Partial<Book>>("records", {}, isObj); return { games: Number(b.games) || 0, wins: Number(b.wins) || 0, list: isList(b.list) ? b.list.filter((r) => r && typeof r.points === "number" && typeof r.name === "string" && r.chara in [0, 1, 2, 3]).map((r) => ({ ...r, look: r.look ? fromConfig(r.look) : undefined })) : [] }; };
 export function addRecords(r: Record1[]) { const b = records(); write("records", { games: b.games + 1, wins: b.wins + (r.some((x) => x.rank === 1) ? 1 : 0), list: [...b.list, ...r].sort((x, y) => y.points - x.points).slice(0, LIST) }); }
 export const clearRecords = () => write("records", {});
