@@ -1,4 +1,4 @@
-# WORLD FEST
+# HOT SPOT HUNT
 
 A 3D world-map board game for 1 to 4 people on one device; the computer plays the empty seats. Collect a stamp from Paris, Cairo, Tokyo, Sydney, Rio and New York City in any order, then be first back at START.
 

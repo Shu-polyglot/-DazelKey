@@ -1,4 +1,4 @@
-# WORLD FEST design brief
+# HOT SPOT HUNT design brief
 
 A board game about crossing a big toy world. Collect six festival stamps, then race home to START.
 It pays homage to party board games about world travel in its mechanics only. Names, characters, models, icons, text and sound are original.

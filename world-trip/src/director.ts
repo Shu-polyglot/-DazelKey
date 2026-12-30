@@ -82,7 +82,7 @@ export class Director {
   }
   private async ending(rank: number[], s: GameState) {
     const { stage, tokens, board, pic } = this.v, w = s.players[rank[0]]; this.hud.map(false); tokens.setActive(-1); board.target(null); board.unmark(); stage.speed = 1; this.closeUp(w.id, START); sfx.win(); await stage.wait(0.5); this.burst(SPOT[START], 110); await tokens.cheer(w.id, 1.5); this.burst(SPOT[START], 90); await stage.wait(0.4); if (this.over) return;
-    modal(this.root, "Results", "end", h("img", { class: "champ", src: pic.faces[w.chara], alt: "", style: `--c:${CHARA[w.chara].color}` }), h("h2", {}, w.name === "You" ? "You win the World Fest!" : `${w.name} wins the World Fest!`), h("p", {}, `${s.round} rounds`),
+    modal(this.root, "Results", "end", h("img", { class: "champ", src: pic.faces[w.chara], alt: "", style: `--c:${CHARA[w.chara].color}` }), h("h2", {}, w.name === "You" ? "You win Hot Spot Hunt!" : `${w.name} wins Hot Spot Hunt!`), h("p", {}, `${s.round} rounds`),
       h("ol", {}, ...rank.map((i, k) => { const p = s.players[i], c = CHARA[p.chara]; return h("li", { style: `--c:${c.color}` }, h("b", {}, String(k + 1)), h("img", { src: pic.faces[p.chara], alt: "" }), h("span", {}, p.name), h("i", {}, ic("city"), String(p.stamps.length)), h("i", {}, ic("camera"), String(p.photos.length)), h("i", {}, ic("coin"), String(p.coins))); })), h("button", { class: "main", type: "button", onclick: () => { sfx.tap(); this.leave(); } }, "Play again"));
   }
 }
