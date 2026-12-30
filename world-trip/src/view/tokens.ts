@@ -13,7 +13,16 @@ const S = 1.42, NEAR = [[-0.27, 0.16], [0.27, 0.16], [-0.27, -0.24], [0.27, -0.2
 export class Tokens {
   private stage: Stage; list: THREE.Group[] = []; private at: number[] = []; private yaw: number[] = []; private t = 0; active = -1; private busy = -1; private mark = new THREE.Group(); private ring: THREE.Mesh; private ink = new THREE.MeshBasicMaterial({ color: "#fff", toneMapped: false });
   constructor(stage: Stage) { this.stage = stage; this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.04, 8, 40).rotateX(Math.PI / 2), this.ink); this.mark.add(this.ring, new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.24, 4).rotateX(Math.PI), this.ink)); this.mark.visible = false; stage.scene.add(this.mark); stage.every((dt) => this.idle(dt)); }
-  setup(charas: number[], pos: number[]) { this.clear(); this.list = charas.map((c) => { const g = makeTraveler(c); g.traverse((o) => (o.frustumCulled = false)); this.stage.scene.add(g); return g; }); this.at = [...pos]; this.yaw = charas.map(() => 0); this.layout(); }
+  private plates: (THREE.Group | null)[] = [];
+  /** Round picture above the head, for people who chose one. undefined = no picture. */
+  picture(p: number, url?: string) {
+    this.unplate(p); const g = this.list[p]; if (!url || !g) return; const img = new Image(), o = new THREE.Group(), q = CHARA[this.who[p]]; this.plates[p] = o; img.onload = () => { if (this.plates[p] !== o) return; const c = document.createElement("canvas"); c.width = c.height = 128; c.getContext("2d")!.drawImage(img, 0, 0, 128, 128); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const ring = new THREE.Mesh(new THREE.CircleGeometry(0.33, 36), new THREE.MeshBasicMaterial({ color: q.color, toneMapped: false })), pic = new THREE.Mesh(new THREE.CircleGeometry(0.285, 36).translate(0, 0, 0.01), new THREE.MeshBasicMaterial({ map: tx, toneMapped: false })); ring.frustumCulled = pic.frustumCulled = false; o.add(ring, pic); this.stage.scene.add(o); }; img.src = url;
+  }
+  private unplate(p: number) { const o = this.plates[p]; if (!o) return; this.stage.scene.remove(o); o.children.forEach((m) => { const x = m as THREE.Mesh, y = x.material as THREE.MeshBasicMaterial; x.geometry.dispose(); y.map?.dispose(); y.dispose(); }); this.plates[p] = null; }
+  private who: number[] = [];
+  /** two travelers trade places */
+  async swap(p: number, q: number, a: number, b: number) { const g = this.list[p], k = this.list[q], x = g.position.clone(), y = k.position.clone(); this.at[p] = b; this.at[q] = a; await this.stage.tween(0.9, (t) => { const e = ease.io(t), up = Math.sin(t * Math.PI) * 2.4; g.position.lerpVectors(x, y, e); k.position.lerpVectors(y, x, e); g.position.y += up; k.position.y += up * 0.7; g.rotation.y = this.yaw[p] + e * Math.PI * 4; k.rotation.y = this.yaw[q] - e * Math.PI * 4; }); this.layout(); }
+  setup(charas: number[], pos: number[]) { this.clear(); this.who = [...charas]; this.list = charas.map((c) => { const g = makeTraveler(c); g.traverse((o) => (o.frustumCulled = false)); this.stage.scene.add(g); return g; }); this.at = [...pos]; this.yaw = charas.map(() => 0); this.layout(); }
   private crowd(p: number) { return this.at.filter((x) => x === this.at[p]).length > 1; }
   private size(p: number) { return this.crowd(p) && !wide(this.at[p]) ? S * 0.78 : S; }
   private spot(p: number) { const id = this.at[p], o = !this.crowd(p) ? [0, 0] : wide(id) ? WIDE[p] : NEAR[p]; return SPOT[id].clone().add(new THREE.Vector3(o[0], 0, o[1])); }
@@ -44,10 +53,11 @@ export class Tokens {
   async slump(p: number) { const l = limbs(this.list[p]); await this.stage.tween(0.7, (t) => { const k = Math.sin(t * Math.PI); l.head.rotation.x = k * 0.5; l.inner.scale.y = 1 - k * 0.1; }); }
   private idle(dt: number) {
     this.t += dt; this.list.forEach((g, p) => { const q = limbs(g).inner; q.scale.y = 1 + Math.sin(this.t * (p === this.active ? 5 : 2.4) + p) * (p === this.active ? 0.022 : 0.012); if (p !== this.busy && q.position.y === 0) limbs(g).head.rotation.z = Math.sin(this.t * 1.3 + p * 1.7) * 0.07; });
-    const a = this.list[this.active]; this.mark.visible = !!a; if (a) { this.mark.position.copy(a.position); this.ring.visible = this.busy < 0; this.ring.position.y = 0.04; this.ring.scale.setScalar((a.scale.x / S) * (1.15 + Math.sin(this.t * 4) * 0.06)); const c = this.mark.children[1]; c.position.y = a.scale.y * 1.32 + 0.12 + Math.sin(this.t * 5) * 0.06; c.rotation.y = this.t * 2; c.scale.setScalar(Math.max(1, this.stage.dist * 0.05)); }
+    this.plates.forEach((o, p) => { const g = this.list[p]; if (!o || !g) return; o.position.copy(g.position); o.position.y += g.scale.y * 1.28 + 0.3; o.quaternion.copy(this.stage.camera.quaternion); });
+    const a = this.list[this.active]; this.mark.visible = !!a; if (a) { this.mark.position.copy(a.position); this.ring.visible = this.busy < 0; this.ring.position.y = 0.04; this.ring.scale.setScalar((a.scale.x / S) * (1.15 + Math.sin(this.t * 4) * 0.06)); const c = this.mark.children[1]; c.position.y = a.scale.y * 1.32 + (this.plates[this.active] ? 0.78 : 0.12) + Math.sin(this.t * 5) * 0.06; c.rotation.y = this.t * 2; c.scale.setScalar(Math.max(1, this.stage.dist * 0.05)); }
   }
   setActive(p: number, chara = 0) { this.active = p; if (p >= 0) this.ink.color.set(CHARA[chara].color); }
-  clear() { this.active = this.busy = -1; this.list.forEach((g) => { this.stage.scene.remove(g); g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }); this.list = []; }
+  clear() { this.plates.forEach((_, p) => this.unplate(p)); this.plates = []; this.active = this.busy = -1; this.list.forEach((g) => { this.stage.scene.remove(g); g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }); this.list = []; }
 }
 /** The camera turns a little toward the way ahead, never more than 25 degrees */
 export const lean = (d: THREE.Vector3) => { const l = Math.hypot(d.x, d.z); return l < 0.01 ? 0 : -0.42 * (d.x / l); };

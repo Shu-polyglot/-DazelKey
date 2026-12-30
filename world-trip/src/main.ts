@@ -3,6 +3,8 @@ import "./style.css";
 import * as THREE from "three";
 import { START } from "./core/board.ts";
 import type { PlayerSetup } from "./core/types.ts";
+import { firstLang, lang, t, useLang, type Lang } from "./i18n.ts";
+import { minis, saved } from "./store.ts";
 import { Director, type View } from "./director.ts";
 import { LocalSession } from "./session/local.ts";
 import { Stage } from "./view/stage.ts";
@@ -16,14 +18,15 @@ import { h } from "./ui/dom.ts";
 import { titleScreen } from "./ui/title.ts";
 
 const ui = document.getElementById("ui")!;
-boot().catch((e) => { console.error(e); ui.replaceChildren(h("p", { class: "boot" }, "The 3D view could not start. Please update your browser or try another device.")); });
+const wear = () => { document.documentElement.lang = lang(); document.title = t("HOT SPOT HUNT | A 3D board game across the world"); }; useLang(firstLang(saved.lang(), navigator.languages ?? [navigator.language])); wear(); ui.replaceChildren(h("p", { class: "boot" }, t("Packing the planet…")));
+boot().catch((e) => { console.error(e); ui.replaceChildren(h("p", { class: "boot" }, t("The 3D view could not start. Please update your browser or try another device."))); });
 
 async function boot() {
   await Promise.race([Promise.all([document.fonts.load(`800 40px ${FONT}`), document.fonts.load(`900 40px ${FONT}`)]), new Promise((r) => setTimeout(r, 4000))]); await new Promise((r) => setTimeout(r, 30));
   const stage = new Stage(document.getElementById("stage")!), board = new BoardView(stage), tokens = new Tokens(stage), dice = new Dice(stage), store = new Map<string, string>(), once = (k: string, f: () => string) => { let v = store.get(k); if (!v) store.set(k, (v = f())); return v; };
   const faces = CHARA.map((_, i) => { const g = makeTraveler(i); g.rotation.y = 0.3; return photo(stage, [g], 0.72, 0.62); });
   const view: View = { stage, board, tokens, dice, pic: { faces, sight: (k) => once(k, () => { const g = landmark(k); g.rotation.y = 0.4; return photo(stage, [g], 0.7, 2.15, 0.3, 128); }), snap: (c, k) => once(c + k, () => souvenir(stage, c, k)) } };
-  const title = () => { dice.hide(); board.target(null); board.signsOn = false; tokens.setup([0, 1, 2, 3], [START, START, START, START]); const wide = innerWidth > innerHeight; stage.inset(0, wide ? 0 : innerHeight * 0.12, wide ? 400 : 0, wide ? 0 : 380); stage.cruise(); titleScreen(ui, faces, play); }, play = (p: PlayerSetup[], seed?: number) => { const d = new Director(ui, view, new LocalSession(p, seed), title); if (debug) (window as any).G.director = d; return d; };
+  const title = () => { dice.hide(); board.target(null); board.signsOn = false; tokens.setup([0, 1, 2, 3], [START, START, START, START]); const wide = innerWidth > innerHeight; stage.inset(0, wide ? 0 : innerHeight * 0.12, wide ? 400 : 0, wide ? 0 : 380); stage.cruise(); stage.renderer.domElement.setAttribute("aria-label", t("3D world map. Drag to look around, pinch or scroll to zoom.")); titleScreen(ui, { faces, sight: view.pic.sight, start: play, setLang }); }, setLang = (l: Lang) => { useLang(l); saved.setLang(l); wear(); board.relabel(); title(); }, play = (p: PlayerSetup[], seed?: number): Director => { const d = new Director(ui, view, new LocalSession(p, minis.recent(), seed), title, () => { play(p.map((x) => ({ ...x, gift: undefined }))); }); if (debug) (window as any).G.director = d; return d; };
   const debug = new URLSearchParams(location.search).has("debug"); if (debug) Object.assign(window, { G: { ...view, play, title } }); title(); stage.cut();
 }
 

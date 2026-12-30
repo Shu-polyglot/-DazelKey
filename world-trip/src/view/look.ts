@@ -1,3 +1,5 @@
+import { isSpecial, EXTREME } from "../core/special.ts";
+import { t } from "../i18n.ts";
 import type { Mode, SpaceKind } from "../core/types.ts";
 
 /* The color code of the whole game, used by the board, the map lines and the buttons. See DESIGN_BRIEF.md */
@@ -6,6 +8,9 @@ export const KIND: Record<SpaceKind, { label: string; color: string; dark: strin
   start: { label: "START", color: "#ff5f8f", dark: "#c93263", ink: "#ffffff" }, city: { label: "STAMP", color: "#ff8a1f", dark: "#c55f00", ink: "#ffffff" }, stop: { label: "PLACE", color: "#4a5b8c", dark: "#2f3c66", ink: "#ffffff" },
   bonus: { label: "COINS", color: "#ffc72e", dark: "#c98a00", ink: "#4b2f00" }, chance: { label: "CHANCE", color: "#8a5cf0", dark: "#5f34c4", ink: "#ffffff" }, market: { label: "MARKET", color: "#1f9d63", dark: "#0f6f42", ink: "#ffffff" },
   rest: { label: "REST", color: "#2f7fe0", dark: "#1a56a8", ink: "#ffffff" }, festival: { label: "PARTY", color: "#f4513b", dark: "#b5301d", ink: "#ffffff" },
+  // special spaces: teal = uncertain, near-black = harsh
+  double: { label: "DOUBLE", color: "#0b7f8c", dark: "#055059", ink: "#ffffff" }, chest: { label: "CHEST", color: "#0b7f8c", dark: "#055059", ink: "#ffe08a" }, box: { label: "MYSTERY", color: "#0b7f8c", dark: "#055059", ink: "#ffffff" },
+  pickpocket: { label: "THIEF", color: "#33293f", dark: "#17101f", ink: "#ffd23e" }, swap: { label: "SWAP", color: "#33293f", dark: "#17101f", ink: "#ffd23e" }, freeze: { label: "FREEZE", color: "#33293f", dark: "#17101f", ink: "#8fe3ff" }, bomb: { label: "BOMB", color: "#33293f", dark: "#17101f", ink: "#ff9a86" },
 };
 export const MODE: Record<Mode, { color: string; dark: string }> = { bus: { color: "#f08a1c", dark: "#a95700" }, train: { color: "#2f6fd6", dark: "#1b478f" }, ferry: { color: "#0c97a3", dark: "#066069" }, balloon: { color: "#c13fc4", dark: "#84208a" }, plane: { color: "#e23d3d", dark: "#9c1f1f" } };
 export const BRANCH = ["#e8356d", "#1f6ff0", "#0b8f5a", "#d97800", "#7a3fe0", "#0089a8"];
@@ -28,6 +33,14 @@ export const GLYPH = {
   balloon: "M12 1.5A7.5 7.5 0 0 0 4.5 9c0 3.5 3 6 4.5 8h6c1.5-2 4.5-4.5 4.5-8A7.5 7.5 0 0 0 12 1.5zM12 4c1.5 1.2 2 3 2 5s-.6 4-1.3 5.5h-1.4C10.6 13 10 11 10 9s.5-3.8 2-5zM9 18.5h6V21a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 21z",
   plane: "M22 12c0-1-.9-1.7-2-1.7h-5L9.5 3H7.3l2.5 7.3H5.2L3.5 8H2l1 4-1 4h1.5l1.7-2.3h4.6L7.3 21h2.2l5.5-7.3h5c1.1 0 2-.7 2-1.7z",
   hot: "M12.5 1.5C13 6 18.5 8 18.5 14.2A6.7 6.7 0 0 1 12 21.5a6.7 6.7 0 0 1-6.5-7.3c0-3 1.7-4.7 2.7-6.7 1 .8 1.6 1.8 1.8 3C11.8 8.5 12.8 5 12.5 1.5z",
+  double: "M3 9h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zm1.2 4.2a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zm4.6 4.6a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM11 2h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-4v-4a4 4 0 0 0-4-4H9V4a2 2 0 0 1 2-2z",
+  chest: "M6 4h12a4 4 0 0 1 4 4v3h-7.5V9.5h-5V11H2V8a4 4 0 0 1 4-4zM2 13h7.5v2.5h5V13H22v7H2z",
+  box: "M7.5 2c2 0 3.5 1.7 4.5 3.5C13 3.700 14.5 2 16.500 2 19 2 20 5 18.500 7H22v4.500h-8.700V7h-2.600v4.500H2V7h3.500C4 5 5 2 7.500 2zM3.500 13.500h7.200V22H3.500zm9.800 0h7.200V22h-7.200z",
+  pickpocket: "M12 3c5 0 8 1.500 11 4-.5 6-3.500 9-6.500 9-2 0-3-1.500-4.500-1.500S9.500 16 7.500 16C4.500 16 1.500 13 1 7c3-2.500 6-4 11-4zM5 8.500c.5 2 1.700 3 3.500 3s2.500-1 2.500-1.500C9.500 8.500 7 8 5 8.500zm14 0c-2-.5-4.500 0-6 1.500 0 .5.7 1.500 2.500 1.500s3-1 3.500-3zM8 18h8v3H8z",
+  swap: "M8 2v4h13v4H8v4L1 8zM16 10.500v0V12l7 5.500-7 5.500v-3.700H3v-4h13z",
+  freeze: "M10.700 1.500h2.600v3l2-1.500 1.300 1.900-3.300 2.500v2.400l2.100-1.200.5-4.100 2.300.3-.3 2.500 2.600-1.500 1.300 2.200-2.600 1.500 2.300 1-.9 2.100-3.800-1.600-2.100 1.200 2.100 1.200 3.800-1.600.9 2.100-2.300 1 2.600 1.500-1.300 2.200-2.600-1.500.3 2.500-2.300.3-.5-4.100-2.100-1.200v2.400l3.300 2.500-1.300 1.900-2-1.500v3h-2.600v-3l-2 1.500-1.300-1.900 3.300-2.500v-2.400l-2.100 1.200-.5 4.100-2.300-.3.3-2.500-2.600 1.500-1.300-2.200 2.600-1.500-2.300-1 .9-2.100 3.800 1.600 2.100-1.200-2.100-1.200-3.800 1.600-.9-2.100 2.300-1-2.600-1.500 1.300-2.200 2.600 1.500-.3-2.500 2.300-.3.5 4.100 2.100 1.200V7.400L7.400 4.900 8.700 3l2 1.500z",
+  bomb: "M10 7a7.500 7.500 0 1 0 0 15 7.500 7.500 0 0 0 0-15zM6 13a4 4 0 0 1 3.500-3.500V11.500A2.200 2.200 0 0 0 8 13zM14 5l3 3-1.500 1.500-3-3zM16.500 5.500C17 3.500 18.500 2.500 20.500 2.500v2c-1 0-1.800.5-2 1.500zM21 6.500h2.500v2H21zM22 1l1.300 1.300-1.300 1.400z",
+  ranks: "M3 13h5v8H3zM9.500 5h5v16h-5zM16 9.500h5V21h-5z", smile: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8.500 7.500a1.700 1.700 0 1 1 0 3.400 1.700 1.700 0 0 1 0-3.400zm7 0a1.700 1.700 0 1 1 0 3.400 1.700 1.700 0 0 1 0-3.400zM6.500 13.500h11a5.600 5.600 0 0 1-11 0z", game: "M7 6h10a6 6 0 0 1 6 6c0 4-1.500 7-4 7-2 0-2.800-2.500-4-2.500H9C7.800 16.500 7 19 5 19c-2.500 0-4-3-4-7a6 6 0 0 1 6-6zM6.500 8.500v2h-2v2h2v2h2v-2h2v-2h-2v-2zm9 .3a1.400 1.400 0 1 0 0 2.800 1.400 1.400 0 0 0 0-2.800zm3 2.600a1.400 1.400 0 1 0 0 2.800 1.400 1.400 0 0 0 0-2.800z",
   walk: "M13.5 1.5a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM10.5 7L6 9.5V14h2.4v-3.2l1.7-.8L8.5 16 5 21l2 1.5 4-5.5.8-2.5 2.7 2.8V22.5H17V16l-3-3.3.7-3C16 11.2 17.5 12 19.5 12V9.6c-1.7 0-3-.8-4-2.1C14.5 6.3 13 5.7 10.5 7z",
   card: "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm4 5l-2.5 2 1.3 1.8 1.2-.9V17h2.5V7z",
   pass: "M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zm5.5 2.5v2h2v-2zm0 5v2h2v-2zm5 -4v5h4v-5z",
@@ -36,9 +49,10 @@ export const GLYPH = {
 } as const;
 export type Glyph = keyof typeof GLYPH;
 
-/** The top of a tile: icon plus one word */
-export function drawFace(kind: SpaceKind, size = 256) {
-  const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind]; g.scale(size / 256, size / 256); g.fillStyle = "#ffffff"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.fill();
-  g.fillStyle = k.ink; g.save(); g.translate(128, 100); g.scale(5, 5); g.translate(-12, -12); g.fill(new Path2D(GLYPH[kind === "bonus" ? "coin" : kind]), "evenodd"); g.restore();
-  g.font = `900 ${k.label.length > 5 ? 40 : 46}px ${FONT}`; g.textAlign = "center"; g.fillText(k.label, 128, 208); return c;
+/** The top of a tile: icon plus one word. A dashed ring = uncertain, warning stripes = harsh. */
+export function drawFace(kind: SpaceKind, size = 256, c = document.createElement("canvas")) {
+  c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind], label = t(k.label); g.scale(size / 256, size / 256); g.fillStyle = "#ffffff"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.fill();
+  if (isSpecial(kind)) { const harsh = (EXTREME as readonly string[]).includes(kind); g.save(); g.lineWidth = harsh ? 13 : 7; g.strokeStyle = harsh ? "#ffd23e" : "#ffffff"; g.setLineDash(harsh ? [23, 22.5] : [16, 14.2]); g.beginPath(); g.arc(128, 128, harsh ? 104 : 101, 0, 7); g.stroke(); g.restore(); }
+  const small = isSpecial(kind); g.fillStyle = k.ink; g.save(); g.translate(128, small ? 96 : 100); g.scale(small ? 4.4 : 5, small ? 4.4 : 5); g.translate(-12, -12); g.fill(new Path2D(GLYPH[kind === "bonus" ? "coin" : kind]), "evenodd"); g.restore();
+  let px = small ? 38 : label.length > 5 ? 40 : 46; g.textAlign = "center"; const max = small ? 146 : 160; do g.font = `900 ${px}px ${FONT}`; while (g.measureText(label).width > max && --px > 18); g.fillText(label, 128, small ? 184 : 208); return c;
 }

@@ -11,6 +11,7 @@ import { bridgeParts, drive, lane, PILLARS, rideWay, roadLines, SPOT, strip, tra
 import { SITES } from "./site.ts";
 import type { Stage } from "./stage.ts";
 import { vehicle } from "./vehicles.ts";
+import { t as say } from "../i18n.ts";
 
 const THICK = 0.17, radius = (k: SpaceKind) => (k === "start" ? 1.02 : k === "city" ? 0.84 : k === "stop" ? 0.72 : 0.54);
 export const wide = (id: number) => BOARD[id].kind === "start" || BOARD[id].kind === "city";
@@ -32,10 +33,18 @@ export class BoardView {
     this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(0.62, 0.075, 8, 36).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }), 64); this.rings.count = 0; this.rings.frustumCulled = false; this.group.add(this.rings);
     const k = new Kit(); k.add(new THREE.ConeGeometry(0.17, 0.34, 20).rotateX(Math.PI), "#ff3d6e", 0, 0.17, 0).ball(0.2, "#ff3d6e", 0, 0.42, 0).ball(0.09, "#ffffff", 0, 0.46, 0.14); this.pin.add(k.mesh()); this.pin.visible = false; this.group.add(this.pin); stage.scene.add(this.group); stage.every((dt) => this.update(dt));
   }
+  private faces: { kind: SpaceKind; tx: THREE.CanvasTexture }[] = [];
+  /** Writes all names on the board again, after a change of language */
+  relabel() {
+    for (const f of this.faces) { drawFace(f.kind, 256, f.tx.image as HTMLCanvasElement); f.tx.needsUpdate = true; }
+    const swap = (s: THREE.Sprite, p: { t: THREE.Texture; r: number }) => { s.material.map = p.t; s.material.needsUpdate = true; s.userData.r = p.r; };
+    for (const g of this.signs) { const p = BOARD[g.id].place!, c = p.kind === "city", was = g.done && g.s.material.map === g.done, a = pill(say(p.name), KIND[p.kind].dark, "#ffffff", c ? "city" : p.kind === "start" ? "start" : undefined), b = c ? pill(say(p.name), "#ffffff", KIND.city.dark, "city") : null; g.todo?.dispose(); g.done?.dispose(); g.todo = a.t; g.done = b?.t; swap(g.s, was && b ? b : a); }
+    for (const x of this.hots.values()) { x.s.material.map?.dispose(); swap(x.s, pill(say("HOT SPOT"), "#e02440", "#ffe9a8", "hot")); }
+  }
   private tiles() {
     const by = new Map<SpaceKind, number[]>(); for (const s of BOARD) by.set(s.kind, [...(by.get(s.kind) ?? []), s.id]); const o = new THREE.Object3D();
     for (const [kind, ids] of by) {
-      const r = radius(kind), rim = new THREE.InstancedMesh(new THREE.LatheGeometry([[0, -THICK], [r * 0.88, -THICK], [r, -THICK * 0.55], [r, -THICK * 0.2], [r * 0.965, -0.012], [r * 0.93, 0]].map(([x, y]) => new THREE.Vector2(x, y)), kind === "city" || kind === "stop" || kind === "start" ? 36 : 26), new THREE.MeshStandardMaterial({ color: KIND[kind].dark, roughness: 0.45 }), ids.length), tx = new THREE.CanvasTexture(drawFace(kind)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+      const r = radius(kind), rim = new THREE.InstancedMesh(new THREE.LatheGeometry([[0, -THICK], [r * 0.88, -THICK], [r, -THICK * 0.55], [r, -THICK * 0.2], [r * 0.965, -0.012], [r * 0.93, 0]].map(([x, y]) => new THREE.Vector2(x, y)), kind === "city" || kind === "stop" || kind === "start" ? 36 : 26), new THREE.MeshStandardMaterial({ color: KIND[kind].dark, roughness: 0.45 }), ids.length), tx = new THREE.CanvasTexture(drawFace(kind)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; this.faces.push({ kind, tx });
       const cap = new THREE.InstancedMesh(new THREE.CircleGeometry(r * 0.945, 32).rotateX(-Math.PI / 2).translate(0, 0.004, 0), new THREE.MeshStandardMaterial({ map: tx, roughness: 0.8, envMapIntensity: 0.3 }), ids.length);
       ids.forEach((id, i) => { o.position.copy(SPOT[id]); o.updateMatrix(); rim.setMatrixAt(i, o.matrix); cap.setMatrixAt(i, o.matrix); this.slot[id] = [rim, cap, i]; }); rim.castShadow = rim.receiveShadow = cap.receiveShadow = true; rim.frustumCulled = cap.frustumCulled = false; this.group.add(rim, cap);
     }
@@ -52,8 +61,8 @@ export class BoardView {
   private places() {
     for (const p of PLACES) {
       const id = placeId(p.key), at = site(id), toy = landmark(p.key); toy.position.copy(at); toy.scale.setScalar(UPSIZE); toy.traverse((o) => (o.frustumCulled = false)); this.group.add(toy);
-      const c = p.kind === "city", todo = pill(p.name, KIND[p.kind].dark, "#ffffff", c ? "city" : p.kind === "start" ? "start" : undefined), done = c ? pill(p.name, "#ffffff", KIND.city.dark, "city") : null, s = sprite(todo); this.group.add(s); this.signs.push({ id, s, at, top: toy.userData.top * UPSIZE + 0.18, todo: todo.t, done: done?.t, toy });
-      if (id === START) continue; const g = new THREE.Group(), beam = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.66, 3.2, 28, 1, true).translate(0, 1.6, 0), new THREE.MeshBasicMaterial({ color: "#ffb43c", transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, alphaMap: fade() })), h = sprite(pill("HOT SPOT", "#e02440", "#ffe9a8", "hot")); beam.frustumCulled = false; g.add(beam); g.position.copy(SPOT[id]); g.visible = h.visible = false; this.group.add(g, h); this.hots.set(p.key, { g, s: h, k: 0, on: false });
+      const c = p.kind === "city", todo = pill(say(p.name), KIND[p.kind].dark, "#ffffff", c ? "city" : p.kind === "start" ? "start" : undefined), done = c ? pill(say(p.name), "#ffffff", KIND.city.dark, "city") : null, s = sprite(todo); this.group.add(s); this.signs.push({ id, s, at, top: toy.userData.top * UPSIZE + 0.18, todo: todo.t, done: done?.t, toy });
+      if (id === START) continue; const g = new THREE.Group(), beam = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.66, 3.2, 28, 1, true).translate(0, 1.6, 0), new THREE.MeshBasicMaterial({ color: "#ffb43c", transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, alphaMap: fade() })), h = sprite(pill(say("HOT SPOT"), "#e02440", "#ffe9a8", "hot")); beam.frustumCulled = false; g.add(beam); g.position.copy(SPOT[id]); g.visible = h.visible = false; this.group.add(g, h); this.hots.set(p.key, { g, s: h, k: 0, on: false });
     }
   }
   /** Trains, ships and planes that belong to the scenery */

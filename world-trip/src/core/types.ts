@@ -1,5 +1,6 @@
+import type { Effect } from "./events.ts";
 /* Game types. core/ knows nothing about the screen or the network, so it can run on a server unchanged. */
-export type SpaceKind = "start" | "city" | "stop" | "bonus" | "chance" | "rest" | "festival" | "market";
+export type SpaceKind = "start" | "city" | "stop" | "bonus" | "chance" | "rest" | "festival" | "market" | "double" | "chest" | "box" | "pickpocket" | "swap" | "freeze" | "bomb";
 export type Mode = "bus" | "train" | "ferry" | "balloon" | "plane";
 
 /** A named place on the map. Cities give stamps; stops do not, but have their own event. */
@@ -7,7 +8,12 @@ export interface Place { key: string; name: string; code: string; sight: string;
 export interface Space { id: number; kind: SpaceKind; lon: number; lat: number; place?: Place }
 
 export type Card = 1 | 2 | 3;
-export interface PlayerSetup { name: string; chara: number; kind: "human" | "cpu" }
+/** name "" = the default name. you = the only person on this device, so the screen may say "You". gift = first game ever: the welcome reward is still to come */
+export interface PlayerSetup { name: string; chara: number; kind: "human" | "cpu"; you?: boolean; gift?: boolean }
+export type Trick = "steal" | "block" | "revenge" | "pass";
+/** Where coins came from or went to. The sum of a ledger is always the number of coins in hand. */
+export type Source = "start" | "gift" | "spaces" | "events" | "album" | "hot" | "mini" | "round" | "final" | "tricks" | "special" | "spent";
+export type Rarity = "common" | "rare" | "super";
 export interface Player extends PlayerSetup {
   id: number; pos: number; stamps: string[]; coins: number;
   /** movement cards in hand */
@@ -20,6 +26,17 @@ export interface Player extends PlayerSetup {
   tired: boolean;
   /** the next ride is free */
   pass: boolean;
+  /** own turns during which nobody can steal from or block them */
+  shield: number;
+  /** who they may take revenge on */
+  revenge: number | null;
+  /** special spaces: coins lost and won there, bad results in a row, times swapped and frozen */
+  ext: { loss: number; gain: number; bad: number; swaps: number; freezes: number };
+  /** own turn ends until the stamps in `frozen` arrive, and until the bomb goes off (0 = none) */
+  freeze: number; frozen: string[]; bomb: number;
+  ledger: Record<Source, number>;
+  /** hot spots won */
+  hots: number;
 }
 /** A way to leave a place without walking. Several targets = the wind decides. */
 export interface Ride { mode: Mode; to: string[]; cost: number }
@@ -28,10 +45,12 @@ export interface Ride { mode: Mode; to: string[]; cost: number }
 export interface GameState {
   rng: number; round: number; turn: number; seq: number; players: Player[];
   /** move: play cards, roll or travel. fork: pick a road (or stop). event: pick an answer (and take a photo). */
-  phase: "move" | "fork" | "event" | "over";
+  phase: "move" | "fork" | "event" | "mini" | "over";
+  /** the mini-game after this round, and the ones still to come */
+  mini: string | null; bag: string[];
   /** steps still to walk. quiet = started by an event, so it cannot start another one */
   walk: { left: number; fresh: boolean; quiet: boolean } | null;
-  event: string | null; rode: boolean;
+  event: string | null; rode: boolean; /** one trick per turn */ tricked: boolean;
   /** places that are hot spots right now */
   hot: string[];
 }
@@ -39,7 +58,10 @@ export interface GameState {
 export type Action =
   | { type: "play"; cards: number[] } // positions in the hand
   | { type: "roll" } | { type: "back" } | { type: "ride"; i: number }
-  | { type: "go"; to: number } | { type: "stop" } | { type: "photo" } | { type: "choose"; i: number };
+  | { type: "go"; to: number } | { type: "stop" } | { type: "photo" } | { type: "choose"; i: number }
+  /** raw results of the people; null = played automatically */
+  | { type: "mini"; scores: (number | null)[] }
+  | { type: "trick"; kind: Trick; to: number };
 
 /** What happened, in order. The screen only replays this list. */
 export type GameEvent =
@@ -56,11 +78,21 @@ export type GameEvent =
   | { t: "photo"; p: number; place: string; n: number }
   | { t: "pass"; p: number; on: boolean }
   | { t: "tired"; p: number }
-  | { t: "hot"; p: number; place: string; coins: number }
+  | { t: "gift"; p: number; coins: number }
+  | { t: "trick"; p: number; to: number; kind: Trick; good: boolean; coins: number }
+  | { t: "hot"; p: number; place: string; coins: number; rarity: Rarity }
   | { t: "hotspots"; places: string[] }
   | { t: "land"; p: number; kind: SpaceKind }
   | { t: "event"; p: number; id: string }
-  | { t: "answer"; p: number; id: string; i: number; text: string; good: boolean }
+  | { t: "answer"; p: number; id: string; i: number; text: string; good: boolean; fx: Effect; who?: number }
+  | { t: "mini"; p: number; id: string; round: number }
+  | { t: "minigame"; p: number; id: string; round: number; scores: number[]; auto: boolean[]; ranks: number[]; pay: number[] }
+  | { t: "payout"; p: number; kind: "round" | "final"; round: number; ranks: number[]; pay: number[] }
+  | { t: "swap"; p: number; to: number; a: number; b: number }
+  | { t: "freeze"; p: number }
+  | { t: "frozen"; p: number; city: string }
+  | { t: "bomb"; p: number; on: boolean }
+  | { t: "boom"; p: number; coins: number }
   | { t: "ride"; p: number; mode: Mode; from: number; to: number }
   | { t: "win"; p: number; ranking: number[] };
 

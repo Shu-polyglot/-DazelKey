@@ -6,8 +6,8 @@ import type { Session } from "./session.ts";
 export class LocalSession implements Session {
   state: GameState; readonly seats: readonly number[]; onResult: (r: Result) => void = () => {};
   private first: Result;
-  constructor(setup: PlayerSetup[], seed = crypto.getRandomValues(new Uint32Array(1))[0]) {
-    this.first = createGame(setup, seed); this.state = this.first.state;
+  constructor(setup: PlayerSetup[], recent: string[] = [], seed = crypto.getRandomValues(new Uint32Array(1))[0]) {
+    this.first = createGame(setup, seed, recent); this.state = this.first.state;
     this.seats = setup.flatMap((p, i) => (p.kind === "human" ? [i] : []));
   }
   start() { this.onResult(this.first); }

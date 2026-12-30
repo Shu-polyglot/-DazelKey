@@ -3,9 +3,12 @@ import type { SpaceKind } from "./types.ts";
 /* ---- Events as data. An event has 2-3 answers; an answer has one or more possible results.
    The effect chips on screen are drawn from this data, so what a button promises is always what happens. ---- */
 /** c: coins, d: draw cards, z: only one card next move, w: walk on now (minus = back), all: coins for everyone else, take: coins from the leader, fly: a free flight ("goal" = best next stop, "any" = random place), photo: free souvenir photo of this place, pass: the next ride is free */
-export interface Effect { c?: number; d?: number; z?: true; w?: number; all?: number; take?: number; fly?: "goal" | "any"; photo?: true; pass?: true }
-export interface Outcome { p: number; text: string; fx: Effect }
-export interface Answer { label: string; cost: number; out: Outcome[] }
+export interface Effect { c?: number; d?: number; z?: true; w?: number; all?: number; take?: number; fly?: "goal" | "any"; photo?: true; pass?: true;
+  /** special spaces: coins from traveler `at`, trade places (steps = what you gain), freeze stamps, carry a bomb */
+  steal?: number; at?: number; swap?: number; steps?: number; freeze?: true; bomb?: true }
+export interface Outcome { p: number; text: string; fx: Effect; bad?: true }
+/** who = the traveler that {who} in the texts stands for */
+export interface Answer { label: string; cost: number; out: Outcome[]; who?: number; /** counts for the pity rule */ risk?: true }
 export interface Event { id: string; title: string; text: string; answers: Answer[] }
 
 const sure = (label: string, text: string, fx: Effect, cost = 0): Answer => ({ label, cost, out: [{ p: 1, text, fx }] });
@@ -76,7 +79,7 @@ export const STORY: Record<string, Event> = Object.fromEntries([
   E("vancouver", "Totem forest", "It smells of cedar.", sure("Canoe trip", "Down the river.", { d: 2 }), sure("Maple syrup", "Sticky and sweet.", { c: 4 })),
   E("losangeles", "Movie hill", "They need an actor.", risk("Do the stunt", 50, "Cut! Perfect!", { c: 10 }, "Ouch.", { z: true }), sure("Be an extra", "You were great as a tree.", { photo: true })),
   E("honolulu", "Surf beach", "A big wave is coming.", risk("Surf it", 60, "What a ride!", { w: 7 }, "Wipe-out.", { z: true }), sure("Hula class", "Somebody takes your picture.", { photo: true })),
-  E("mexico", "Step pyramid", "Tacos or steps?", sure("Tacos", "Power food.", { d: 2 }), risk("Race to the top", 50, "First!", { c: 8 }, "Second. No prize.", {})),
+  E("mexico", "Step pyramid", "Tacos or steps?", sure("Tacos", "Power food.", { d: 2 }), risk("Race to the top", 50, "First!", { c: 8 }, "Too many steps. No prize.", {})),
   E("havana", "Classic cars", "The engine purrs.", sure("Drive", "Hold on to your hat!", { w: 7 }, 2), sure("Dance", "One, two, cha-cha-cha.", { c: 4 })),
   E("lima", "Llama terraces", "The llama stares.", sure("Pet it", "Friends!", { d: 2 }), risk("Race it", 50, "You win!", { w: 6 }, "It ate your lunch money.", { c: -2 })),
   E("buenosaires", "Tango street", "A hand reaches out.", risk("Tango!", 55, "Magnificent!", { c: 6, d: 1 }, "Sorry about your toes.", {}), sure("Watch and rest", "Lovely evening.", { d: 2 })),

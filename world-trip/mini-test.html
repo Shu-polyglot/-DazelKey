@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mini-game test page (dev only, not in the build)</title><div id="ui"></div>
+<script type="module">
+import "/node_modules/@fontsource-variable/grandstander/wght.css"; import "/src/style.css"; import { MINIS } from "/src/core/mini.ts"; import { runMini } from "/src/ui/minigame.ts"; import { useLang } from "/src/i18n.ts";
+const q = new URLSearchParams(location.search); useLang(q.get("lang") ?? "en"); window.ids = MINIS.map((m) => m.id);
+window.go = (id) => { window.out = undefined; runMini(document.getElementById("ui"), id, [{ name: "You", face: "", color: "#ff6b57" }], "Round 1").then((r) => (window.out = r)); };
+</script></html>

@@ -32,3 +32,6 @@ export const sfx = {
   horn: () => { tone(43, now(), 0.7, 0.3, "sawtooth"); tone(47, now(), 0.7, 0.2, "sawtooth"); }, whistle: () => [0, 0.3].forEach((d) => { tone(81, now() + d, 0.22, 0.14, "square"); tone(85, now() + d, 0.22, 0.1, "square"); }),
   win: () => [60, 64, 67, 72, 76, 79, 84, 88].forEach((m, i) => { tone(m, now() + i * 0.09, 0.9, 0.2); }),
 };
+/** One note, for the mini-games */
+export const beep = (midi: number) => tone(midi, now(), 0.3, 0.3);
+export const soundOn = () => on;

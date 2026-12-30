@@ -1,6 +1,6 @@
 import { BOARD, NEXT, placeId, ridesAt, toGo } from "./board.ts";
-import { eventOf, type Effect } from "./events.ts";
-import { BONUS_COINS, canPhoto, canTurn, fare, HOT_COINS, MAX_HAND, MAX_INCOME, maxPlay, PHOTO_COST, PHOTO_SET, rides } from "./game.ts";
+import { type Effect } from "./events.ts";
+import { BONUS_COINS, canPhoto, canTurn, eventNow, fare, HOT_COINS, MAX_HAND, MAX_INCOME, maxPlay, noTrick, PHOTO_COST, PHOTO_SET, rides } from "./game.ts";
 import type { Action, GameState, Player } from "./types.ts";
 
 /* CPU travelers use the same actions as people and see only what people see. Everything is measured in "steps saved". */
@@ -12,7 +12,7 @@ const have = (p: Player, at: number) => { const c = BOARD[at].place; return c?.k
 function photoWorth(p: Player, at: number) { const c = BOARD[at].place; if (!c || p.photos.includes(c.key)) return 0; const turns = Math.max(0, toGo(at, p.stamps) / PACE - 1); return (p.photos.length < MAX_INCOME ? turns * coin(p) : 0) + ((p.photos.length + 1) % PHOTO_SET === 0 && !p.pass ? 4 : 0.8); }
 function worth(p: Player, f: Effect): number {
   const now = toGo(p.pos, p.stamps); let v = Math.max(-p.coins, f.c ?? 0) * coin(p) + Math.min(f.d ?? 0, MAX_HAND - p.hand.length) * 2 * PIP - (f.z ? 3.2 : 0) + (f.take ?? 0) * coin(p) * 1.4 - (f.all ?? 0) * 0.4 + (f.photo ? photoWorth(p, p.pos) : 0) + (f.pass && !p.pass ? 3.5 : 0);
-  if (f.w) v += f.w > 0 ? Math.min(f.w, now) : f.w; if (f.fly === "goal") v += 11; if (f.fly === "any") v += 20 - now * 0.45; return v;
+  if (f.w) v += f.w > 0 ? Math.min(f.w, now) : f.w; if (f.fly === "goal") v += 11; if (f.fly === "any") v += 20 - now * 0.45; v += (f.steal ?? 0) * coin(p) * 1.2 + Math.min(f.steps ?? 0, 12) - (f.freeze ? 1.5 : 0) - (f.bomb ? 1.6 : 0); return v;
 }
 /** what stopping on a space is worth */
 function stopWorth(s: GameState, p: Player, at: number): number {
@@ -29,12 +29,15 @@ function plan(s: GameState, p: Player, at: number, from: number | null, left: nu
   return best;
 }
 export function chooseAction(s: GameState): Action {
-  const p = s.players[s.turn];
+  if (s.phase === "mini") return { type: "mini", scores: s.players.map(() => null) };
+  // stamps that are only frozen are on their way: no need to go back for them
+  const q = s.players[s.turn], p = q.frozen.length ? { ...q, stamps: [...q.stamps, ...q.frozen] } : q;
   if (s.phase === "event") {
     if (canPhoto(s) && photoWorth(p, p.pos) > PHOTO_COST * coin(p)) return { type: "photo" };
-    let best = 0, b = -Infinity; eventOf(s.event!).answers.forEach((x, i) => { if (x.cost > p.coins) return; const v = x.out.reduce((n, o) => n + o.p * worth(p, o.fx), 0) - x.cost * coin(p); if (v > b) { b = v; best = i; } }); return { type: "choose", i: best };
+    let best = 0, b = -Infinity; eventNow(s).answers.forEach((x, i) => { if (x.cost > p.coins) return; const v = x.out.reduce((n, o) => n + o.p * worth(p, o.fx), 0) - x.cost * coin(p); if (v > b) { b = v; best = i; } }); return { type: "choose", i: best };
   }
   if (s.phase === "fork") { const w = s.walk!, go = plan(s, p, p.pos, p.from, w.left, p.stamps, w.quiet, w.fresh).go; return go === null ? { type: "stop" } : { type: "go", to: go }; }
+  const t = trick(s, p); if (t) return t;
   const at = (from: number | null, n: number) => plan(s, p, p.pos, from, n, p.stamps, false, !!BOARD[p.pos].place).v;
   // cards: every total the hand can make, using the fewest cards for it
   const n = p.hand.length, room = Math.max(0, n + 2 - MAX_HAND), sets = new Map<number, number[]>();
@@ -44,6 +47,12 @@ export function chooseAction(s: GameState): Action {
   if (s.rode && -toGo(p.pos, p.stamps) + stopWorth(s, p, p.pos) > v) return { type: "stop" };
   if (canTurn(s)) { const on = NEXT[p.pos].find((x) => x !== p.from)!; if (toGo(p.from!, have(p, p.from!)) < toGo(on, have(p, on))) return { type: "back" }; }
   const r = bestRide(s, p, v); return r >= 0 ? { type: "ride", i: r } : a;
+}
+/** Takes revenge when it can, slows down someone who is nearly home, and only steals from travelers who can afford it */
+function trick(s: GameState, p: Player): Action | null {
+  if (p.revenge !== null && !noTrick(s, "revenge", p.revenge)) return { type: "trick", kind: "revenge", to: p.revenge }; const Q = s.players.filter((q) => q.id !== p.id); if (p.bomb) { const q = Q.filter((x) => !noTrick(s, "pass", x.id)).sort((a, b) => b.coins - a.coins)[0]; if (q) return { type: "trick", kind: "pass", to: q.id }; }
+  const near = Q.find((q) => p.coins >= 4 && toGo(q.pos, q.stamps) <= 18 && !noTrick(s, "block", q.id)); if (near) return { type: "trick", kind: "block", to: near.id };
+  const rich = Q.filter((q) => q.coins >= p.coins + 8 && !noTrick(s, "steal", q.id)).sort((a, b) => b.coins - a.coins)[0]; return rich ? { type: "trick", kind: "steal", to: rich.id } : null;
 }
 /** A ride has to beat the best move on foot */
 function bestRide(s: GameState, p: Player, walk: number) {

@@ -7,6 +7,10 @@ A 3D world-map board game for 1 to 4 people on one device; the computer plays th
 - Bus, train, ferry, balloon and plane, paid with coins
 - Souvenir photos pay coins every turn, every third one is a free ride, and hot spots give a photo for nothing
 - Events with choices at the stops
+- 50 mini-games, one after every round ([list](MINIGAMES.md)), and coins for the standings after every round and at the end
+- Special spaces: uncertain (Double or Nothing, Golden Chest, Mystery Box) and harsh (Pickpocket, Switcheroo, Stamp Freeze, Time Bomb), with odds, limits and bad luck protection shown on screen
+- Steal, block and one revenge, live standings, race to the hot spots, reactions, rematch
+- Japanese and English, names, pictures (processed in the browser only), passport, discovery of the day, records
 
 Live: https://gurutto-world.vercel.app
 
@@ -16,9 +20,13 @@ Live: https://gurutto-world.vercel.app
 - `DESIGN_BRIEF.md` the design direction and rules for colour, type, spacing and motion
 - `src/core` rules only (no rendering), seeded and testable: `world.ts` the map, roads and rides, `events.ts` the events, `game.ts` the turn, `ai.ts` the computer player
 - `src/session` who sends moves. `local.ts` runs people and CPU on one device; an online version can implement the same interface
+- `src/core/mini.ts` the 50 mini-games as data, `src/mini` the 21 engines and the question banks; `src/core/special.ts` special spaces, limits, pity
+- `src/i18n.ts`, `src/ja.ts` English text is the key; `tests/i18n.test.ts` fails when a Japanese text is missing
+- `src/store.ts` everything kept in localStorage; nothing is sent anywhere
+- `mini-test.html` test page for the mini-games (`npm run dev`, not part of the build)
 - `src/director.ts` turns game events into scenes: camera, travelers, messages
 - `src/view` land, board, landmarks, vehicles, travelers, die, camera
-- `src/ui` title, HUD, album
+- `src/ui` title, HUD, help, tutorial, panels, mini-game window, results
 
 To add a place: one entry in `PLACES`, its roads in `ROADS`, a story in `events.ts` and a model in `landmarks.ts`.
 

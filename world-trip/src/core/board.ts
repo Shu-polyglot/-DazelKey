@@ -19,7 +19,9 @@ const idx = new Map(PLACES.map((p, i) => [p.key, i]));
 export const placeId = (key: string) => { const i = idx.get(key); if (i === undefined) throw new Error("unknown place " + key); return i; };
 export const place = (key: string): Place => PLACES[placeId(key)];
 const FILL: SpaceKind[] = ["bonus", "chance", "market", "bonus", "rest", "chance", "festival", "bonus", "chance", "rest", "market", "chance", "bonus", "festival"];
-let fill = 0;
+/** Every 7th space on the road is a special one, the 7 kinds in turn; never right beside START */
+const RARE: SpaceKind[] = ["chest", "bomb", "box", "pickpocket", "double", "freeze", "swap"]; let fill = 0, rare = 0;
+const kindAt = (calm: boolean): SpaceKind => (++fill % 7 === 0 && !calm ? RARE[rare++ % RARE.length] : FILL[fill % FILL.length]);
 export const PATHS: Road[] = ROADS.map(([a, b, bend = 0]) => {
   const A = place(a), B = place(b), [x0, y0] = flat(A.lon, A.lat), [x1, y1] = flat(B.lon, B.lat), d = Math.hypot(x1 - x0, y1 - y0), mx = (x0 + x1) / 2 - ((y1 - y0) / d) * bend * 2, my = (y0 + y1) / 2 + ((x1 - x0) / d) * bend * 2;
   const raw = (t: number): P2 => { const u = 1 - t; return [u * u * x0 + 2 * u * t * mx + t * t * x1, u * u * y0 + 2 * u * t * my + t * t * y1]; };
@@ -27,7 +29,7 @@ export const PATHS: Road[] = ROADS.map(([a, b, bend = 0]) => {
   // even spacing along the curve
   const at = (t: number): P2 => { const w = Math.max(0, Math.min(1, t)) * len; let i = 1; while (i < 60 && acc[i] < w) i++; const [x, y] = raw((i - 1 + (w - acc[i - 1]) / (acc[i] - acc[i - 1])) / 60); return [x, y / TALL]; };
   const n = Math.max(2, Math.round(len / GAP)), ids = [placeId(a)];
-  for (let i = 1; i < n; i++) { const [lon, lat] = at(i / n), id = BOARD.length; BOARD.push({ id, kind: FILL[fill++ % FILL.length], lon, lat }); NEXT.push([]); ids.push(id); }
+  for (let i = 1; i < n; i++) { const [lon, lat] = at(i / n), id = BOARD.length; BOARD.push({ id, kind: kindAt((a === "start" && i < 3) || (b === "start" && n - i < 3)), lon, lat }); NEXT.push([]); ids.push(id); }
   ids.push(placeId(b)); for (let i = 0; i < n; i++) { NEXT[ids[i]].push(ids[i + 1]); NEXT[ids[i + 1]].push(ids[i]); }
   return { a, b, len, at, ids };
 });
@@ -44,6 +46,9 @@ export function leadsTo(a: number, b: number) { let p = a, q = b, steps = 1; con
 function flood(to: number) { const d = new Array<number>(SIZE).fill(Infinity), q = [to]; d[to] = 0; for (let i = 0; i < q.length; i++) for (const n of NEXT[q[i]]) if (d[n] === Infinity) { d[n] = d[q[i]] + 1; q.push(n); } return d; }
 const DIST = new Map([START, ...CITIES.map(placeId)].map((id) => [id, flood(id)]));
 export const steps = (from: number, to: number) => DIST.get(to)![from];
+const flooded = new Map<number, number[]>();
+/** Steps on foot between a space and any place */
+export const walk = (from: number, to: number) => { let d = DIST.get(to) ?? flooded.get(to); if (!d) flooded.set(to, (d = flood(to))); return d[from]; };
 /* Shortest way through the stamps still missing, ending at START. Worked out once per set of stamps. */
 const memo = new Map<number, number>(), bit = (k: string) => 1 << CITIES.indexOf(k);
 const mask = (stamps: string[]) => stamps.reduce((m, k) => m | bit(k), 0), ALL = (1 << CITIES.length) - 1;
