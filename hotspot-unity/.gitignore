@@ -1,0 +1,14 @@
+Library/
+Temp/
+Logs/
+obj/
+bin/
+Build/
+UserSettings/
+*.csproj
+*.sln
+!Tests/*.csproj
+!Tests/Standins/*.csproj
+*.ulf
+*.alf
+__pycache__/

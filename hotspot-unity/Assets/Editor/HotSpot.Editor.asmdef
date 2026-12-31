@@ -1,0 +1,1 @@
+{ "name": "HotSpot.Editor", "references": [ "HotSpot.Core", "HotSpot.Game" ], "includePlatforms": [ "Editor" ], "autoReferenced": false }

@@ -1,0 +1,1 @@
+{ "name": "HotSpot.Game", "rootNamespace": "HotSpot.Game", "references": [ "HotSpot.Core" ], "autoReferenced": true }

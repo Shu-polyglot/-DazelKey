@@ -1,0 +1,44 @@
+# HOT SPOT HUNT in Unity (WebGL, C#)
+
+**State: ready to build, never built.** No Unity editor and no Unity license were available where this was written. Nobody has opened it in Unity yet, so expect some corrections at the first build. The live game (https://gurutto-world.vercel.app) is still the web version in `world-trip/`.
+
+## Build it
+You need a Windows PC, Mac or Linux computer. No gaming graphics card is needed.
+1. Install Unity Hub (https://unity.com/download), sign in with your own Unity account and accept the free Personal license if you qualify for it.
+2. In Unity Hub, install a **6000.3 LTS** editor (newest patch) with **Web Build Support**.
+3. Add this folder as a project and open it. If Unity asks about a slightly different 6000.3 version, accept.
+4. Menu **Hot Spot Hunt > Build for the web**. The result is in `Build/web`; the console shows the size of the first download. Without opening the editor: `UNITY=/path/to/Unity Tools/build.sh`.
+5. `python3 Tools/serve.py`, then open http://localhost:8080. Do not open `index.html` by double click; the compressed files need the headers this small server sends.
+
+### Without a computer that can run Unity all day
+`ci/unity-webgl.yml` builds on GitHub's machines. It is **untested**, uses GameCI (a community project, not Unity's own) and is not active where it lies. After signing in to Unity Hub once on any computer:
+1. Find the license file Unity Hub wrote: Windows `C:\ProgramData\Unity\Unity_lic.ulf`, Mac `/Library/Application Support/Unity/Unity_lic.ulf`.
+2. On GitHub, under Settings > Secrets and variables > Actions, add `UNITY_LICENSE` (the text of that file), `UNITY_EMAIL` and `UNITY_PASSWORD` yourself. Never put them in a chat or in the repository.
+3. Copy the file to `.github/workflows/` on the default branch and start "Unity WebGL" by hand. It produces a file to download and puts nothing online.
+
+Unity's manual activation page (`.alf` to `.ulf`) does not serve Personal licenses: https://docs.unity3d.com/6000.2/Documentation/Manual/ManualActivationGuide.html
+
+## Put it online
+First try `Build/web` on a phone. Then make it what the existing Vercel project `gurutto-world` serves; `vercel.json` (copied into the build) sets the headers for the Brotli files. Keep the current production deployment for a rollback. Pushing to `main` puts the web version online, so do not merge this branch before the build is checked.
+
+## What is where
+| | |
+|---|---|
+| `Assets/Scripts/Core` | Rules, board, computer player, 50 mini-games, card springs, saving. Plain C#, no Unity. |
+| `Assets/Scripts/Game` | Globe, travelers, 3D cards, turn flow, screens, sound. Everything is built in code; the scene is empty. |
+| `Assets/Resources`, `Assets/StreamingAssets` | Needed at the start; loaded later (photos when first shown, sound after the first touch) |
+| `Assets/Editor/Build.cs` | All project settings and the build |
+| `Tests` | See below |
+
+Choices for a light start: built-in render pipeline instead of URP (less code to download), five small shaders without lights or variants, standing objects melted into a few meshes, Brotli, high stripping, WebGL 2 only, no packages besides built-in modules. Sharpness is capped (phone 1.5, computer 2) and drops by itself when pictures come too slowly.
+
+## Checks that run without Unity (needs .NET 8, Python 3, glslang)
+- `Tests/run.sh`: compares the rules with 210 games recorded from the live game, runs all 50 mini-games to the end, checks card physics and saving.
+- `cd Tests/Standins && dotnet run -c Release -- ../..`: compiles the Unity code against hand-written stand-ins and plays seven whole trips with one simulated finger (taps, drags, flicks, buttons, save and continue; phone upright and sideways, tablet, computer).
+- `python3 Tests/shaders.py`: compiles the shaders with stand-in Unity helpers.
+- `Tests/Standins/preview.cjs`: draws single frames of those trips in a browser. This shows framing and shapes only. **It is not Unity and must not be shown or published as the Unity game.**
+
+They cannot tell whether Unity's own compiler, importer, text and web player behave as expected, nor size, speed, sound or touch on a real phone.
+
+## Different from the live game
+Rules, scoring, player setup and pace are the same. Mini-games use words, colored blocks and drawings instead of the live game's pictures. Not here: avatar editing, the passport and the help screen.

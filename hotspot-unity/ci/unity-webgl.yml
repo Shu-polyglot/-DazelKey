@@ -1,0 +1,17 @@
+# Not active here. Copy to .github/workflows/ at the top of the repository after adding the secrets UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD (see README).
+# Uses GameCI, a community project that is not made by Unity. It only makes a file to download; it does not put anything online. Never run so far.
+name: Unity WebGL
+on: workflow_dispatch
+permissions: { contents: read, checks: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: hotspot-unity/Library, key: "unity-webgl-${{ hashFiles('hotspot-unity/Assets/**') }}", restore-keys: unity-webgl- }
+      - uses: game-ci/unity-builder@v4
+        env: { UNITY_LICENSE: "${{ secrets.UNITY_LICENSE }}", UNITY_EMAIL: "${{ secrets.UNITY_EMAIL }}", UNITY_PASSWORD: "${{ secrets.UNITY_PASSWORD }}" }
+        with: { projectPath: hotspot-unity, targetPlatform: WebGL, buildMethod: HotSpot.EditorTools.Build.Web }
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: hotspot-unity/Build/web }

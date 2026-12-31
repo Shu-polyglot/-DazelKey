@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>HOT SPOT HUNT</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#298cdb,#c7edfa);font-family:ui-rounded,"Hiragino Maru Gothic ProN","Arial Rounded MT Bold",sans-serif;overscroll-behavior:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0;opacity:0;transition:opacity .5s}
+#wait{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;transition:opacity .5s}
+h1{margin:0;color:#fff;font-size:clamp(38px,12vw,76px);line-height:.95;text-align:center;font-weight:900;text-shadow:0 4px 0 #1d3a4c}h1 b{color:#ffd34a}
+.ball{width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#8fe3f0,#1788c9 58%,#0d5a90);box-shadow:0 20px 34px -14px #0b4a7399}
+.bar{width:230px;height:20px;border-radius:12px;background:#fffaf0;padding:4px;box-shadow:0 5px 0 #1d3a4c55}.bar i{display:block;height:100%;width:4%;border-radius:9px;background:#ff4f87;transition:width .25s}
+#oops{color:#1d3a4c;background:#fffaf0;border-radius:16px;padding:14px 20px;max-width:80vw;display:none}
+.off{opacity:0!important;pointer-events:none}#say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="HOT SPOT HUNT"></canvas>
+<div id="wait" role="progressbar" aria-label="Loading"><h1>HOT SPOT<br><b>HUNT</b></h1><div class="ball"></div><div class="bar"><i id="bar"></i></div><div id="oops" role="alert"></div></div>
+<div id="say" aria-live="polite"></div>
+<script>
+var $ = function (i) { return document.getElementById(i); }, phone = matchMedia("(pointer:coarse)").matches, ja = /^ja/i.test(navigator.language); document.documentElement.lang = ja ? "ja" : "en";
+window.hsDots = Math.min(window.devicePixelRatio || 1, phone ? 1.5 : 2); // never more dots than this
+window.hsReady = function () { $("game").style.opacity = 1; $("wait").classList.add("off"); setTimeout(function () { $("wait").remove(); }, 700); $("game").focus(); };
+function oops(m) { $("oops").style.display = "block"; $("oops").textContent = (ja ? "読み込めませんでした。もう一度ひらいてください。" : "The game could not load. Please reload the page.") + " " + m; }
+$("game").addEventListener("contextmenu", function (e) { e.preventDefault(); });
+var s = document.createElement("script"); s.src = "Build/{{{ LOADER_FILENAME }}}"; s.onerror = function () { oops(""); };
+s.onload = function () {
+  createUnityInstance($("game"), { dataUrl: "Build/{{{ DATA_FILENAME }}}", frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}", codeUrl: "Build/{{{ CODE_FILENAME }}}", streamingAssetsUrl: "StreamingAssets", companyName: {{{ JSON.stringify(COMPANY_NAME) }}}, productName: {{{ JSON.stringify(PRODUCT_NAME) }}}, productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}}, matchWebGLToCanvasSize: true, devicePixelRatio: window.hsDots },
+    function (p) { $("bar").style.width = Math.max(4, p * 100) + "%"; }).catch(function (e) { oops(e && e.message || e); });
+};
+document.body.appendChild(s);
+</script>
+</body>
+</html>
