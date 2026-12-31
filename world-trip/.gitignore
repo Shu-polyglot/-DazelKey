@@ -1,2 +1,4 @@
 node_modules
 dist
+art/in
+__pycache__

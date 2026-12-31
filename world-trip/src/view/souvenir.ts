@@ -2,24 +2,25 @@ import * as THREE from "three";
 import type { Look } from "../avatar.ts";
 import { PLACES, photoOf } from "../core/world.ts";
 import { Kit } from "./kit.ts";
-import { landmark } from "./landmarks.ts";
-import { shoot } from "./studio.ts";
+import { landmark } from "./models.ts";
+import { mix } from "./moves.ts";
+import { shoot, still } from "./studio.ts";
 import { limbs, makeTraveler } from "./travelers.ts";
 
 const PRINT = ["#8FD0E6", "#F6DFA8", "#A9DCEB", "#F3C7AE"];
-/** How a traveler poses for the photo: with the shopping, in front of the sight, or enjoying the food. k = 0..1 */
-export function strike(g: THREE.Object3D, theme: number, k: number) {
-  const l = limbs(g), S = (i: number) => (i ? 1 : -1), arm = (i: number, x: number, z: number, e: number) => { l.arms[i].rotation.set(x * k, 0, S(i) * (l.rest + (z - l.rest) * k)); l.elbows[i].rotation.x = -0.22 + (e + 0.22) * k; };
-  if (theme === 0) { arm(0, -0.1, 0.5, -0.5); arm(1, -0.3, 2.35, -0.4); l.head.rotation.set(-0.05 * k, 0, -0.14 * k); } // one bag held out, the other arm up
-  else if (theme === 1) { arm(0, -0.15, 1.95, -0.25); arm(1, -0.15, 1.95, -0.25); l.head.rotation.set(-0.12 * k, 0, 0); } // both arms wide
-  else { arm(0, -1.15, 0.05, -1.75); arm(1, -1.15, 0.05, -1.75); l.head.rotation.set(0.05 * k, 0, 0.18 * k); } // both hands at the cheeks: delicious
-}
-/** A souvenir: the landmark, something to buy or to taste, and the traveler who waves (or nobody, on the postcard) */
+const PLATE = new Map<string, HTMLImageElement>(), URLS = import.meta.glob("../art/p-*.webp", { eager: true, import: "default", query: "?url" }) as Record<string, string>;
+/** The places of the photos were rendered with real light in Blender (art/scenes.py). Loaded while the title is on screen. */
+export const loadPlates = () => Promise.all(Object.entries(URLS).map(([k, src]) => new Promise<void>((ok) => { const i = new Image(); i.onload = () => { PLATE.set(k.slice(k.indexOf("p-") + 2, -5), i); ok(); }; i.onerror = () => ok(); i.src = src; })));
+export const hasPlate = (id: string) => PLATE.has(photoOf(id).key);
+/** A souvenir: the place, something to buy or to taste, and the traveler who poses (or nobody, on the postcard) */
 export function souvenir(chara: number | null, id: string, look?: Look) {
-  const { key, theme } = photoOf(id), P = PLACES.find((p) => p.key === key)!, l = landmark(P.toy), n = PLACES.indexOf(P), side = n % 2 ? 1 : -1, G: THREE.Object3D[] = [l]; l.rotation.y = -side * 0.18; l.position.set(side * (chara === null ? 0.1 : 0.24), 0, theme === 1 ? 0 : -0.35);
-  if (chara !== null) { const t = makeTraveler(chara, look); t.position.set(-side * 0.52, -0.12, 1.35); t.scale.setScalar(1.02); t.rotation.y = side * 0.2; strike(t, theme, 1); G.push(t); if (!theme) { const k = new Kit(), c = ["#D8647C", "#4C97B8", "#E5A34D"][n % 3]; k.box(0.2, 0.22, 0.1, c).box(0.2, 0.03, 0.102, "#F7F3EA", 0, 0.12, 0).add(new THREE.TorusGeometry(0.06, 0.012, 6, 16, Math.PI), "#8B6248", 0, 0.22, 0); const b = k.mesh(true); b.position.set(-side * 0.52 - 0.34, 0.02, 1.42); G.push(b); } }
-  if (theme !== 1) { const q = theme ? meal(n) : wares(n); q.position.set(side * (chara === null ? -0.05 : 0.42), -0.12, 1.25); q.scale.setScalar(chara === null ? 1.45 : 1); G.push(q); }
-  G.push(new THREE.Mesh(new THREE.CircleGeometry(14, 40).rotateX(-Math.PI / 2).translate(0, -0.12, 0), new THREE.MeshStandardMaterial({ color: ["#8BAE78", "#E8D4A8", "#C9B58C"][n % 3], roughness: 1 }))); return shoot(G, { w: 256, y: 0.72, size: 2.0, tip: 0.12, lens: 20, sky: PRINT[(n + theme) % 4] });
+  const { key, theme } = photoOf(id), P = PLACES.find((p) => p.key === key)!, n = PLACES.indexOf(P), side = n % 2 ? 1 : -1, G: THREE.Object3D[] = [], plate = PLATE.get(key), feet: [number, number][] = [];
+  if (chara !== null) { const t = makeTraveler(chara, look); t.position.set(-side * 0.42, -0.12, 1.35); t.scale.setScalar(1.02); t.rotation.y = side * 0.2; mix(limbs(t), `pose${theme as 0 | 1 | 2}`, 0.999); feet.push([-side * 0.42, 0.3]); G.push(t); if (!theme) { const k = new Kit(), c = ["#F2578A", "#2E9BE0", "#FFB52E"][n % 3]; k.box(0.2, 0.22, 0.1, c).box(0.2, 0.03, 0.102, "#FFFCF2", 0, 0.12, 0).add(new THREE.TorusGeometry(0.06, 0.012, 6, 16, Math.PI), "#8B6248", 0, 0.22, 0); const b = k.mesh(true); b.position.set(-side * 0.42 - 0.38, 0.05, 1.5); G.push(b); } }
+  if (theme !== 1) { const q = theme ? meal(n) : wares(n), x = side * (chara === null ? 0.0 : 0.42); q.position.set(x, -0.12, 1.25); q.scale.setScalar(chara === null ? 1.45 : 1); feet.push([x, 0.46 * q.scale.x]); G.push(q); }
+  if (!plate) { const l = landmark(P.toy); l.rotation.y = -side * 0.18; l.position.set(side * 0.24, 0, -0.35); return shoot([l, ...G], { w: 256, y: 0.72, size: 2.0, tip: 0.12, lens: 20, sky: PRINT[(n + theme) % 4] }); }
+  const N = 320, c = document.createElement("canvas"); c.width = c.height = N; const g = c.getContext("2d")!; if (side > 0 && theme !== 1) { g.translate(N, 0); g.scale(-1, 1); } const z = [1.12, 1, 1.05][theme]; g.drawImage(plate, (-(z - 1) * N) / 2, -(z - 1) * N * 0.4, N * z, N * z); g.setTransform(1, 0, 0, 1, 0, 0);
+  const px = N / 1.63; for (const [x, r] of feet) { const X = N / 2 + x * px, Y = N * 0.86, q = g.createRadialGradient(0, 0, 0, 0, 0, r * px); q.addColorStop(0, "rgba(16,40,60,.55)"); q.addColorStop(1, "rgba(16,40,60,0)"); g.save(); g.translate(X + 5, Y); g.scale(1, 0.24); g.fillStyle = q; g.fillRect(-N, -N, N * 2, N * 2); g.restore(); }
+  if (G.length) g.drawImage(still(G, { w: N, y: 0.45, size: 2.1, tip: 0.1, lens: 20 }), 0, 0); return c.toDataURL("image/jpeg", 0.86);
 }
 /** What is sold and eaten in the twelve countries, one small toy for each */
 const SHOP: ((k: Kit) => void)[] = [

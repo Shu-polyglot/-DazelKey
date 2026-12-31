@@ -2,15 +2,15 @@ import { t } from "../i18n.ts";
 import type { Mode, SpaceKind } from "../core/types.ts";
 
 /* The color code of the whole game, used by the board, the map lines and the buttons. See DESIGN_BRIEF.md */
-export const FONT = '"Manrope Variable","Noto Sans JP Variable",sans-serif', INK = "#28343A";
+export const FONT = '"Mochiy Pop One","Noto Sans JP Variable",sans-serif', INK = "#17334D";
 export const KIND: Record<SpaceKind, { label: string; color: string; dark: string; ink: string; icon: Glyph }> = {
-  start: { label: "START", color: "#C97955", dark: "#8f4f34", ink: "#ffffff", icon: "start" }, country: { label: "COUNTRY", color: "#E5A34D", dark: "#c98a00", ink: "#5b3a00", icon: "camera" },
-  airport: { label: "AIRPORT", color: "#B94F45", dark: "#9c1f1f", ink: "#ffffff", icon: "plane" }, seaport: { label: "SEAPORT", color: "#477F98", dark: "#066069", ink: "#ffffff", icon: "ferry" },
-  job: { label: "ODD JOB", color: "#8B6248", dark: "#5d3f2c", ink: "#ffffff", icon: "coin" }, surprise: { label: "SURPRISE", color: "#8674A6", dark: "#5f34c4", ink: "#ffffff", icon: "chance" }, shop: { label: "SHOP", color: "#5E8F5A", dark: "#3c613a", ink: "#ffffff", icon: "market" },
-  train: { label: "TRAIN", color: "#28343A", dark: "#10181c", ink: "#ffffff", icon: "train" }, duel: { label: "1 VS ALL", color: "#B4566B", dark: "#8f1a5c", ink: "#ffffff", icon: "ranks" },
+  start: { label: "START", color: "#F0643C", dark: "#8f4f34", ink: "#ffffff", icon: "start" }, country: { label: "COUNTRY", color: "#FFC22E", dark: "#c98a00", ink: "#5b3a00", icon: "camera" },
+  airport: { label: "AIRPORT", color: "#E8453C", dark: "#9c1f1f", ink: "#ffffff", icon: "plane" }, seaport: { label: "SEAPORT", color: "#1C8FD6", dark: "#066069", ink: "#ffffff", icon: "ferry" },
+  job: { label: "ODD JOB", color: "#B9713A", dark: "#5d3f2c", ink: "#ffffff", icon: "coin" }, surprise: { label: "SURPRISE", color: "#8B5BD0", dark: "#5f34c4", ink: "#ffffff", icon: "chance" }, shop: { label: "SHOP", color: "#35A853", dark: "#3c613a", ink: "#ffffff", icon: "market" },
+  train: { label: "TRAIN", color: "#17334D", dark: "#10181c", ink: "#ffffff", icon: "train" }, duel: { label: "1 VS ALL", color: "#E03D78", dark: "#8f1a5c", ink: "#ffffff", icon: "ranks" },
 };
-export const MODE: Record<Mode, { color: string; dark: string }> = { bus: { color: "#E5A34D", dark: "#8f5f1c" }, train: { color: "#4B6A86", dark: "#2c4257" }, ferry: { color: "#477F98", dark: "#2b5264" }, balloon: { color: "#C96F7E", dark: "#7d3a48" }, plane: { color: "#B94F45", dark: "#73302a" }, taxi: { color: "#C98A3A", dark: "#7a4f18" }, heli: { color: "#5E8F5A", dark: "#3c613a" } };
-export const BRANCH = ["#D4687C", "#477F98", "#5E8F5A", "#C97F2E", "#8674A6", "#8B6248"];
+export const MODE: Record<Mode, { color: string; dark: string }> = { bus: { color: "#FFB52E", dark: "#8f5f1c" }, train: { color: "#2F7FD0", dark: "#1f4f8a" }, ferry: { color: "#1E8FC4", dark: "#0f5b88" }, balloon: { color: "#F2577E", dark: "#7d3a48" }, plane: { color: "#E8453C", dark: "#73302a" }, taxi: { color: "#FFC22E", dark: "#7a4f18" }, heli: { color: "#3FA65A", dark: "#3c613a" } };
+export const BRANCH = ["#F2578A", "#1C8FD6", "#35A853", "#F58A1F", "#8B5BD0", "#B9713A"];
 
 /** Icon paths in a 24x24 box. The same shapes are used on tiles (canvas) and in buttons (SVG). */
 export const GLYPH = {
@@ -63,10 +63,10 @@ export const GLYPH = {
 export type Glyph = keyof typeof GLYPH;
 
 /** One against all the others */
-const versus = (g: CanvasRenderingContext2D, y: number, px: number) => { g.textAlign = "center"; g.textBaseline = "middle"; g.font = `900 ${px * 1.15}px ${FONT}`; g.fillText("VS", 128, y); };
+const versus = (g: CanvasRenderingContext2D, y: number, px: number) => { g.textAlign = "center"; g.textBaseline = "middle"; g.font = `400 ${px * 1.15}px ${FONT}`; g.fillText("VS", 128, y); };
 /** The top of a space: its icon on its own colour, with a white rim, to be read from far away */
 export function drawStep(kind: SpaceKind, size = 128, c = document.createElement("canvas")) {
-  c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind]; g.scale(size / 256, size / 256); g.fillStyle = "#F7F3EA"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 106, 0, 7); g.fill();
+  c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind]; g.scale(size / 256, size / 256); g.fillStyle = "#FFFCF2"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 106, 0, 7); g.fill();
   // pressed into the disc: a dark upper edge, a bright lower one, a soft light on top
   for (const [w, s, a, b] of [[9, "rgba(40,20,10,.34)", Math.PI * 0.95, Math.PI * 2.05], [7, "rgba(255,255,255,.55)", 0.05, Math.PI * 0.95]] as [number, string, number, number][]) { g.lineWidth = w; g.strokeStyle = s; g.beginPath(); g.arc(128, 128, 103, a, b); g.stroke(); } const lit = g.createRadialGradient(92, 82, 6, 110, 110, 120); lit.addColorStop(0, "rgba(255,255,255,.34)"); lit.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = lit; g.beginPath(); g.arc(128, 128, 100, 0, 7); g.fill(); if (kind !== "duel") { g.save(); g.translate(130, 135); g.scale(7.2, 7.2); g.translate(-12, -12); g.fillStyle = "rgba(30,20,10,.3)"; g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); g.restore(); }
   g.fillStyle = k.ink; if (kind === "duel") { versus(g, 134, 82); return c; } g.translate(128, 128); g.scale(7.2, 7.2); g.translate(-12, -12); g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); return c;
@@ -76,5 +76,5 @@ export function drawStep(kind: SpaceKind, size = 128, c = document.createElement
 export function drawFace(kind: SpaceKind, size = 256, c = document.createElement("canvas")) {
   c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind], label = t(k.label); g.scale(size / 256, size / 256); g.fillStyle = "#ffffff"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.fill();
   g.fillStyle = k.ink; if (kind === "duel") { versus(g, 128, 84); return c; } g.save(); g.translate(128, 100); g.scale(5, 5); g.translate(-12, -12); g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); g.restore();
-  let px = 44; g.textAlign = "center"; do g.font = `900 ${px}px ${FONT}`; while (g.measureText(label).width > 156 && --px > 18); g.fillText(label, 128, 206); return c;
+  let px = 44; g.textAlign = "center"; do g.font = `400 ${px}px ${FONT}`; while (g.measureText(label).width > 156 && --px > 18); g.fillText(label, 128, 206); return c;
 }

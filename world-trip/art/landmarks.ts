@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Kit } from "./kit.ts";
+import { Kit } from "../src/view/kit.ts";
 
 /* One toy per place, keyed like PLACES. Built from simple shapes, about 1.2 to 1.8 units tall on a base of radius 0.75. */
 const lattice = (k: Kit, h: number, w: number, c: string, c2: string, pow: number, x0 = 0, z0 = 0) => {
@@ -153,8 +153,6 @@ const B: Record<string, (k: Kit) => void> = {
 };
 const SAND = new Set(["cairo", "dakar", "dubai", "perth", "mexico", "losangeles", "honolulu", "mumbai"]), SNOW = new Set(["reykjavik", "moscow", "baikal", "anchorage"]), ROSE = "#ffd9c9";
 const BASE: Record<string, string> = { newyork: "#c3ccd6", sydney: "#5cc5de", start: ROSE, havana: "#f3ddb8", buenosaires: "#f3ddb8", madrid: "#f7dfae" };
-/** The toy for a place on its round base (radius 0.92). Places without a model get a signpost, so new places always work. */
-export function landmark(key: string) {
-  const g = new THREE.Group(), k = new Kit(); (B[key] ?? ((q: Kit) => q.cyl(0.05, 0.05, 1, "#8a5a3c").box(0.7, 0.24, 0.05, "#ffc72e", 0.12, 0.7)))(k); g.userData.top = k.top() + 0.02; k.lift(0.02);
-  k.cyl(0.84, 0.92, 0.12, "#ffffff", 0, -0.12, 0, 32).cyl(0.8, 0.8, 0.03, BASE[key] ?? (SAND.has(key) ? "#f0cf8b" : SNOW.has(key) ? "#eef5fa" : "#a9dc7c"), 0, -0.01, 0, 32); g.add(k.mesh()); return g;
-}
+export const KEYS = Object.keys(B);
+/** first sketch of a landmark on its round base (radius 0.92) */
+export function sketch(key: string) { const k = new Kit(); B[key](k); const top = k.top() + 0.02; k.lift(0.02); k.cyl(0.84, 0.92, 0.12, "#fff6e2", 0, -0.12, 0, 28).cyl(0.8, 0.8, 0.03, BASE[key] ?? (SAND.has(key) ? "#f0cf8b" : SNOW.has(key) ? "#eef5fa" : "#a9dc7c"), 0, -0.01, 0, 28); return { k, top }; }

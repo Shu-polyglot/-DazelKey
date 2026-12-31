@@ -1,10 +1,12 @@
+import "@fontsource/mochiy-pop-one/index.css";
 import "@fontsource-variable/manrope/wght.css";
 import "@fontsource-variable/noto-sans-jp/wght.css";
 import "./style.css";
 import "./rpg.css";
 import "./poster.css";
 import "./craft.css";
-import { audioLog, level, setMusic } from "./audio.ts";
+import "./cut.css";
+import { fetchSounds, audioLog, level, setMusic } from "./audio.ts";
 import { runMini } from "./ui/minigame.ts";
 import { chooseAction } from "./core/ai.ts";
 import { START } from "./core/board.ts";
@@ -13,17 +15,24 @@ import type { GameState, PlayerSetup } from "./core/types.ts";
 import { firstLang, lang, nth, t, useLang, type Lang } from "./i18n.ts";
 import { lookKey, type Look } from "./avatar.ts";
 import { JA } from "./ja.ts";
-import { dropPhotos, minis, saved, trip } from "./store.ts";
+import { album, dropPhotos, minis, saved, trip } from "./store.ts";
 import { Director, type View } from "./director.ts";
 import { LocalSession } from "./session/local.ts";
 import { Stage } from "./view/stage.ts";
 import { BoardView } from "./view/board.ts";
-import { backdrop, CARDS, css, fine, host, openStudio, podium, shoot, skins } from "./view/studio.ts";
-import { bakeProp, cyclorama, inColor, stageSkins } from "./view/props.ts";
+import { CARDS, css, fine, host, loadPaper, openStudio, podium, shoot, skins } from "./view/studio.ts";
+import { bakeProp, inColor, stageSkins } from "./view/props.ts";
 import { openShow } from "./view/show.ts";
 import { needSkins, setStudio } from "./ui/prop.ts";
 import { souvenir } from "./view/souvenir.ts";
-import { landmark } from "./view/landmarks.ts";
+import { landmark, loadModels, picture } from "./view/models.ts";
+import { loadClouds } from "./view/sky.ts";
+import { hasPlate, loadPlates } from "./view/souvenir.ts";
+import dDay from "./art/d-day.webp";
+import dGold from "./art/d-gold.webp";
+import dMini from "./art/d-mini.webp";
+import dBad from "./art/d-bad.webp";
+import dTour from "./art/d-tour.webp";
 import { FONT } from "./view/look.ts";
 import { Tokens } from "./view/tokens.ts";
 import { CHARA, makeTraveler } from "./view/travelers.ts";
@@ -39,18 +48,19 @@ boot().catch((e) => { console.error(e); load?.remove(); ui.replaceChildren(h("p"
 
 async function boot() {
   const letters = PLACES.map((p) => p.name + (JA[p.name] ?? "")).join("") + (JA["HOT SPOT"] ?? "") + "HOT SPOT0123456789";
-  const fonts = Promise.race([Promise.all([document.fonts.load(`900 40px ${FONT}`, letters), document.fonts.load(`700 16px ${FONT}`, letters)]), new Promise((r) => setTimeout(r, 4000))]); await done(); // 2: the program is here
-  const stage = new Stage(document.getElementById("stage")!); stage.studio(true); openStudio(stage); await done(); // 3: the globe
+  const fonts = Promise.race([Promise.all([document.fonts.load(`400 40px ${FONT}`, letters), document.fonts.load(`400 16px ${FONT}`, letters)]), new Promise((r) => setTimeout(r, 4000))]); await done(); // 2: the program is here
+  for (const [k, u] of Object.entries({ day: dDay, gold: dGold, mini: dMini, bad: dBad, studio: dTour })) css("--d-" + k, u); const art = Promise.all([loadModels(), loadPaper()]); void loadClouds(); await art;
+  const stage = new Stage(document.getElementById("stage")!); openStudio(stage); await done(); // 3: the globe
   skins(); await done(); await fonts; await done(); // 5: wood, paper, letters
   // what is needed later is made while the title is already on screen, one piece at a time
-  const later: (() => void)[] = [host, needSkins, () => css("--d-studio", cyclorama()), ...CARDS.map((f) => f), ...["japan", "france", "spain", "china"].map((k, i) => () => { const g = landmark((PLACES.find((p) => p.key === k) ?? PLACES[1]).toy); g.rotation.y = 0.35; backdrop(i, g); })].map((f) => () => { fine(f); }), rest = () => { while (later.length) later.shift()!(); }; setStudio(bakeProp, stageSkins, inColor);
+  const later: (() => void)[] = [host, needSkins, ...CARDS].map((f) => () => { fine(f); }), rest = () => { while (later.length) later.shift()!(); }; setStudio(bakeProp, stageSkins, inColor);
   const board = new BoardView(stage), tokens = new Tokens(stage), store = new Map<string, string>(), once = (k: string, f: () => string) => { let v = store.get(k); if (!v) store.set(k, (v = fine(f))); return v; }; await done(); // 6: the towns
   const faces = fine(() => CHARA.map((_, i) => { const g = makeTraveler(i); g.rotation.y = 0.3; return shoot([g], { w: 224, y: 0.8, size: 0.66, tip: 0.08, lens: 20 }); }));
   const portrait = (l: Look) => once("face" + lookKey(l), () => figure(l, "head", 0.3, 224)), figure = (l: Look, part: "head" | "body", turn: number, N: number) => { const g = makeTraveler(0, l); g.rotation.y = turn; return part === "head" ? shoot([g], { w: N, y: 0.8, size: 0.68, tip: 0.08, lens: 20 }) : shoot([g], { w: N, y: 0.53, size: 1.2, tip: 0.08, lens: 20 }); };
   await done(); dropPhotos(); // 7: the travelers
-  const view: View = { stage, board, tokens, show: (who) => openShow(stage, fine(() => who.map((w) => ({ ...w, body: makeTraveler(w.chara, w.look), color: CHARA[w.chara].color, place: nth(w.rank) })))), pic: { faces, sight: (k) => once(k, () => { const g = landmark(PLACES.find((p) => p.key === k)!.toy); g.rotation.y = 0.4; return shoot([g], { w: 256, y: 0.7, size: 2.15, tip: 0.3, lens: 20 }); }), goods: (id) => once("goods" + id, () => souvenir(null, id)), portrait, podium: (who, ranks) => fine(() => podium(who.map((w) => makeTraveler(w.chara, w.look)), ranks, who.map((w) => CHARA[w.chara].color))), snap: (c, k, l) => once(c + k + (l ? lookKey(l) : ""), () => souvenir(c, k, l)) } };
-  const title = () => { setMusic("title"); board.signsOn = false; stage.studio(true); const wide = innerWidth > innerHeight; stage.inset(0, wide ? innerHeight * 0.2 : innerHeight * 0.2, wide ? 380 : 0, wide ? innerHeight * 0.1 : 366); stage.cruise({ view: wide ? 19.5 : 17.6, pitch: 1.2, sink: 1 }); stage.renderer.domElement.setAttribute("aria-label", t("3D globe. Drag to look around, pinch or scroll to zoom.")); titleScreen(ui, { faces, portrait, shoot: figure, dress: (who, looks) => tokens.setup(who, who.map(() => START), looks), sight: view.pic.sight, start: play, resume: () => { const s = trip.load(); if (s) play(s); }, setLang }); }, setLang = (l: Lang) => { useLang(l); saved.setLang(l); wear(); board.relabel(); title(); }, play = (p: PlayerSetup[] | GameState, seed?: number): Director => { rest(); const again = Array.isArray(p) ? p : p.players.map(({ name, chara, kind, you }) => ({ name, chara, kind, you })), d = new Director(ui, view, new LocalSession(p, minis.recent(), seed), title, () => { play(again); }); if (debug) (window as any).G.director = d; return d; };
-  const debug = new URLSearchParams(location.search).has("debug"); if (debug) Object.assign(window, { G: { runMini, audio: { log: audioLog, level }, ...view, play, title, curtain, advise: chooseAction } }); stage.hidden = () => curtain.covers; title(); stage.cut(); await done(); load?.classList.add("bye"); setTimeout(() => load?.remove(), 900); performance.mark("title"); const more = () => { const f = later.shift(); if (!f) return; f(); setTimeout(more, 90); }; setTimeout(more, 1100);
+  const view: View = { stage, board, tokens, show: (who) => openShow(stage, fine(() => who.map((w) => ({ ...w, body: makeTraveler(w.chara, w.look), color: CHARA[w.chara].color, place: nth(w.rank) })))), pic: { faces, sight: (k) => once(k, () => { const g = landmark(PLACES.find((p) => p.key === k)!.toy); g.rotation.y = 0.4; return shoot([g], { w: 256, y: 0.7, size: 2.15, tip: 0.3, lens: 20 }); }), goods: (id) => once("goods" + id, () => souvenir(null, id)), portrait, podium: (who, ranks) => fine(() => podium(who.map((w) => makeTraveler(w.chara, w.look)), ranks, who.map((w) => CHARA[w.chara].color))), snap: (c, k, l) => { const id = c + k + (l ? lookKey(l) : ""), old = album.get(id); if (old) return old; if (!hasPlate(k)) return souvenir(c, k, l); return once(id, () => { const p = souvenir(c, k, l); album.keep(id, p); return p; }); } } };
+  const title = () => { setMusic("title"); board.signsOn = false; const wide = innerWidth > innerHeight; stage.inset(0, wide ? innerHeight * 0.2 : innerHeight * 0.2, wide ? 360 : 0, wide ? -innerHeight * 0.06 : 292); stage.cruise({ view: wide ? 19.5 : 17.6, pitch: 1.2, sink: 1 }); stage.renderer.domElement.setAttribute("aria-label", t("3D globe. Drag to look around, pinch or scroll to zoom.")); titleScreen(ui, { faces, portrait, shoot: figure, dress: (who, looks) => tokens.setup(who, who.map(() => START), looks), sight: view.pic.sight, start: play, resume: () => { const s = trip.load(); if (s) play(s); }, setLang }); }, setLang = (l: Lang) => { useLang(l); saved.setLang(l); wear(); board.relabel(); title(); }, play = (p: PlayerSetup[] | GameState, seed?: number): Director => { rest(); const again = Array.isArray(p) ? p : p.players.map(({ name, chara, kind, you }) => ({ name, chara, kind, you })), d = new Director(ui, view, new LocalSession(p, minis.recent(), seed), title, () => { play(again); }); if (debug) (window as any).G.director = d; return d; };
+  const debug = new URLSearchParams(location.search).has("debug"); if (debug) Object.assign(window, { G: { runMini, audio: { log: audioLog, level }, ...view, play, title, curtain, advise: chooseAction } }); stage.hidden = () => curtain.covers; title(); stage.cut(); await done(); load?.classList.add("bye"); setTimeout(() => load?.remove(), 900); performance.mark("title"); void loadPlates(); void fetchSounds(); for (const u of [dDay, dGold, dMini, dBad, dTour]) void picture(u).catch(() => {}); const more = () => { const f = later.shift(); if (!f) return; f(); setTimeout(more, 90); }; setTimeout(more, 1100);
 }
 
 /** The sheen of the cards follows the pointer, or the way the phone is tilted */

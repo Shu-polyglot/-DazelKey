@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
 import { Kit } from "./kit.ts";
 import { GLYPH, type Glyph } from "./look.ts";
-import { board, camera, coinMesh, css, enamel, fine, lump, M, plate, puff, shoot, tree } from "./studio.ts";
+import { board, camera, coinMesh, css, enamel, fine, M, plate, shoot } from "./studio.ts";
 
 /* Everything that lies on the table of a mini-game or hangs in a menu: little models about one unit wide, photographed once. */
 const TOY = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, envMapIntensity: 0.9, side: THREE.DoubleSide });
@@ -98,7 +98,7 @@ function badge(g: Glyph) {
 const TURN: Record<string, [number, number]> = { hat: [0.25, 0], hand: [0, 0.2], suitcase: [0.15, -0.35], car: [0.15, -0.5], taxi: [0.15, -0.5], chest: [0.3, -0.3], chestup: [0.3, -0.3], box: [0.35, -0.4], trophy: [0.1, -0.2], passport: [0.05, 0.45], album: [0.1, 0.4], podium: [0.25, -0.35], drum: [0.5, 0], drumoff: [0.5, 0], globe: [0.12, 0], cactus: [0.1, 0], glass: [0.12, 0], tur: [0.08, -0.25], foxr: [0.08, -0.25], pen: [0.08, -0.25], camera: [0.15, -0.4], star: [0, -0.25], bolt: [0, -0.25], heart: [0, -0.25], key: [0, 0.25], sign: [0.08, -0.25], target: [0, -0.3] };
 /** The model itself, for scenes that move */
 export const model = (n: string) => fine(() => { const k = new Clay(); MODEL[n](k); return k.toy(); });
-export const bakeProp = (n: string): string => n.startsWith("land:") ? land(n.slice(5)) : n === "studio" ? cyclorama() : fine(() => {
+export const bakeProp = (n: string): string => n.startsWith("land:") ? land(n.slice(5)) : fine(() => {
   const wide = n.startsWith("lamp"), g = new THREE.Group(); let o: THREE.Object3D; if (n === "camera") o = camera(); else if (n === "coin") o = coinMesh(0.98); else if (n.startsWith("g:")) o = badge(n.slice(2) as Glyph); else { const k = new Clay(); (MODEL[n] ?? MODEL.ask)(k); o = k.toy(); }
   const [x, y] = n.startsWith("die") ? [0.42, -0.5] : (TURN[n] ?? [0.06, n === "coin" ? 0.42 : -0.16]); g.add(o); g.rotation.set(x, y, 0); return shoot([g], { w: wide ? 360 : 144, h: wide ? 156 : 144, size: wide ? 0.74 : n === "camera" ? 1.32 : 1.2, y: n === "camera" ? 0.04 : 0, lens: 18, keep: true });
 });
@@ -120,8 +120,6 @@ export function stageSkins() {
     const book = new THREE.Group(); book.add(plate(2.4, 2.4, 0.26, 0.18, 0.07, M("#7C3140", 0.62))); const page = plate(2.02, 2.06, 0.08, 0.06, 0.02, M("#F6EBD2", 0.95)); page.position.z = 0.2; book.add(page); const st = new Clay(); for (const s of [-1, 1]) for (let i = 0; i < 15; i++) { const u = (i - 7) * 0.143; st.pill(0.012, 0.05, "#e3b96b", s * 1.1, u, 0.27).pill(0.012, 0.05, "#e3b96b", u, s * 1.115, 0.27, Math.PI / 2); } book.add(st.toy()); book.rotation.x = -0.3; css("--t-book", shoot([book], { w: 240, size: 2.56, rake: true }));
   });
 }
-/** One landscape per kind of game: hills, sky and big things of that kind left and right. A wooden table in front carries the game. */
-const LAND: Record<string, [string, string, string, string, string]> = { reflex: ["#8FD3EE", "#8BC766", "#74B054", "bolt", "ball"], memory: ["#C9BDF0", "#A9C77A", "#8DB060", "brain", "cat"], quiz: ["#9AD0F2", "#D9B26C", "#C3954F", "ask", "globe"], luck: ["#8ED9BF", "#D9B26C", "#C3954F", "die5", "chest"], social: ["#F7C2C8", "#A5CF78", "#86B65D", "talk", "smile"], drawing: ["#FBD08E", "#A5CF78", "#86B65D", "pencil", "star"], timing: ["#9ED4DD", "#8BC766", "#74B054", "clock", "glass"] };
-export const land = (cat: string) => fine(() => { const [sky, a, b, p, q] = LAND[cat] ?? LAND.reflex, big = (n: string, x: number, y: number, z: number, s: number, ry: number) => { const k = new Clay(); MODEL[n](k); const o = k.toy(); o.position.set(x, y, z); o.scale.setScalar(s); o.rotation.set(0.12, ry, 0); return o; }; return shoot([lump(a, -3, -3.6, -3, 5.4, 3, 2), lump(b, 3.2, -3.8, -1.6, 5.6, 3, 2), lump(a, 0, -5.3, 0.8, 7.4, 2.7, 2), ...puff(-3, 3.3, -4, 0.75), ...puff(3, 2.7, -4, 0.6), tree(-3.9, -1.6, -0.5, 1.2, "#4f9e45"), tree(3.9, -1.7, -0.4, 1.1, "#4f9e45"), big(p, -1.15, 3.35, -1, 1.5, 0.4), big(q, 1.15, 3.2, -1, 1.35, -0.4)], { w: 700, h: 900, size: 9, tip: 0.06, lens: 24, sky, keep: true }); });
-/** The photo studio: a warm paper roll that runs down the wall and over the floor, lit from the left */
-export const cyclorama = () => fine(() => { const c = new THREE.Shape(), k = M("#EBD3AC", 0.96); c.moveTo(-9, -2.6); c.lineTo(-1.5, -2.6); c.absarc(-1.5, 0.4, 3, -Math.PI / 2, 0, false); c.lineTo(1.5, 9); c.lineTo(1.7, 9); c.lineTo(1.7, 0.4); c.absarc(-1.5, 0.4, 3.2, 0, -Math.PI / 2, true); c.lineTo(-9, -2.8); const m = new THREE.Mesh(new THREE.ExtrudeGeometry(c, { depth: 30, bevelEnabled: false, curveSegments: 40 }).translate(0, 0, -15).rotateY(Math.PI / 2), k); m.position.z = -4; return shoot([m], { w: 800, size: 9, tip: 0.1, lens: 24, sky: "#EED9B6" }); });
+/** One landscape per kind of game, rendered in Blender. A table in front carries the game. */
+const LAND = import.meta.glob("../art/l-*.webp", { eager: true, import: "default", query: "?url" }) as Record<string, string>;
+export const land = (cat: string) => LAND[`../art/l-${cat}.webp`] ?? LAND["../art/l-reflex.webp"];

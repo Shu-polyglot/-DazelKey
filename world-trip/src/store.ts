@@ -53,3 +53,8 @@ interface Book { games: number; wins: number; list: Record1[] }
 export const records = (): Book => { const b = read<Partial<Book>>("photos", {}, isObj); return { games: Number(b.games) || 0, wins: Number(b.wins) || 0, list: isList(b.list) ? b.list.filter((r) => r && typeof r.photos === "number" && typeof r.coins === "number" && typeof r.name === "string" && r.chara in [0, 1, 2, 3]).map((r) => ({ ...r, look: r.look ? fromConfig(r.look) : undefined })) : [] }; };
 export function addRecords(r: Record1[]) { const b = records(); write("photos", { games: b.games + 1, wins: b.wins + (r.some((x) => x.rank === 1) ? 1 : 0), list: [...b.list, ...r].sort((x, y) => y.photos - x.photos || y.coins - x.coins).slice(0, LIST) }); }
 export const clearRecords = () => write("photos", {});
+
+/** The finished souvenir photos, as pictures. They stay on this device; the oldest go first when there are many. */
+const SHELF = 48; let shelf: [string, string][] | null = null;
+const photos = () => (shelf ??= read<[string, string][]>("album", [], (x) => isList(x) && (x as unknown[]).every((e) => isList(e) && isText((e as unknown[])[0]) && String((e as unknown[])[1]).startsWith("data:image/jpeg"))));
+export const album = { get: (id: string) => photos().find((e) => e[0] === id)?.[1], keep: (id: string, src: string) => { shelf = [...photos().filter((e) => e[0] !== id), [id, src] as [string, string]].slice(-SHELF); write("album", shelf); } };

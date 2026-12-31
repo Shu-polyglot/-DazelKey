@@ -16,3 +16,12 @@ A diorama picture book (70%) with travel-poster panels (20%) on a toy globe (10%
 | Phone | 390 x 844, cards and choices in a sheet at the bottom |
 
 One question at a time: the bubble asks it, the sheet holds the only answers that are allowed now.
+
+## Round 13: why it looked wrong, and the answer
+- **Colour:** dark navy sea, dusty cream and dull pink panels, almost black cards. Now a bright sea and grass, white paper with a blue line, pink, yellow.
+- **Composition:** the title showed a toy globe in a cream studio, the board a different world. Now one blue poster sky everywhere, a larger globe, less panel on phones.
+- **Type:** thin small labels, brown extruded title. Now one heavy round letter (Mochiy Pop One) for titles, buttons and signs.
+- **Globe:** one tree repeated, flat colours, weak route. Now several models per kind in groves, painted ground, larger dots.
+- **UI:** the same wooden frame with the same shadow on everything. Now paper cut by hand with uneven edges.
+- **Was it the tool?** Mostly not. Perfectly smooth surfaces, one shape repeated, even light and one frame for all came from how the tools were used. The real limit is that shapes put together in code cannot be sculpted; Blender takes that part now.
+- **Used:** Blender (models, skeleton, Cycles pictures), glTF with meshopt, own shaders (surface, sea, sky, roofs, rim light), painted textures, recorded instruments. **Not used:** Unity and Godot (not available in the build environment, a runtime of several MB, a full rewrite), Spine (paid licence, and flat figures would clash), outside model packs (mixed styles).

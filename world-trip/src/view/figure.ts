@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CLOTH, HAIR, IRIS, PRESETS, SKIN, type Look } from "../avatar.ts";
 import { Kit } from "./kit.ts";
+import { painted } from "./paint.ts";
 
 /* A chibi person, 1 unit tall and about 2.6 heads high, feet at the origin, looking along +z.
    Heads are modelled in "head units": chin at -1, crown at +1, then scaled down to HEAD / 2.
@@ -9,7 +10,7 @@ export const HEAD = 0.386; const HIP = 0.505, SHOULDER = 0.822, CHIN = 1 - 1 / 6
 const LEG: V3 = [1.42, 0.52, 1.42], TORSO: V3 = [1.06, 1.01, 1.22], ARM: V3 = [1.42, 0.7, 1.42];
 const UNIT = HEAD / 2;
 /** Every surface of a person: skin and cloth are never shiny */
-export const BODY = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide });
+export const BODY = painted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0, side: THREE.DoubleSide }), 0.16, 2.4);
 export interface Limbs { inner: THREE.Group; chest: THREE.Group; arms: THREE.Group[]; elbows: THREE.Group[]; legs: THREE.Group[]; knees: THREE.Group[]; head: THREE.Group; eyes: THREE.Group; lids: THREE.Object3D; seed: number; /** A-pose: the arms hang a little away from the body */ rest: number; /** how far the legs swing: a skirt allows shorter steps */ swing: number }
 export const limbs = (g: THREE.Object3D) => g.userData.limbs as Limbs;
 
