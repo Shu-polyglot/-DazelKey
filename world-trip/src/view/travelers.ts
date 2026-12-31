@@ -19,10 +19,10 @@ export function twin(g: THREE.Group): THREE.Group {
   c.userData.limbs = { ...l, inner: of(l.inner), chest: of(l.chest), head: of(l.head), eyes: of(l.eyes), lids: of(l.lids), arms: l.arms.map(of), elbows: l.elbows.map(of), legs: l.legs.map(of), knees: l.knees.map(of) } as Parts; return c;
 }
 export const CHARA = [
-  { name: "Rosa", color: "#ff6b57", dark: "#d8432f", skin: "#8d5636", hair: "#2f1c18" },
-  { name: "Finn", color: "#14b3a4", dark: "#0b8277", skin: "#f3c9a5", hair: "#c4572a" },
-  { name: "Nia", color: "#8a5cf0", dark: "#6238c4", skin: "#d59b6c", hair: "#1f1a2e" },
-  { name: "Otto", color: "#ffc72e", dark: "#d99500", skin: "#efb98f", hair: "#75655c" },
+  { name: "Rosa", color: "#c9604f", dark: "#93402f", skin: "#8d5636", hair: "#2f1c18" },
+  { name: "Finn", color: "#4f9c98", dark: "#2f6966", skin: "#f3c9a5", hair: "#c4572a" },
+  { name: "Nia", color: "#8674a6", dark: "#5b4b7a", skin: "#d59b6c", hair: "#1f1a2e" },
+  { name: "Otto", color: "#e5a34d", dark: "#a86d1c", skin: "#efb98f", hair: "#75655c" },
 ] as const;
 
 /** Little jet */

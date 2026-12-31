@@ -4,7 +4,7 @@ import { PLACES } from "../core/world.ts";
 import { lang, num, t } from "../i18n.ts";
 import { clearRecords, daily, passport, records } from "../store.ts";
 import { CHARA } from "../view/travelers.ts";
-import { h } from "./dom.ts";
+import { h, ic } from "./dom.ts";
 import { btn, modal, sheet } from "./modal.ts";
 
 type Sight = (key: string) => string;
@@ -30,7 +30,7 @@ export function dailySheet(root: HTMLElement, sight: Sight) {
 export function recordsSheet(root: HTMLElement, faces: string[], portrait: (l: Look) => string) {
   const s = sheet(root, t("Records"), "", (b) => {
     const r = records(); b.append(h("div", { class: "row tight" }, h("span", { class: "chip ink" }, t("Games: {n}", { n: r.games })), h("span", { class: "chip gold" }, t("Wins: {n}", { n: r.wins })))); if (!r.list.length) { b.append(h("p", { class: "note" }, t("No records yet. Finish a trip to see it here."))); return; }
-    b.append(h("p", { class: "note" }, t("Best trips of the people on this device, by trip points.")), h("ol", { class: "book" }, ...r.list.slice(0, 10).map((x, i) => h("li", { style: `--c:${CHARA[x.chara].color}` }, h("b", {}, String(i + 1)), h("img", { src: x.look ? portrait(x.look) : faces[x.chara], alt: "" }), h("span", {}, x.name || (x.you ? t("You") : t(CHARA[x.chara].name)), h("small", {}, `${day(x.at)} · ${t("place {r}, {n}", { r: x.rank, n: num(x.rounds, "round") })} · ${t("{n} players", { n: x.players })}`)), h("strong", {}, String(x.points), h("small", {}, " " + t("pt")))))),
+    b.append(h("p", { class: "note" }, t("Best trips of the people on this device, by photos, then coins.")), h("ol", { class: "book" }, ...r.list.slice(0, 10).map((x, i) => h("li", { style: `--c:${CHARA[x.chara].color}` }, h("b", {}, String(i + 1)), h("img", { src: x.look ? portrait(x.look) : faces[x.chara], alt: "" }), h("span", {}, x.name || (x.you ? t("You") : t(CHARA[x.chara].name)), h("small", {}, `${day(x.at)} · ${t("place {r}, {n}", { r: x.rank, n: num(x.rounds, "round") })} · ${t("{n} players", { n: x.players })}`)), h("strong", {}, ic("camera"), String(x.photos), h("small", {}, ` ${num(x.coins, "coin")}`))))),
       btn("link", () => { const q = modal(root, t("Clear records"), "", h("h2", {}, t("Delete all records on this device?")), h("div", { class: "row" }, btn("second", () => q.remove(), [t("Cancel")], { "data-close": true }), btn("main", () => { clearRecords(); q.remove(); s.redraw(); }, [t("Delete")]))); }, [t("Clear records")]));
   }); return s;
 }

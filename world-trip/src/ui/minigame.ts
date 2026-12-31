@@ -1,7 +1,7 @@
 import { sfx } from "../audio.ts";
 import { byChance, CAT, miniOf, MINIS, WINS, type Cat, type Mini } from "../core/mini.ts";
 import { MINI_PAY } from "../core/game.ts";
-import { lang, nth, t } from "../i18n.ts";
+import { nth, t } from "../i18n.ts";
 import { ENGINES, L, type Ctx } from "../mini/engines.ts";
 import { h, ic, type Child } from "./dom.ts";
 import { btn, modal, sheet } from "./modal.ts";
@@ -11,7 +11,7 @@ export interface Seat { name: string; face: string; color: string }
 const COLOR: Record<Cat, string> = { reflex: "#d81f3f", memory: "#7a3fe0", quiz: "#1f6ff0", luck: "#0b8f5a", social: "#c13fc4", drawing: "#d97800", timing: "#0b7f8c" };
 /** "12 points", "0.42 s", "off by 0.42 s" */
 export const result = (g: Mini, v: number) => (g.unit === "pt" ? t("{n} pt", { n: v }) : g.unit === "ms" ? t("{n} s", { n: (v / 1000).toFixed(2) }) : g.unit === "off" ? t("{n} s off", { n: (v / 1000).toFixed(2) }) : t("{n} off", { n: v }));
-const prizes = () => h("p", { class: "fx prizes" }, ...[0, 1, 2].map((i) => h("span", { class: "chip gold" }, `${nth(i + 1)} +${MINI_PAY[i]}`)), h("small", {}, t("Ties get the same, and the next place is skipped.")));
+const prizes = () => h("p", { class: "fx prizes" }, ...MINI_PAY.map((n, i) => h("span", { class: "chip gold" }, `${nth(i + 1)} +${n}`)), h("small", {}, t("Ties get the same, and the next place is skipped.")));
 const cpuNote = (g: Mini) => (byChance(g) ? t("Computer travelers play by the same rules and the same chances.") : t("One device, one player at a time: computer travelers get a result from their skill in this kind of game, with some luck."));
 const facts = (g: Mini): Child[] => [h("p", { class: "rule" }, L(g.rule)), h("p", { class: "wins" }, ic("ranks"), L(WINS[g.unit])), prizes(), h("p", { class: "note" }, cpuNote(g))];
 const badge = (g: Mini) => h("p", { class: "fx tags" }, h("span", { class: "chip cat", style: `--k:${COLOR[g.cat]}` }, L(CAT[g.cat])), h("span", { class: "chip" }, t("up to {n} s", { n: g.sec })), h("span", { class: "chip" }, `No. ${g.no} / ${MINIS.length}`));
@@ -32,7 +32,7 @@ export async function runMini(root: HTMLElement, id: string, seats: Seat[], head
   const g = miniOf(id), out: (number | null)[] = [];
   for (const [i, who] of seats.entries()) {
     const body = h("div", { class: "mini", style: `--k:${COLOR[g.cat]}` }), m = modal(root, L(g.name), "minibox", body), face = h("div", { class: "seat", style: `--c:${who.color}` }, h("img", { src: who.face, alt: "" }), h("b", {}, who.name), h("span", { class: "score", "aria-live": "off" }));
-    const go = await new Promise<boolean>((ok) => { body.replaceChildren(h("p", { class: "kick" }, practice ? t("Practice: no coins") : head), h("h2", {}, L(g.name)), h("p", { class: "rule" }, L(g.rule)), h("p", { class: "fx prizes" }, ...[0, 1, 2].map((k) => h("span", { class: "chip gold" }, `${nth(k + 1)} +${MINI_PAY[k]}`))), seats.length > 1 ? face : "", h("details", {}, h("summary", {}, t("Details")), badge(g), ...facts(g).slice(1).filter((x): x is Node => !!x), practice ? "" : h("p", { class: "note" }, t("Skip = it is played for you at average skill, with the same prizes."))), h("div", { class: "row" }, btn("second", () => ok(false), [practice ? t("Close") : t("Skip")], practice ? { "data-close": true } : {}), btn("main", () => ok(true), [t("Play")]))); body.querySelector<HTMLElement>(".main")!.focus({ preventScroll: true }); });
+    const go = await new Promise<boolean>((ok) => { body.replaceChildren(h("p", { class: "kick" }, practice ? t("Practice: no coins") : head), h("h2", {}, L(g.name)), h("p", { class: "rule" }, L(g.rule)), h("p", { class: "fx prizes" }, ...MINI_PAY.map((n, k) => h("span", { class: "chip gold" }, `${nth(k + 1)} +${n}`))), seats.length > 1 ? face : "", h("details", {}, h("summary", {}, t("Details")), badge(g), ...facts(g).slice(1).filter((x): x is Node => !!x), practice ? "" : h("p", { class: "note" }, t("Skip = it is played for you at average skill, with the same prizes."))), h("div", { class: "row" }, btn("second", () => ok(false), [practice ? t("Close") : t("Skip")], practice ? { "data-close": true } : {}), btn("main", () => ok(true), [t("Play")]))); body.querySelector<HTMLElement>(".main")!.focus({ preventScroll: true }); });
     if (!go) { out.push(null); m.remove(); continue; }
     const area = h("div", { class: "stagebox" }), score = face.querySelector(".score")!; body.replaceChildren(h("header", {}, h("h2", {}, L(g.name)), face), h("p", { class: "remind" }, L(g.rule)), area);
     for (const n of ["3", "2", "1"]) { area.replaceChildren(h("div", { class: "cd", role: "status" }, n)); sfx.tap(); await wait(600); }
@@ -42,21 +42,10 @@ export async function runMini(root: HTMLElement, id: string, seats: Seat[], head
   } return out;
 }
 
-export interface Row { seat: Seat; raw: number; auto: boolean; rank: number; pay: number; place: number; bonus: number; before: number; after: number }
-/** The end of a round on one card: who came where, and the coins each one gets. The parts of the sum open on demand, and then the card stays until it is closed. */
-export function miniResult(root: HTMLElement, id: string, round: number, rows: Row[], sec: number): Promise<void> {
-  const g = miniOf(id), all = [...rows].sort((a, b) => a.rank - b.rank); return new Promise((ok) => {
-    const next = btn("main timed", () => close(), [t("Next round")], { "data-close": true, style: `--s:${sec}s` }), img = (r: Row) => h("img", { src: r.seat.face, alt: "" });
-    const table = h("details", {}, h("summary", {}, t("How the coins add up")), h("div", { class: "scroll" }, h("table", { class: "ledger mres" }, h("thead", {}, h("tr", {}, h("th", {}, t("Traveler")), h("th", {}, t("Result")), h("th", {}, t("Mini-game")), h("th", {}, t("Standings payout")), h("th", {}, t("Coins")))), h("tbody", {}, ...all.map((r) => h("tr", { style: `--c:${r.seat.color}` }, h("th", { scope: "row" }, r.seat.name, r.auto ? h("small", {}, ` (${t("auto")})`) : null), h("td", {}, result(g, r.raw)), h("td", {}, h("b", {}, r.pay ? "+" + r.pay : "0"), h("small", {}, nth(r.rank))), h("td", {}, h("b", {}, "+" + r.bonus), h("small", {}, nth(r.place))), h("td", {}, h("b", {}, String(r.after)), h("small", {}, `${r.before} → ${r.after}`))))))), h("p", { class: "note" }, t("Mini-game: prize for the result. Standings: payout for the place in the race.")));
-    const m = modal(root, t("Round {n}: result", { n: round }), "minibox roundend", h("p", { class: "kick" }, `${t("Mini-game")}${lang() === "ja" ? "：" : ": "}${L(g.name)}`), h("h2", {}, t("End of round {n}", { n: round })), h("ol", { class: "podium" }, ...all.map((r) => h("li", { style: `--c:${r.seat.color}` }, h("b", {}, nth(r.rank)), img(r), h("span", {}, r.seat.name), h("em", {}, "+" + (r.pay + r.bonus)), h("strong", {}, ic("coin"), String(r.after))))), table, h("div", { class: "row" }, next));
-    const close = () => { clearTimeout(timer); if (m.isConnected) { m.remove(); ok(); } }, timer = setTimeout(close, sec * 1000); table.addEventListener("toggle", () => { clearTimeout(timer); next.classList.remove("timed"); });
-  });
-}
-
 /** All 50 games with their rules, to read or to practice */
 export function miniList(root: HTMLElement, seat: Seat) {
   let cat: Cat | null = null; const s = sheet(root, t("Mini-games"), "minis", (b) => {
-    b.append(h("p", { class: "note" }, t("One comes up after every round. None comes back before all 50 have been played. {n} of 50 are ready to play.", { n: MINIS.length })), prizes(), h("div", { class: "dests cats" }, ...([null, ...Object.keys(CAT)] as (Cat | null)[]).map((k) => btn("dest", () => { cat = k; s.redraw(); }, [k ? L(CAT[k]) : t("All"), h("small", {}, String(MINIS.filter((m) => !k || m.cat === k).length))], { "aria-pressed": String(cat === k), style: `--m:${k ? COLOR[k] : "#2b2350"}` }))),
+    b.append(h("p", { class: "note" }, t("Every round starts with one. None comes back before all 50 have been played. {n} of 50 are ready to play.", { n: MINIS.length })), prizes(), h("div", { class: "dests cats" }, ...([null, ...Object.keys(CAT)] as (Cat | null)[]).map((k) => btn("dest", () => { cat = k; s.redraw(); }, [k ? L(CAT[k]) : t("All"), h("small", {}, String(MINIS.filter((m) => !k || m.cat === k).length))], { "aria-pressed": String(cat === k), style: `--m:${k ? COLOR[k] : "#2b2350"}` }))),
       h("div", { class: "gamelist" }, ...MINIS.filter((m) => !cat || m.cat === cat).map((g) => h("details", { "data-mini": g.id }, h("summary", {}, h("b", { class: "no" }, String(g.no)), h("span", {}, L(g.name)), h("i", { class: "chip cat", style: `--k:${COLOR[g.cat]}` }, L(CAT[g.cat])), h("small", {}, t("{n} s", { n: g.sec }))), h("div", { class: "deck" }, h("small", { class: "id" }, `ID: ${g.id}`), ...facts(g), btn("second", () => void runMini(root, g.id, [seat], "", true), [t("Practice")]))))));
   }); return s.m;
 }

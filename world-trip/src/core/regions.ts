@@ -1,27 +1,24 @@
 import { BOARD, far } from "./board.ts";
-import type { Answer, Effect, Event, Outcome } from "./events.ts";
-import type { SpaceKind } from "./types.ts";
 
-/* ---- The real world behind the board: regions, climates, seas, deserts and mountains, and what can happen there.
+/* ---- The real world behind the board: regions, climates, seas, deserts and mountains.
    Nothing here changes a space or a road. Every text is written once in both languages; ja.ts picks up WORDS. ---- */
 export const WORDS: Record<string, string> = {};
 export const T = (en: string, ja: string) => { WORDS[en] = ja; return en; };
 
-export type RegionKey = "atlantic" | "europe" | "north" | "nafrica" | "safrica" | "sasia" | "easia" | "seasia" | "oceania" | "namerica" | "latin";
+export type RegionKey = "europe" | "north" | "nafrica" | "safrica" | "sasia" | "easia" | "seasia" | "oceania" | "namerica" | "latin";
 export interface Region { key: RegionKey; name: string; climate: string; places: string[] }
 const R = (key: RegionKey, name: string, climate: string, ...places: string[]): Region => ({ key, name, climate, places });
 export const REGIONS: Region[] = [
-  R("atlantic", T("Mid-Atlantic", "大西洋の島"), T("mild ocean climate", "おだやかな海洋性気候"), "start"),
-  R("europe", T("Europe", "ヨーロッパ"), T("mild, four seasons", "温帯・四季がある"), "paris", "madrid", "athens", "moscow"),
-  R("north", T("The Far North", "北極圏のまわり"), T("cold, long winters", "寒帯・長い冬"), "reykjavik", "anchorage"),
-  R("nafrica", T("North Africa and Arabia", "北アフリカ・アラビア"), T("hot desert climate", "砂漠気候"), "cairo", "dakar", "dubai"),
-  R("safrica", T("East and Southern Africa", "東・南アフリカ"), T("savanna, wet and dry seasons", "サバナ気候・雨季と乾季"), "nairobi", "capetown"),
-  R("sasia", T("South Asia", "南アジア"), T("monsoon climate, high mountains", "モンスーン気候・高山"), "mumbai", "kathmandu"),
-  R("easia", T("East Asia and Siberia", "東アジア・シベリア"), T("four seasons, frozen north", "四季がある・北は極寒"), "tokyo", "beijing", "baikal"),
-  R("seasia", T("Southeast Asia", "東南アジア"), T("tropical rainforest climate", "熱帯雨林気候"), "bangkok", "singapore", "manila"),
-  R("oceania", T("Oceania and the Pacific", "オセアニア・太平洋"), T("dry inland, green coasts", "内陸は乾燥・海岸は緑"), "sydney", "cairns", "perth", "auckland", "honolulu"),
-  R("namerica", T("North America", "北アメリカ"), T("wide plains, snowy winters", "大平原・雪の冬"), "newyork", "vancouver", "losangeles"),
-  R("latin", T("Latin America", "中南米"), T("tropics, rainforest and high Andes", "熱帯雨林・アンデス高地"), "rio", "mexico", "havana", "lima", "buenosaires"),
+  R("europe", T("Europe", "ヨーロッパ"), T("mild, four seasons", "温帯・四季がある"), "france", "spain", "greece"),
+  R("north", T("The Far North", "北極圏のまわり"), T("cold, long winters", "寒帯・長い冬"), "finland"),
+  R("nafrica", T("North Africa and Arabia", "北アフリカ・アラビア"), T("hot desert climate", "砂漠気候"), "egypt"),
+  R("safrica", T("East and Southern Africa", "東・南アフリカ"), T("savanna, wet and dry seasons", "サバナ気候・雨季と乾季"), "kenya", "southafrica"),
+  R("sasia", T("South Asia", "南アジア"), T("monsoon climate, high mountains", "モンスーン気候・高山"), "india"),
+  R("easia", T("East Asia and Siberia", "東アジア・シベリア"), T("four seasons, frozen north", "四季がある・北は極寒"), "start", "china"),
+  R("seasia", T("Southeast Asia", "東南アジア"), T("tropical rainforest climate", "熱帯雨林気候"), "thailand", "hongkong"),
+  R("oceania", T("Oceania and the Pacific", "オセアニア・太平洋"), T("dry inland, green coasts", "内陸は乾燥・海岸は緑"), "australia", "newzealand"),
+  R("namerica", T("North America", "北アメリカ"), T("wide plains, snowy winters", "大平原・雪の冬"), "usa", "westcoast"),
+  R("latin", T("Latin America", "中南米"), T("tropics, rainforest and high Andes", "熱帯雨林・アンデス高地"), "panama", "peru", "brazil"),
 ];
 export const region = (k: RegionKey) => REGIONS.find((r) => r.key === k)!;
 const HOME = new Map(REGIONS.flatMap((r) => r.places.map((p) => [p, r.key] as const)));
@@ -39,84 +36,11 @@ export const AREAS: Area[] = [
   A("peak", T("Himalayas", "ヒマラヤ山脈"), 84, 38, 13, 6), A("peak", T("Alps", "アルプス山脈"), 13, 47, 6, 3), A("peak", T("Rocky Mountains", "ロッキー山脈"), -112, 45, 7, 8), A("peak", T("Andes", "アンデス山脈"), -70, -14, 5, 9), A("peak", T("Ural Mountains", "ウラル山脈"), 60, 62, 5, 7), A("peak", T("Ethiopian Highlands", "エチオピア高原"), 39, 9, 6, 6), A("peak", T("Scandinavia", "スカンディナビア"), 18, 64, 8, 6), A("peak", T("Great Dividing Range", "グレートディバイディング山脈"), 147, -24, 4, 8),
   A("jungle", T("Amazon Rainforest", "アマゾン熱帯雨林"), -60, -4, 11, 8), A("jungle", T("Congo Rainforest", "コンゴ熱帯雨林"), 20, -1, 9, 7), A("jungle", T("Borneo Rainforest", "ボルネオ熱帯雨林"), 113, 0, 6, 4), A("jungle", T("Mekong Forests", "メコンの森"), 103, 20, 6, 5),
   A("plain", T("Great Plains", "グレートプレーンズ"), -97, 42, 7, 9), A("plain", T("European Plain", "ヨーロッパ平原"), 25, 53, 14, 5), A("plain", T("Siberian Taiga", "シベリアのタイガ"), 100, 62, 28, 6), A("plain", T("Pampas", "パンパ"), -62, -34, 6, 6), A("plain", T("Serengeti", "セレンゲティ"), 33, -8, 6, 6), A("plain", T("Deccan Plateau", "デカン高原"), 78, 19, 6, 6), A("plain", T("North China Plain", "華北平原"), 116, 36, 7, 6),
-  A("ice", T("Greenland", "グリーンランド"), -42, 72, 14, 7), A("ice", T("Alaska", "アラスカ"), -152, 65, 13, 6), A("ice", T("Canadian Arctic", "カナダ北極圏"), -95, 66, 18, 7), A("isle", T("Hawaii", "ハワイ諸島"), -157, 21, 7, 5), A("isle", T("Festival Island", "フェスティバル島"), -37, 31, 8, 6), A("isle", T("New Zealand", "ニュージーランド"), 173, -41, 6, 6),
+  A("ice", T("Greenland", "グリーンランド"), -42, 72, 14, 7), A("ice", T("Alaska", "アラスカ"), -152, 65, 13, 6), A("ice", T("Canadian Arctic", "カナダ北極圏"), -95, 66, 18, 7), A("isle", T("Hawaii", "ハワイ諸島"), -157, 21, 7, 5), A("isle", T("New Zealand", "ニュージーランド"), 173, -41, 6, 6),
 ];
-const off = (a: Area, b: { lon: number; lat: number }) => Math.hypot((b.lon - a.lon) / a.w, (b.lat - a.lat) / a.h);
+const off = (a: Area, b: { lon: number; lat: number }) => Math.hypot(((((b.lon - a.lon) % 360) + 540) % 360 - 180) / a.w, (b.lat - a.lat) / a.h);
 /** The sea, desert or range a space lies in; nothing if it is just somewhere near a named place */
-export const AREA_OF: (Area | undefined)[] = BOARD.map((b) => (b.place && b.kind !== "start" ? undefined : AREAS.filter((a) => off(a, b) < 1.05).sort((x, y) => off(x, b) - off(y, b))[0]));
+export const AREA_OF: (Area | undefined)[] = BOARD.map((b) => (b.place ? undefined : AREAS.filter((a) => off(a, b) < 1.05).sort((x, y) => off(x, b) - off(y, b))[0]));
 /** The named place closest to every space */
 export const NEAR_OF: string[] = BOARD.map((b) => (b.place ?? BOARD.filter((x) => x.place).reduce((a, x) => (far(x, b) < far(a, b) ? x : a)).place!).key);
 
-/* ---- items ---- */
-export type Item = "gear" | "boots" | "ticket" | "snack" | "charm" | "map" | "sweets";
-export const ITEMS: Record<Item, { name: string; note: string; price: number }> = {
-  gear: { name: T("Weather gear", "雨雪セット"), note: T("Gets you safely through bad weather. Used in an event.", "悪天候を安全に切りぬける。イベント中に使う"), price: 2 },
-  boots: { name: T("Walking boots", "トレッキング靴"), note: T("+2 steps on this move.", "この移動で +2マス"), price: 3 },
-  ticket: { name: T("Travel ticket", "乗車券"), note: T("Your next bus, train, ferry or balloon is free.", "次のバス・列車・フェリー・気球が無料"), price: 3 },
-  snack: { name: T("Trail snack", "行動食"), note: T("No longer limited to 1 card, and draw 1 card.", "「カード1枚だけ」を解除し、カードを1枚引く"), price: 2 },
-  charm: { name: T("Lucky charm", "お守り"), note: T("Safe from steal and block for 2 of your turns.", "自分の2手番のあいだ、奪う・妨害を受けない"), price: 2 },
-  map: { name: T("Local map", "地元の地図"), note: T("Draw 2 cards.", "カードを2枚引く"), price: 3 },
-  sweets: { name: T("Local sweets", "名物のお菓子"), note: T("A present. Give it to a local while talking.", "おみやげ。地元の人との会話でわたす"), price: 2 },
-};
-export const ITEM_KEYS = Object.keys(ITEMS) as Item[];
-
-/* ---- regional events ---- */
-export type Topic = "weather" | "transport" | "festival" | "market" | "people";
-export interface RegionEvent extends Event { region: RegionKey; topic: Topic; on: SpaceKind; /** first and last month, 1 to 12; may run over the new year */ months?: [number, number]; why: string; sky?: "rain" | "snow" | "dust" }
-/** On these spaces the region decides with this chance; otherwise it is an event that can happen anywhere */
-export const LOCAL_P = 0.65;
-const sure = (label: string, text: string, fx: Effect, cost = 0, need?: Item): Answer => ({ label, cost, need, out: [{ p: 1, text, fx }] });
-const risk = (label: string, p: number, good: string, a: Effect, bad: string, b: Effect, cost = 0): Answer => ({ label, cost, out: [{ p: p / 100, text: good, fx: a }, { p: 1 - p / 100, text: bad, fx: b }] as Outcome[] });
-const wait = (fx: Effect = { c: 2, z: true }) => sure(T("Wait it out", "おさまるのを待つ"), T("Safe and dry, but you start late.", "安全第一。そのぶん出発がおくれた。"), fx);
-const gear = (w = 4) => sure(T("Use the weather gear", "雨雪セットを使う"), T("Well prepared! You walk right through.", "準備のおかげで、ぐんぐん進めた。"), { w }, 0, "gear");
-const E = (region: RegionKey, topic: Topic, on: SpaceKind, id: string, title: string, text: string, why: string, o: { months?: [number, number]; sky?: RegionEvent["sky"] }, ...answers: Answer[]): RegionEvent => ({ id: region + "-" + id, region, topic, on, title, text, why, answers, ...o });
-export const LOCAL: RegionEvent[] = [
-  E("atlantic", "weather", "chance", "swell", T("Heavy swell", "高波"), T("The boardwalk is wet and slippery.", "桟橋がぬれてすべりやすい。"), T("Atlantic storms push long waves to the islands.", "大西洋の嵐は、遠くの島まで長い波を送る。"), { sky: "rain" }, gear(), risk(T("Hurry across", "急いでわたる"), 60, T("Dry feet!", "ぬれずにわたれた！"), { w: 3 }, T("A wave takes some coins.", "波にコインをさらわれた。"), { c: -2 }), wait()),
-  E("atlantic", "people", "rest", "sailor", T("A sailor's evening", "船乗りの夜"), T("The harbour crew saves you a seat.", "港の仲間が席をあけてくれた。"), T("Ships crossing the Atlantic stop here for supplies.", "大西洋をわたる船は、ここで補給する。"), {}, sure(T("Share your stories", "旅の話をする"), T("They give you sweets for the road.", "おみやげにお菓子をもらった。"), { item: "sweets" }), sure(T("Study their charts", "海図を見せてもらう"), T("You see the way clearly now.", "行き先がはっきり見えた。"), { d: 2 })),
-
-  E("europe", "transport", "chance", "strike", T("Rail strike", "鉄道のストライキ"), T("No trains today. People gather at the station.", "今日は列車が動かない。駅は人でいっぱい。"), T("Rail strikes are announced and part of everyday life in much of Europe.", "ヨーロッパの多くの国では、予告された鉄道ストは日常の一部。"), {}, sure(T("Share a car", "相乗りする"), T("Four strangers, one small car.", "知らない4人で小さな車に。"), { w: 4 }, 1), sure(T("Rent a bicycle", "自転車を借りる"), T("The fields smell of summer.", "畑の中を気持ちよく走った。"), { w: 2 }), sure(T("Ask for a refund", "払いもどしを頼む"), T("Money back, but a long queue.", "返金されたが、長い列だった。"), { c: 4, z: true })),
-  E("europe", "market", "market", "xmas", T("Christmas market", "クリスマスマーケット"), T("Wooden stalls, warm lights, cinnamon.", "木の屋台、あたたかい灯り、シナモンの香り。"), T("In December many European towns hold a market on the main square.", "12月、ヨーロッパの多くの町で広場に市が立つ。"), { months: [11, 12] }, sure(T("Buy gingerbread", "ジンジャーブレッドを買う"), T("Too pretty to eat.", "食べるのがもったいない。"), { item: "sweets", d: 1 }, 1), sure(T("Help at a stall", "屋台を手伝う"), T("Fair pay and cold fingers.", "手は冷えたが、お礼をもらった。"), { c: 4 })),
-  E("europe", "market", "market", "farm", T("Farmers' market", "朝市"), T("Cheese, bread and loud voices.", "チーズにパン、元気な売り声。"), T("Weekly farmers' markets are held in town centres all over Europe.", "ヨーロッパの町の中心では、毎週のように朝市が開かれる。"), {}, sure(T("Pack a picnic", "ピクニックを用意する"), T("Food for the road.", "道中の食べ物を手に入れた。"), { item: "snack" }, 1), risk(T("Haggle", "値切ってみる"), 50, T("The farmer laughs and pays you to carry crates.", "気に入られて、荷運びのお礼をもらった。"), { c: 6 }, T("Fixed prices, sorry.", "値段は決まっているそうだ。"), {})),
-
-  E("north", "weather", "chance", "blizzard", T("Blizzard", "吹雪"), T("You cannot see your own hands.", "自分の手も見えない。"), T("From October to April, storms can close roads near the Arctic Circle.", "10〜4月、北極圏のまわりでは嵐で道路が閉ざされる。"), { months: [10, 4], sky: "snow" }, gear(5), risk(T("Follow the sled tracks", "そりの跡をたどる"), 55, T("They lead to the next village!", "となりの村へ続いていた！"), { w: 4 }, T("The tracks were yours.", "自分の足跡だった。"), { w: -2 }), wait({ d: 2, z: true })),
-  E("north", "weather", "chance", "midnight", T("Midnight sun", "白夜"), T("It is midnight and bright as day.", "真夜中なのに昼のように明るい。"), T("Around June the sun hardly sets in the far north.", "6月ごろ、極北では太陽がほとんど沈まない。"), { months: [5, 8] }, sure(T("Walk all night", "夜どおし歩く"), T("Far ahead, and very sleepy.", "だいぶ進んだが、とても眠い。"), { w: 5, z: true }), sure(T("Take pictures", "写真をとる"), T("A magazine buys one.", "1枚が雑誌に売れた。"), { c: 4 })),
-  E("north", "people", "rest", "bath", T("Village bath house", "村の共同浴場"), T("Hot water from deep in the earth.", "地の底からわく熱いお湯。"), T("Volcanic heat warms homes and pools in Iceland.", "アイスランドでは火山の熱が家やプールを温める。"), {}, sure(T("Join the locals", "地元の人と入る"), T("They lend you proper weather gear.", "しっかりした雨雪セットをゆずってくれた。"), { item: "gear", d: 1 }), sure(T("Just a quick wash", "さっと入る"), T("Fresh and awake.", "すっきり目がさめた。"), { d: 2 })),
-
-  E("nafrica", "weather", "chance", "sandstorm", T("Sandstorm", "砂嵐"), T("The horizon turns orange.", "地平線がオレンジ色にそまる。"), T("Hot, dry winds lift Sahara dust, most often from March to May.", "3〜5月を中心に、熱く乾いた風がサハラの砂をまき上げる。"), { months: [2, 7], sky: "dust" }, gear(), risk(T("Follow the camels", "ラクダについていく"), 60, T("They know the way.", "ラクダは道を知っていた。"), { w: 4 }, T("Sand in everything.", "どこもかしこも砂だらけ。"), { w: -2 }), wait()),
-  E("nafrica", "transport", "rest", "felucca", T("No wind on the Nile", "ナイル川の凪"), T("The sailing boat does not move.", "帆船がぴたりと止まった。"), T("Feluccas have no engine. They wait for the north wind.", "フェルーカ船にはエンジンがなく、北風を待つ。"), {}, sure(T("Drink tea on deck", "甲板でお茶を飲む"), T("The captain hands you a lucky charm.", "船長がお守りをくれた。"), { item: "charm" }), sure(T("Help to row", "いっしょにこぐ"), T("Heave-ho!", "よいしょ、よいしょ！"), { w: 3 })),
-  E("nafrica", "market", "market", "souk", T("The old souk", "旧市街のスーク"), T("Lamps, spices, a thousand doors.", "ランプ、スパイス、迷路のような路地。"), T("Prices in a souk are a conversation. Haggling is expected.", "スークの値段は会話で決まる。値切るのが当たり前。"), {}, risk(T("Haggle for a lamp", "ランプを値切る"), 60, T("Sold on for a profit!", "転売して大もうけ！"), { c: 7 }, T("It does not even shine.", "明かりもつかなかった。"), {}, 1), sure(T("Buy a caravan map", "隊商の地図を買う"), T("Old, but correct.", "古いが正確だ。"), { item: "map" }, 2), sure(T("Accept mint tea", "ミントティーをいただく"), T("Three glasses, as is polite.", "礼儀どおり3杯いただいた。"), { c: 2 })),
-
-  E("safrica", "weather", "chance", "longrains", T("The long rains", "大雨季"), T("The track turns into a river.", "道が川になってしまった。"), T("East Africa has its long rains from March to May.", "東アフリカでは3〜5月が大雨季。"), { months: [3, 5], sky: "rain" }, gear(5), risk(T("Push the jeep", "ジープを押す"), 55, T("It is free! They take you along.", "抜け出せた！乗せてもらえた。"), { w: 5 }, T("Mud up to your knees.", "ひざまで泥だらけ。"), { z: true }), wait()),
-  E("safrica", "transport", "chance", "herd", T("The great migration", "ヌーの大移動"), T("Thousands of wildebeest cross the road.", "何千頭ものヌーが道を横切る。"), T("Herds follow the rain through the Serengeti and the Masai Mara.", "群れは雨を追って、セレンゲティとマサイマラを移動する。"), { months: [6, 11] }, sure(T("Turn off the engine", "エンジンを切って待つ"), T("The picture of a lifetime.", "一生ものの1枚がとれた。"), { c: 5, z: true }), sure(T("Take the long way", "遠回りする"), T("A ranger shows you a side track.", "レンジャーがわき道を教えてくれた。"), { w: 2, d: 1 })),
-  E("safrica", "festival", "festival", "drums", T("Village celebration", "村のお祝い"), T("Everybody sings, and so do you.", "みんな歌う。あなたも歌う。"), T("Singing in many voices is a proud tradition in Southern Africa.", "何部にも分かれた合唱は、南部アフリカの誇る伝統。"), {}, sure(T("Dance with them", "いっしょに踊る"), T("They wrap up some sweets for you.", "お菓子を包んでくれた。"), { c: 2, item: "sweets" }), sure(T("Play the drum", "太鼓をたたく"), T("The rhythm carries you on.", "リズムに乗って前へ。"), { w: 3 })),
-
-  E("sasia", "weather", "chance", "monsoon", T("Monsoon rain", "モンスーンの豪雨"), T("The street is knee-deep in water.", "道路がひざまで水につかった。"), T("From June to September the monsoon brings most of the year's rain.", "6〜9月のモンスーンが、1年の雨の大半をもたらす。"), { months: [6, 9], sky: "rain" }, gear(5), risk(T("Wade through", "水の中を進む"), 55, T("A shortcut nobody else dared.", "だれも通らない近道だった。"), { w: 4 }, T("Your bag gets soaked.", "荷物がびしょぬれ。"), { c: -2 }), wait({ d: 1, c: 2, z: true })),
-  E("sasia", "transport", "rest", "pass", T("Closed mountain pass", "峠の通行止め"), T("Rocks block the only road.", "一本道が落石でふさがった。"), T("Landslides often close roads in the Himalayas.", "ヒマラヤでは、がけくずれで道がよく閉ざされる。"), {}, sure(T("Help to clear it", "片づけを手伝う"), T("The drivers share their boots and tea.", "運転手がくつとお茶を分けてくれた。"), { item: "boots" }), sure(T("Go back for the night", "引き返して泊まる"), T("Rest does you good.", "ゆっくり休めた。"), { d: 2 })),
-  E("sasia", "festival", "festival", "diwali", T("Diwali, festival of lights", "光の祭りディワリ"), T("Little lamps on every step.", "階段という階段に小さな灯り。"), T("Diwali falls in October or November.", "ディワリは10〜11月に行われる。"), { months: [10, 11] }, sure(T("Light a lamp", "灯りをともす"), T("A blessing for the road.", "旅の無事を祈ってもらった。"), { item: "charm", c: 2 }), sure(T("Share sweets", "お菓子を配る"), T("Everybody gets some.", "みんなに行きわたった。"), { c: 6, all: 1 })),
-
-  E("easia", "weather", "chance", "typhoon", T("Typhoon warning", "台風接近"), T("Shops tape their windows.", "店が窓にテープをはっている。"), T("Typhoons reach Japan mostly from August to October.", "日本に台風が近づくのは主に8〜10月。"), { months: [7, 10], sky: "rain" }, gear(5), risk(T("Catch the last train", "最終列車にとび乗る"), 50, T("Made it!", "間に合った！"), { w: 6 }, T("Cancelled in front of you.", "目の前で運休になった。"), { z: true }), wait({ d: 2, z: true })),
-  E("easia", "weather", "chance", "siberia", T("Minus thirty degrees", "氷点下30度"), T("Your breath freezes in the air.", "吐く息が空中で凍る。"), T("Siberian air spreads over East Asia from November to March.", "11〜3月、シベリアの寒気が東アジアに広がる。"), { months: [11, 3], sky: "snow" }, gear(), risk(T("Walk on the ice", "氷の上を歩く"), 60, T("The lake is a perfect road.", "湖が最高の道になった。"), { w: 5 }, T("Too slippery.", "すべって進めない。"), { w: -2 }), sure(T("Warm up inside", "中であたたまる"), T("Dumplings and hot tea.", "ギョーザと熱いお茶。"), { c: 2, d: 1 })),
-  E("easia", "transport", "rest", "conductor", T("A delay of two minutes", "2分のおくれ"), T("The conductor bows and apologises.", "車掌さんが深くおわびしている。"), T("Trains in Japan run so punctually that short delays are announced.", "日本の鉄道は正確で、数分のおくれでもおわびが流れる。"), {}, sure(T("Take the delay slip", "遅延証明書をもらう"), T("They add a travel ticket.", "乗車券もそえてくれた。"), { item: "ticket" }), sure(T("Buy a station lunch", "駅弁を買う"), T("The best part of the trip.", "これぞ旅の楽しみ。"), { d: 3 }, 1)),
-
-  E("seasia", "weather", "chance", "squall", T("Tropical downpour", "スコール"), T("Blue sky, then a wall of water.", "青空のあとに、滝のような雨。"), T("In the tropics, warm wet air falls as heavy rain, often in the afternoon.", "熱帯では、しめった暖かい空気が午後に激しい雨となる。"), { sky: "rain" }, gear(), risk(T("Run for the tuk-tuk", "トゥクトゥクへ走る"), 60, T("The driver floors it.", "運転手が全速力でとばす。"), { w: 4 }, T("It is full.", "満員だった。"), { c: -1 }), wait({ c: 3, z: true })),
-  E("seasia", "festival", "festival", "songkran", T("Songkran water festival", "水かけ祭りソンクラーン"), T("Nobody stays dry today.", "今日はだれもがずぶぬれ。"), T("Thailand celebrates its new year in the middle of April.", "タイの正月は4月のなかば。"), { months: [4, 4] }, sure(T("Join the splashing", "水かけに加わる"), T("What a day!", "最高の一日！"), { c: 6, all: 1 }), sure(T("Bless the elders", "お年寄りにあいさつする"), T("You receive a charm.", "お守りをいただいた。"), { item: "charm", d: 1 })),
-  E("seasia", "market", "market", "floating", T("Floating market", "水上マーケット"), T("Boats full of mangoes bump into yours.", "マンゴーを積んだ舟がこつんとぶつかる。"), T("Rivers and canals were the main streets of old Bangkok.", "昔のバンコクでは、川と運河が大通りだった。"), {}, sure(T("Buy a noodle soup", "舟の上で麺を食べる"), T("Spicy! You are wide awake.", "からい！目がさめた。"), { item: "snack" }, 1), sure(T("Trade fruit", "果物を売り買いする"), T("Up the river, down the river.", "川を行ったり来たり。"), { c: 4, z: true }), sure(T("Ride along", "舟に乗せてもらう"), T("The canal is a shortcut.", "運河は近道だ。"), { w: 4 }, 2)),
-
-  E("oceania", "weather", "chance", "cyclone", T("Cyclone season", "サイクロン"), T("The palms bend to the ground.", "ヤシの木が地面までしなる。"), T("Cyclones form in the warm seas north of Australia from November to April.", "11〜4月、オーストラリア北の暖かい海でサイクロンが生まれる。"), { months: [11, 4], sky: "rain" }, gear(5), risk(T("Outrun it", "追いつかれる前に走る"), 50, T("Clear skies ahead!", "青空に出た！"), { w: 6 }, T("The bridge is closed.", "橋が閉まっていた。"), { w: -2 }), wait({ d: 2, z: true })),
-  E("oceania", "transport", "rest", "roadtrain", T("Outback roadhouse", "アウトバックの休憩所"), T("The next fuel is 300 km away.", "次の給油所まで300km。"), T("Road trains with three trailers supply the outback.", "3両つなぎの巨大トラックが奥地に荷を運ぶ。"), {}, sure(T("Ask a trucker", "トラック運転手に頼む"), T("Climb in, mate!", "乗りな！"), { w: 4 }), sure(T("Fill up on water", "水をたっぷり用意する"), T("Never travel here without it.", "ここでは水なしで旅はできない。"), { item: "snack", c: 1 })),
-  E("oceania", "festival", "festival", "haka", T("Welcome ceremony", "歓迎の儀式"), T("Voices, feet, a strong welcome.", "力強い声と足ぶみで迎えられた。"), T("In New Zealand guests are welcomed with a Māori pōwhiri.", "ニュージーランドでは、マオリの儀式ポーフィリで客を迎える。"), {}, sure(T("Answer with a song", "歌で応える"), T("Now you are a guest of honour.", "大切なお客として迎えられた。"), { item: "sweets", c: 2 }), sure(T("Join the feast", "ごちそうになる"), T("Cooked in the hot earth.", "熱い地面で蒸した料理だ。"), { d: 2 })),
-
-  E("namerica", "weather", "chance", "snowstorm", T("Snowed in", "大雪で足どめ"), T("The airport board shows only red.", "空港の案内板が赤一色。"), T("Winter storms ground thousands of flights in North America.", "北米では、冬の嵐で何千便もの飛行機が止まる。"), { months: [12, 3], sky: "snow" }, gear(5), sure(T("Rebook at the counter", "窓口で振りかえる"), T("Here is a voucher for the trouble.", "おわびの券をもらえた。"), { pass: true, z: true }), risk(T("Drive yourself", "自分で運転する"), 50, T("The plough goes ahead of you.", "除雪車のあとをついて行けた。"), { w: 5 }, T("Stuck behind a truck.", "トラックの後ろで動けない。"), {})),
-  E("namerica", "weather", "chance", "tornado", T("Tornado watch", "竜巻注意報"), T("The sky is a strange green.", "空がふしぎな緑色だ。"), T("Tornadoes are most common on the Great Plains from April to June.", "グレートプレーンズの竜巻は4〜6月に多い。"), { months: [4, 6], sky: "dust" }, gear(), sure(T("Into the shelter", "地下室ににげる"), T("Neighbours bring cards and pie.", "近所の人がカードとパイを持ってきた。"), { d: 2, z: true }), risk(T("Drive the other way", "反対へ走る"), 65, T("A safe and quick road.", "安全で早い道だった。"), { w: 4 }, T("Hail breaks the window.", "ひょうで窓が割れた。"), { c: -2 })),
-  E("namerica", "people", "rest", "diner", T("Roadside diner", "ロードサイドのダイナー"), T("Coffee refills are free.", "コーヒーはおかわり自由。"), T("Diners along the highways have fed travelers since the 1920s.", "1920年代から、街道のダイナーは旅人の胃ぶくろを支えてきた。"), {}, sure(T("Chat at the counter", "カウンターで話す"), T("A regular gives you a road map.", "常連客が地図をくれた。"), { item: "map" }), sure(T("Wash the dishes", "皿洗いを手伝う"), T("Fair pay.", "きちんとお礼をもらった。"), { c: 4 })),
-
-  E("latin", "weather", "chance", "rainforest", T("Flooded forest", "水びたしの森"), T("The path is a lake now.", "道が湖になっている。"), T("In the wet season, from December to May, the Amazon rises by several metres.", "12〜5月の雨季、アマゾン川は何メートルも水位が上がる。"), { months: [12, 5], sky: "rain" }, gear(5), risk(T("Borrow a canoe", "カヌーを借りる"), 60, T("Faster than walking!", "歩くより速い！"), { w: 5 }, T("Wrong branch of the river.", "川の支流をまちがえた。"), { w: -2 }), wait({ c: 3, z: true })),
-  E("latin", "weather", "chance", "altitude", T("Thin air", "うすい空気"), T("Every step feels like three.", "1歩が3歩分に感じる。"), T("In the high Andes the air holds about a third less oxygen.", "アンデスの高地では、酸素が3分の1ほど少ない。"), { months: [6, 11] }, sure(T("Rest with coca tea", "コカ茶で休む"), T("Your head clears.", "頭がすっきりした。"), { d: 2 }), risk(T("Keep climbing", "登りつづける"), 50, T("What a view, and all downhill now!", "絶景！あとは下り坂。"), { w: 6 }, T("Too much, too fast.", "無理をしすぎた。"), { z: true })),
-  E("latin", "festival", "festival", "carnival", T("Carnival", "カーニバル"), T("Feathers, drums, no sleep.", "羽根かざりと太鼓、眠らない夜。"), T("Carnival takes place in February or March, before Lent.", "カーニバルは2〜3月、四旬節の前に行われる。"), { months: [2, 3] }, sure(T("Join a samba school", "サンバチームに入る"), T("The whole avenue cheers.", "大通りじゅうが拍手！"), { c: 5, item: "sweets" }), sure(T("Dance to the front", "先頭まで踊っていく"), T("You are far ahead now.", "気がつけばずっと先に。"), { w: 5 })),
-  E("latin", "people", "rest", "family", T("Sunday with a family", "日曜の家族の食卓"), T("There is always one more chair.", "いすはいつでも、もう1つある。"), T("Long Sunday lunches bring families together all over Latin America.", "中南米では、日曜の長い昼食に家族が集まる。"), {}, sure(T("Stay for dessert", "デザートまでいる"), T("Grandma packs a snack.", "おばあちゃんが軽食を包んでくれた。"), { item: "snack", d: 1 }), sure(T("Fix their radio", "ラジオを直す"), T("Music again! They insist on paying.", "音楽がもどった！お礼をにぎらされた。"), { c: 4 })),
-];
-const inSeason = (e: RegionEvent, m: number) => !e.months || (e.months[0] <= e.months[1] ? m >= e.months[0] && m <= e.months[1] : m >= e.months[0] || m <= e.months[1]);
-/** What the region can bring on this kind of space in this month (1 to 12) */
-export const localEvents = (k: RegionKey, on: SpaceKind, month: number) => LOCAL.filter((e) => e.region === k && e.on === on && inSeason(e, month));
-const BY = new Map(LOCAL.map((e) => [e.on + ":" + e.id, e]));
-export const localOf = (id: string) => BY.get(id);

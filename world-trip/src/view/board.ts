@@ -1,158 +1,118 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { BOARD, placeId, START } from "../core/board.ts";
+import { AIRPORTS, BOARD, NEXT, PATHS, placeId, SEAPORTS } from "../core/board.ts";
 import type { Mode, SpaceKind } from "../core/types.ts";
-import { FERRIES, PLACES, RAILS } from "../core/world.ts";
-import { Kit, PAINT } from "./kit.ts";
+import { PLACES } from "../core/world.ts";
+import { localLook } from "../avatar.ts";
+import { localIn } from "../core/locals.ts";
+import { REGION_OF } from "../core/regions.ts";
+import { t as say } from "../i18n.ts";
+import { arc, bearing, beside, dots, flat, put, R, radius, slerp, SPOT, through, TOP, UP, upright, way, type Way } from "./globe.ts";
 import { BODY } from "./figure.ts";
-import { groundAt, lonlat, seeded } from "./land.ts";
+import { flagOf, hasFlag } from "./flags.ts";
+import { Kit } from "./kit.ts";
+import { landAt, seeded } from "./land.ts";
 import { landmark } from "./landmarks.ts";
 import { drawStep, FONT, GLYPH, KIND, MODE } from "./look.ts";
-import { bridgeParts, drive, lane, PILLARS, rideWay, roadLines, SPOT, strip, stones, track, trail, walkWay, type Way } from "./paths.ts";
-import { SITES } from "./site.ts";
 import type { Stage } from "./stage.ts";
-import { Names } from "./names.ts";
-import { vivid } from "./surface.ts";
-import { REGION_OF, type RegionKey } from "../core/regions.ts";
-import { localLook } from "../avatar.ts";
-import { localIn } from "../core/rpg.ts";
-import { at as height, plan } from "./plan.ts";
-import { cottage, LAMPS, prop, town, villager } from "./towns.ts";
-import { limbs, makeTraveler, outline, statue, twin } from "./travelers.ts";
+import { building, villager, type Build } from "./towns.ts";
+import { makeTraveler, outline, statue } from "./travelers.ts";
 import { vehicle } from "./vehicles.ts";
-import { t as say } from "../i18n.ts";
 
-/** The spaces are stepping stones in the street now, not the picture itself */
-const THICK = 0.09, radius = (k: SpaceKind) => (k === "start" ? 0.5 : k === "city" ? 0.48 : k === "stop" ? 0.44 : 0.33);
-export const wide = (id: number) => BOARD[id].kind === "start" || BOARD[id].kind === "city";
-export const site = (id: number) => { const [x, z] = SITES[id]; return new THREE.Vector3(x, Math.max(0.12, groundAt(...lonlat(x, z))) + 0.1, z); };
-/** Landmarks tower over the towns, to be seen from the next one */
-const UPSIZE = 1.42, SPREAD = 1.16;
+/* ---- where the landmark and the houses of every place stand: on the side with the most room between the roads ---- */
+const gapTo = (a: number, b: number) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+const LAYOUT = PLACES.map((_, id) => { const u = UP[id], ways = NEXT[id].map((n) => bearing(u, UP[n])); let best = 0, v = -9; for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2, p = beside(u, a, 2.15), s = Math.min(...ways.map((w) => gapTo(w, a))) + Math.min(1, landAt(p)) * 0.35 - UP.reduce((n, q, j) => n + (j !== id && q.angleTo(p) * R < 1.9 ? 1 : 0), 0); if (s > v) { v = s; best = a; } } return { a: best, at: beside(u, best, 2.15), ways }; });
+/** the middle of the landmark that belongs to a named place */
+export const sightAt = (id: number) => LAYOUT[id].at;
+const UPSIZE = 1.5;
 
 function pill(name: string, fill: string, ink: string, glyph?: keyof typeof GLYPH) {
-  const c = document.createElement("canvas"), g = c.getContext("2d")!, f = `800 54px ${FONT}`; g.font = f; const pad = glyph ? 78 : 30, w = Math.ceil(g.measureText(name).width) + pad + 30; c.width = w + 12; c.height = 100; g.font = f; g.lineWidth = 6; g.strokeStyle = "#ffffff"; g.fillStyle = fill; g.beginPath(); g.roundRect(6, 6, w, 88, 28); g.fill(); g.stroke(); g.fillStyle = ink; g.textBaseline = "middle"; g.fillText(name, pad + 6, 54); if (glyph) { g.save(); g.translate(20, 22); g.scale(2.3, 2.3); g.fill(new Path2D(GLYPH[glyph]), "evenodd"); g.restore(); }
+  const c = document.createElement("canvas"), g = c.getContext("2d")!, f = `900 54px ${FONT}`; g.font = f; const pad = glyph ? 78 : 30, w = Math.ceil(g.measureText(name).width) + pad + 30; c.width = w + 12; c.height = 100; g.font = f; g.lineWidth = 8; g.strokeStyle = "#ffffff"; g.fillStyle = fill; g.beginPath(); g.roundRect(6, 6, w, 88, 44); g.fill(); g.stroke(); g.fillStyle = ink; g.textBaseline = "middle"; g.fillText(name, pad + 6, 54); if (glyph) { g.save(); g.translate(22, 22); g.scale(2.3, 2.3); g.fill(new Path2D(GLYPH[glyph]), "evenodd"); g.restore(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return { t, r: c.width / c.height };
 }
-/** The name board of a town: a wooden plank on two chains, or a cream one when its stamp is in the book */
-function board(name: string, o: { color: string; glyph?: keyof typeof GLYPH; done?: boolean }) {
-  const c = document.createElement("canvas"), g = c.getContext("2d")!, f = `900 66px ${FONT}`; g.font = f; const pad = o.glyph ? 98 : 40, w = Math.ceil(g.measureText(name).width) + pad + 40, H = 150; c.width = w + 16; c.height = H; const y = 26, h = 104;
-  g.strokeStyle = "#5b3a22"; g.lineWidth = 9; for (const x of [w * 0.16, w * 0.84]) { g.beginPath(); g.moveTo(x + 8, 0); g.lineTo(x + 8, y + 8); g.stroke(); } g.fillStyle = "rgba(40,24,14,.28)"; g.beginPath(); g.roundRect(8, y + 8, w, h, 22); g.fill();
-  g.fillStyle = o.done ? "#fff6e0" : "#8a5530"; g.strokeStyle = o.done ? "#c79a5a" : "#4f3019"; g.lineWidth = 8; g.beginPath(); g.roundRect(8, y, w, h, 22); g.fill(); g.save(); g.clip(); g.strokeStyle = o.done ? "rgba(160,120,60,.16)" : "rgba(60,32,14,.3)"; g.lineWidth = 3; for (const q of [0.3, 0.62]) { g.beginPath(); g.moveTo(0, y + h * q); g.bezierCurveTo(w * 0.3, y + h * q - 7, w * 0.6, y + h * q + 8, w + 16, y + h * q); g.stroke(); } g.restore(); g.stroke();
-  if (o.glyph) { g.fillStyle = o.color; g.beginPath(); g.arc(62, y + h / 2, 36, 0, 7); g.fill(); g.fillStyle = "#fff"; g.save(); g.translate(62 - 24, y + h / 2 - 24); g.scale(2, 2); g.fill(new Path2D(GLYPH[o.glyph]), "evenodd"); g.restore(); }
-  g.font = f; g.textBaseline = "middle"; g.lineJoin = "round"; g.fillStyle = o.done ? "#5b3a22" : "#fff6de"; if (!o.done) { g.strokeStyle = "#4f3019"; g.lineWidth = 9; g.strokeText(name, pad + 10, y + h / 2 + 5); } g.fillText(name, pad + 10, y + h / 2 + 5); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return { t, r: c.width / c.height };
+/** A white luggage label with the flag and the name; a plane or a ship on it = a port */
+function label(key: string, name: string) {
+  const c = document.createElement("canvas"), g = c.getContext("2d")!, f = `900 60px ${FONT}`, icon: [keyof typeof GLYPH, string] | null = AIRPORTS.includes(key) ? ["plane", KIND.airport.color] : SEAPORTS.includes(key) ? ["ferry", KIND.seaport.color] : null, flag = hasFlag(key); g.font = f; const pad = 34 + (flag ? 106 : 0) + (icon ? 84 : 0), w = Math.ceil(g.measureText(name).width) + pad + 34; c.width = w + 20; c.height = 128;
+  g.fillStyle = "rgba(40,52,58,.25)"; g.beginPath(); g.roundRect(10, 14, w, 106, 30); g.fill(); g.fillStyle = "#F7F3EA"; g.beginPath(); g.roundRect(10, 6, w, 106, 30); g.fill(); g.strokeStyle = icon ? icon[1] : key === "start" ? KIND.start.color : "#28343A"; g.lineWidth = 5; g.stroke(); let x = 34; if (flag) { g.drawImage(flagOf(key), x, 29, 90, 60); g.strokeStyle = "rgba(20,40,70,.35)"; g.lineWidth = 2; g.strokeRect(x, 29, 90, 60); x += 106; }
+  if (icon) { g.fillStyle = icon[1]; g.beginPath(); g.arc(x + 34, 59, 34, 0, 7); g.fill(); g.fillStyle = "#fff"; g.save(); g.translate(x + 10, 35); g.scale(2, 2); g.fill(new Path2D(GLYPH[icon[0]]), "evenodd"); g.restore(); x += 84; } g.font = f; g.textBaseline = "middle"; g.fillStyle = "#28343A"; g.fillText(name, x, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return { t, r: c.width / c.height };
 }
-const boards = (p: (typeof PLACES)[number]) => { const c = p.kind === "city", glyph = c ? ("city" as const) : p.kind === "start" ? ("start" as const) : undefined, color = KIND[p.kind].color; return [board(say(p.name), { color, glyph }), c ? board(say(p.name), { color: "#4d9a55", glyph, done: true }) : null] as const; };
-/** The mark over a local: gold with "!" when there is a quest, white with dots when there is only a chat */
-function bubble(quest: boolean) { const c = document.createElement("canvas"); c.width = 128; c.height = 144; const g = c.getContext("2d")!; g.lineWidth = 9; g.lineJoin = "round"; g.strokeStyle = quest ? "#7a4b00" : "#4a4458"; g.fillStyle = quest ? "#ffcb3d" : "#ffffff"; g.beginPath(); g.roundRect(10, 8, 108, 96, 34); g.moveTo(50, 104); g.lineTo(64, 134); g.lineTo(80, 104); g.stroke(); g.fill(); g.fillStyle = quest ? "#5b3500" : "#4a4458"; if (quest) { g.font = `900 92px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("!", 64, 62); } else for (const x of [38, 64, 90]) { g.beginPath(); g.arc(x, 56, 8.5, 0, 7); g.fill(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return { t, r: 128 / 144 }; }
-function sprite(p: { t: THREE.Texture; r: number }) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: p.t, transparent: true, toneMapped: false, depthTest: false, depthWrite: false, fog: false })); s.center.set(0.5, 0); s.renderOrder = 10; s.userData.r = p.r; s.frustumCulled = false; return s; }
+function sprite(p: { t: THREE.Texture; r: number }) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: p.t, transparent: true, toneMapped: false, depthTest: false, depthWrite: false })); s.center.set(0.5, 0); s.renderOrder = 10; s.userData.r = p.r; s.frustumCulled = false; return s; }
 
 export class BoardView {
-  group = new THREE.Group(); private stage: Stage; private t = 0; private slot: [THREE.InstancedMesh, THREE.InstancedMesh, number][] = []; private marks: { o: THREE.Mesh }[] = [];
-  private signs: { id: number; s: THREE.Sprite; at: THREE.Vector3; top: number; todo?: THREE.Texture; done?: THREE.Texture; toy: THREE.Object3D }[] = []; private hots = new Map<string, { g: THREE.Group; s: THREE.Sprite; k: number; on: boolean }>();
-  private chunks: { m: THREE.Mesh; x: number; z: number }[] = []; private rings: THREE.InstancedMesh; private pin = new THREE.Group(); private pinAt: THREE.Vector3 | null = null; private traffic: { o: THREE.Object3D; w: Way; sec: number; off: number; air: boolean }[] = []; private floats: THREE.Object3D[] = [];
+  group = new THREE.Group(); private stage: Stage; private t = 0; private slot: [THREE.InstancedMesh, THREE.InstancedMesh, number][] = []; private marks: THREE.Mesh[] = [];
+  private signs: { id: number; s: THREE.Sprite; at: THREE.Vector3; toy: THREE.Object3D; town: THREE.Object3D }[] = []; private hots = new Map<string, { g: THREE.Group; s: THREE.Sprite; k: number; on: boolean }>();
+  private rings: THREE.InstancedMesh; private traffic: { o: THREE.Object3D; w: Way; sec: number; off: number; big: number }[] = []; private folk: { m: THREE.Mesh; id: number; a: number; d: number; at: THREE.Vector3 }[] = []; private crowd: { m: THREE.InstancedMesh; list: { up: THREE.Vector3; a: number; d: number; s: number }[] }[] = [];
   constructor(stage: Stage) {
-    this.stage = stage; this.group.add(this.names.mesh); this.tiles(); this.roads(); this.places(); this.people(); this.moving(); this.clouds();
-    this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(0.62, 0.075, 8, 36).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }), 64); this.rings.count = 0; this.rings.frustumCulled = false; this.group.add(this.rings);
-    const k = new Kit(); k.add(new THREE.ConeGeometry(0.17, 0.34, 20).rotateX(Math.PI), "#ff3d6e", 0, 0.17, 0).ball(0.2, "#ff3d6e", 0, 0.42, 0).ball(0.09, "#ffffff", 0, 0.46, 0.14); this.pin.add(k.mesh()); this.pin.visible = false; this.group.add(this.pin); stage.scene.add(this.group); stage.every((dt) => this.update(dt));
+    this.stage = stage; this.tiles(); this.routes(); this.places(); this.people(); this.moving();
+    this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.1, 8, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }), 64); this.rings.count = 0; this.rings.frustumCulled = false; this.group.add(this.rings);
+    stage.scene.add(this.group); stage.every((dt) => this.update(dt));
   }
-  private names = new Names();
-  
-  /** Writes all names on the board again, after a change of language */
-  relabel() {
-    this.names.write();
-    const swap = (s: THREE.Sprite, p: { t: THREE.Texture; r: number }) => { s.material.map = p.t; s.material.needsUpdate = true; s.userData.r = p.r; };
-    for (const g of this.signs) { const p = BOARD[g.id].place!, was = g.done && g.s.material.map === g.done, [a, b] = boards(p); g.todo?.dispose(); g.done?.dispose(); g.todo = a.t; g.done = b?.t; swap(g.s, was && b ? b : a); }
-    for (const x of this.hots.values()) { x.s.material.map?.dispose(); swap(x.s, pill(say("HOT SPOT"), "#e02440", "#ffe9a8", "hot")); }
-  }
+  /** Writes all names again, after a change of language */
+  relabel() { const swap = (s: THREE.Sprite, p: { t: THREE.Texture; r: number }) => { s.material.map?.dispose(); s.material.map = p.t; s.material.needsUpdate = true; s.userData.r = p.r; }; for (const g of this.signs) { const p = BOARD[g.id].place!; swap(g.s, label(p.key, say(p.name))); } for (const x of this.hots.values()) swap(x.s, pill(say("HOT SPOT"), "#D4687C", "#ffffff", "hot")); }
+  /** Large discs that lie on the globe: a white rim, a colour and an icon */
   private tiles() {
     const by = new Map<SpaceKind, number[]>(); for (const s of BOARD) by.set(s.kind, [...(by.get(s.kind) ?? []), s.id]); const o = new THREE.Object3D();
     for (const [kind, ids] of by) {
-      const r = radius(kind), rim = new THREE.InstancedMesh(new THREE.LatheGeometry([[0, -THICK], [r * 0.88, -THICK], [r, -THICK * 0.55], [r, -THICK * 0.2], [r * 0.965, -0.012], [r * 0.93, 0]].map(([x, y]) => new THREE.Vector2(x, y)), kind === "city" || kind === "stop" || kind === "start" ? 36 : 26), vivid(new THREE.MeshStandardMaterial({ color: "#b8a27c", roughness: 0.9 }), 1), ids.length), tx = new THREE.CanvasTexture(drawStep(kind)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
-      const cap = new THREE.InstancedMesh(new THREE.CircleGeometry(r * 0.945, 32).rotateX(-Math.PI / 2).translate(0, 0.004, 0), vivid(new THREE.MeshStandardMaterial({ map: tx, roughness: 0.9, envMapIntensity: 0.2 }), 1.1), ids.length);
-      ids.forEach((id, i) => { o.position.copy(SPOT[id]); o.updateMatrix(); rim.setMatrixAt(i, o.matrix); cap.setMatrixAt(i, o.matrix); this.slot[id] = [rim, cap, i]; }); rim.castShadow = rim.receiveShadow = cap.receiveShadow = true; rim.frustumCulled = cap.frustumCulled = false; this.group.add(rim, cap);
+      const r = radius(ids[0]), h = TOP + 0.06, rim = new THREE.InstancedMesh(new THREE.LatheGeometry([[0, -h], [r, -h], [r, -0.05], [r * 0.985, -0.015], [r * 0.95, 0], [0, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 40), new THREE.MeshStandardMaterial({ color: "#F7F3EA", roughness: 0.7 }), ids.length), tx = new THREE.CanvasTexture(drawStep(kind, 256)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+      const cap = new THREE.InstancedMesh(new THREE.CircleGeometry(r * 0.97, 40).rotateX(-Math.PI / 2).translate(0, 0.008, 0), new THREE.MeshStandardMaterial({ map: tx, roughness: 0.86, envMapIntensity: 0.2 }), ids.length);
+      ids.forEach((id, i) => { put(o, UP[id], 0, TOP); o.updateMatrix(); rim.setMatrixAt(i, o.matrix); cap.setMatrixAt(i, o.matrix); this.slot[id] = [rim, cap, i]; }); rim.castShadow = rim.receiveShadow = cap.receiveShadow = true; rim.frustumCulled = cap.frustumCulled = false; this.group.add(rim, cap);
     }
   }
-  private roads() {
-    const cell = new Map<string, THREE.BufferGeometry[]>(), put = (g: THREE.BufferGeometry, p: THREE.Vector3) => { const k = Math.round(p.x / 9) + "," + Math.round(p.z / 9); g.deleteAttribute("uv"); cell.set(k, [...(cell.get(k) ?? []), g.index ? g.toNonIndexed() : g]); };
-    const run = (P: THREE.Vector3[], x0: number, x1: number, y0: number, y1: number, c: string) => { for (let i = 0; i < P.length - 1; i += 16) { const q = P.slice(i, i + 17); if (q.length > 1) put(strip(q, x0, x1, y0, y1, c), q[q.length >> 1]); } };
-    // streets of flat stones; over water they become wooden bridges with rails
-    const wood = new Set(bridgeParts().flat()), rnd = seeded(12); for (const P of roadLines()) { run(P, -0.36, 0.36, -0.08, 0.012, "#a8926c"); for (let i = 0; i < P.length - 1; i += 10) { const q = P.slice(i, i + 11); if (q.length > 1) put(stones(q, 0.34, 0.03, (p) => (wood.has(p) ? ["#b98a5a", "#a5774a", "#c4976a"][Math.floor(rnd() * 3)] : ["#d9c8a2", "#cbb88f", "#e2d3b2", "#c4b088"][Math.floor(rnd() * 4)]), (p) => wood.has(p)), q[q.length >> 1]); } }
-    for (const P of bridgeParts()) for (const s of [-1, 1]) { run(P, s * 0.36 - 0.025, s * 0.36 + 0.025, 0.2, 0.25, "#8a5a34"); for (let i = 0; i < P.length; i += 3) { const d = P[Math.min(P.length - 1, i + 1)].clone().sub(P[Math.max(0, i - 1)]), l = Math.hypot(d.x, d.z) || 1; put(paint(new THREE.BoxGeometry(0.06, 0.38, 0.06).translate(P[i].x - (d.z / l) * s * 0.36, P[i].y + 0.08, P[i].z + (d.x / l) * s * 0.36), "#7a4f2e"), P[i]); } }
-    // cottages, fields and the things beside the spaces go into the same pieces, so they cost no extra draw calls
-    for (const l of plan().lots) if (l.town < 0) { const k = new Kit(); cottage(k, l); put(k.mesh().geometry, new THREE.Vector3(l.x, 0, l.z)); } for (const p of plan().props) { const k = new Kit(); prop(k, BOARD[p.id].kind, p.id, p.x, p.z); put(k.mesh().geometry, new THREE.Vector3(p.x, 0, p.z)); }
-    for (const l of RAILS) for (let i = 0; i < l.length - 1; i++) { const P = track(l[i], l[i + 1]).slice(3, -3); for (let k = 2; k < P.length - 2; k += 2) { const d = P[k + 1].clone().sub(P[k - 1]); put(paint(new THREE.BoxGeometry(0.34, 0.04, 0.09).rotateY(Math.atan2(d.x, d.z)).translate(P[k].x, P[k].y, P[k].z), "#8a6248"), P[k]); } for (const s of [-1, 1]) run(P, s * 0.1 - 0.02, s * 0.1 + 0.02, 0.01, 0.06, "#5c6b86"); }
-    for (const [k, G] of cell) { const [x, z] = k.split(",").map((v) => Number(v) * 9), m = new THREE.Mesh(mergeGeometries(G), PAINT); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); this.chunks.push({ m, x, z }); }
-    const o = new THREE.Object3D(), leg = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.19, 1, 12), new THREE.MeshStandardMaterial({ color: "#8f7355", roughness: 0.85 }), PILLARS.length); PILLARS.forEach((p, i) => { const h = p.y - 0.12 + 0.4; o.position.set(p.x, p.y - 0.12 - h / 2, p.z); o.scale.set(1, h, 1); o.updateMatrix(); leg.setMatrixAt(i, o.matrix); }); leg.castShadow = leg.receiveShadow = true; leg.frustumCulled = false; this.group.add(leg);
-    for (const f of FERRIES) { const P = lane(f.a, f.b), w: Way = { len: P.length * 0.2, at: (t, q = new THREE.Vector3()) => { const u = t * (P.length - 1), i = Math.min(P.length - 2, Math.floor(u)); return q.copy(P[i]).lerp(P[i + 1], u - i); } }, L = P.reduce((n, p, i) => (i ? n + p.distanceTo(P[i - 1]) : 0), 0), d = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.02, 0.26), new THREE.MeshBasicMaterial({ color: "#eafcff", transparent: true, opacity: 0.85 }), Math.floor(L / 0.62)); for (let i = 0; i < d.count; i++) { drive(o, w, (i + 0.5) / d.count, true); o.scale.set(1, 1, 1); o.position.y = 0.05; o.updateMatrix(); d.setMatrixAt(i, o.matrix); } d.frustumCulled = false; this.group.add(d); }
+  /** White dotted lines between the spaces */
+  private routes() {
+    const M: THREE.Matrix4[] = [], o = new THREE.Object3D(); for (const p of PATHS) for (let i = 0; i < p.ids.length - 1; i++) { const a = p.ids[i], b = p.ids[i + 1], L = arc(UP[a], UP[b]), x = radius(a) + 0.16, y = L - radius(b) - 0.16, n = Math.max(1, Math.round((y - x) / 0.36)); for (let k = 0; k < n; k++) { put(o, slerp(UP[a], UP[b], (x + ((k + 0.5) / n) * (y - x)) / L), 0, 0.035); o.updateMatrix(); M.push(o.matrix.clone()); } }
+    const m = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.095, 0.105, 0.05, 12), new THREE.MeshStandardMaterial({ color: "#F7F3EA", roughness: 0.7, emissive: "#F7F3EA", emissiveIntensity: 0.18 }), M.length); M.forEach((x, i) => m.setMatrixAt(i, x)); m.receiveShadow = true; m.frustumCulled = false; this.group.add(m);
   }
   private places() {
     for (const p of PLACES) {
-      const id = placeId(p.key), at = site(id), toy = landmark(p.key); toy.position.copy(at); toy.scale.set(SPREAD, UPSIZE, SPREAD); toy.traverse((o) => (o.frustumCulled = false)); this.group.add(toy);
-      const [todo, done] = boards(p), s = sprite(todo); this.group.add(s); this.signs.push({ id, s, at, top: toy.userData.top * UPSIZE + 0.1, todo: todo.t, done: done?.t, toy });
-      { const T = plan(), t = PLACES.indexOf(p), c = SPOT[id], f = T.folk[t], ways = roadLines().flatMap((P) => P.filter((q) => { const d = Math.hypot(q.x - c.x, q.z - c.z); return d > 0.9 && d < 1.5; }).map((q): [number, number] => [q.x, q.z])), m = town(T.lots.filter((l) => l.town === t), c.x, c.y, c.z, REGION_OF[id], LAMPS(c.x, c.z, [...ways, [f.x, f.z]]), T.piers.find((q) => q.town === t)).mesh(); m.frustumCulled = false; this.group.add(m); this.towns.push({ m, x: c.x, z: c.z }); }
-      if (id === START) continue; const g = new THREE.Group(), beam = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.52, 3.2, 28, 1, true).translate(0, 1.6, 0), new THREE.MeshBasicMaterial({ color: "#ffb43c", transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, alphaMap: fade() })), h = sprite(pill(say("HOT SPOT"), "#e02440", "#ffe9a8", "hot")); beam.frustumCulled = false; g.add(beam); g.position.copy(SPOT[id]); g.visible = h.visible = false; this.group.add(g, h); this.hots.set(p.key, { g, s: h, k: 0, on: false });
+      const id = placeId(p.key), L = LAYOUT[id], face = bearing(L.at, UP[id]), toy = landmark(p.toy); put(toy, L.at, face, 0.12); toy.scale.setScalar(UPSIZE); toy.traverse((o) => (o.frustumCulled = false)); this.group.add(toy); const s = sprite(label(p.key, say(p.name))); this.group.add(s);
+      // houses in a half circle behind and beside the landmark, never on a road or a disc
+      const k = new Kit(), rnd = seeded(id * 91 + 5), region = REGION_OF[id], town = new THREE.Group(), used: THREE.Vector3[] = [], kinds: Build[] = ["house", "shop", "house", "tall", "stall", "house"]; put(town, UP[id], 0); const inv = town.quaternion.clone().invert();
+      for (let i = 0; i < 80 && used.length < 4; i++) { const a = L.a + (rnd() - 0.5) * 3.6, d = 1.75 + rnd() * 2.1, u = beside(UP[id], a, d), r = 0.42; if (landAt(u) < 0.62 || u.angleTo(L.at) * R < 1.25 + r || used.some((q) => q.angleTo(u) * R < 0.95) || UP.some((q, j) => q.angleTo(u) * R < radius(j) + r + 0.1) || L.ways.some((w) => gapTo(w, a) * d < 0.62)) continue; const n = used.length, b = building({ x: 0, z: 0, r: 0.38 + rnd() * 0.08, h: 0.85 + rnd() * 0.35, ry: 0, kind: kinds[n], region, town: id, seed: id * 31 + n * 7 }); used.push(u); const o = put(new THREE.Object3D(), u, bearing(u, UP[id]) + (rnd() - 0.5) * 0.5), q = inv.clone().multiply(o.quaternion), at = o.position.clone().sub(town.position).applyQuaternion(inv); const g = b.mesh().geometry; g.applyMatrix4(new THREE.Matrix4().compose(at, q, new THREE.Vector3(1.12, 1.12, 1.12))); (k as unknown as { parts: THREE.BufferGeometry[] }).parts.push(g); }
+      if (!k.empty) { const m = k.mesh(true); m.frustumCulled = false; town.add(m); } this.group.add(town); this.signs.push({ id, s, at: L.at.clone().multiplyScalar(R + 0.12 + (toy.userData.top as number) * UPSIZE + 0.12), toy, town });
+      if (p.kind === "country") { const g = new THREE.Group(), ring = new THREE.Mesh(new THREE.TorusGeometry(1.13, 0.1, 10, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#D4687C", toneMapped: false })), pole = new Kit(); for (const s of [-1, 1]) { pole.cyl(0.035, 0.045, 1.5, "#8B6248", s * 0.98, -0.1, 0, 8).ball(0.075, "#E5A34D", s * 0.98, 1.44, 0); for (let i = 0; i < 4; i++) pole.box(0.13, 0.34, 0.03, i % 2 ? "#F7F3EA" : "#D4687C", s * (0.9 - i * 0.13), 1.0, 0); } const flags = pole.mesh(); flags.frustumCulled = false; g.add(ring, flags); put(g, UP[id], L.a, TOP); g.visible = false; const hs = sprite(pill(say("HOT SPOT"), "#D4687C", "#ffffff", "hot")); hs.visible = false; hs.renderOrder = 11; this.group.add(g, hs); this.hots.set(p.key, { g, s: hs, k: 0, on: false }); }
     }
   }
-  private towns: { m: THREE.Mesh; x: number; z: number }[] = []; private folk: { id: number; region: RegionKey; at: THREE.Vector3; s: THREE.Sprite; g: THREE.Group | null; b: THREE.Mesh | null }[] = []; private stone = new Map<RegionKey, THREE.BufferGeometry>(); private kin = new Map<RegionKey, THREE.Group>(); private crowd: THREE.InstancedMesh[] = []; private mk!: { quest: ReturnType<typeof bubble>; chat: ReturnType<typeof bubble> };
-  /** Where the active traveler stands: the local there turns round and waves */
-  guest: { id: number; at: THREE.Vector3 } | null = null;
-  /** The locals, one in the square of every town, and the people of the town */
+  /** The locals beside the disc, and people who stroll near the houses */
   private people() {
-    this.mk = { quest: bubble(true), chat: bubble(false) }; for (const f of plan().folk) { const s = sprite(this.mk.chat), at = new THREE.Vector3(f.x, SPOT[f.id].y - 0.05, f.z); s.renderOrder = 9; this.group.add(s); this.folk.push({ id: f.id, region: REGION_OF[f.id], at, s, g: null, b: null }); }
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), n = Math.ceil(plan().walks.length / 6) + 1; for (let i = 0; i < 6; i++) { const m = new THREE.InstancedMesh(villager(i), mat, n); m.castShadow = true; m.frustumCulled = false; this.group.add(m); this.crowd.push(m); }
+    const stone = new Map<string, THREE.BufferGeometry>(); for (const p of PLACES) { const id = placeId(p.key), L = LAYOUT[id], rg = REGION_OF[id]; let q = stone.get(rg); if (!q) stone.set(rg, (q = statue(makeTraveler(0, localLook(localIn(rg)))).geometry)); const side = [0.62, -0.62, 0.85, -0.85].find((s) => L.ways.every((w) => gapTo(w, L.a + s) * 1.5 > 0.45)) ?? 0.62, at = beside(UP[id], L.a + side, 1.5), m = new THREE.Mesh(q, BODY); m.castShadow = true; outline(m); m.traverse((o) => (o.frustumCulled = false)); m.scale.setScalar(1.3); this.group.add(m); this.folk.push({ m, id, a: bearing(at, UP[id]), d: 0, at }); }
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), rnd = seeded(3); for (let i = 0; i < 6; i++) { const list: { up: THREE.Vector3; a: number; d: number; s: number }[] = []; PLACES.forEach((_, id) => { if ((id + i) % 2) return; const L = LAYOUT[id]; for (let n = 0; n < 12; n++) { const a = L.a + (rnd() - 0.5) * 2.6, d = 1.5 + rnd() * 1.6, u = beside(UP[id], a, d); if (landAt(u) < 0.62 || u.angleTo(L.at) * R < 1.3 || UP.some((q, j) => q.angleTo(u) * R < radius(j) + 0.25)) continue; list.push({ up: u, a: rnd() * 6.3, d: 0.35 + rnd() * 0.3, s: rnd() * 10 }); break; } }); const m = new THREE.InstancedMesh(villager(i), mat, Math.max(1, list.length)); m.castShadow = true; m.frustumCulled = false; this.group.add(m); this.crowd.push({ m, list }); }
   }
-  /** Regions whose local has a quest to give or to finish */
-  news(regions: string[]) { for (const f of this.folk) { const m = regions.includes(f.region) ? this.mk.quest.t : this.mk.chat.t; if (f.s.material.map !== m) { f.s.material.map = m; f.s.material.needsUpdate = true; } } }
-  folkAt(id: number) { return this.folk.find((f) => f.id === id)?.at ?? null; }
-  private live(dt: number) {
-    const st = this.stage, D = st.dist, T = this.t, near = !st.mapMode && D < 26; let made = false;
-    for (const f of this.folk) {
-      const d = Math.hypot(f.at.x - st.focus.x, f.at.z - st.focus.z), on = near && st.sees(f.at.x, 0.6, f.at.z, 0.9); const here = this.guest?.id === f.id; if (on && (here ? !f.g : !f.b) && !made) { made = true; let k = this.kin.get(f.region); if (!k) this.kin.set(f.region, (k = makeTraveler(0, localLook(localIn(f.region))))); let m: THREE.Object3D; if (here) m = f.g = twin(k); else { let q = this.stone.get(f.region); if (!q) this.stone.set(f.region, (q = statue(k).geometry)); m = f.b = new THREE.Mesh(q, BODY); f.b.castShadow = f.b.receiveShadow = true; } outline(m); m.position.copy(f.at); m.scale.setScalar(1.3); m.traverse((o) => (o.frustumCulled = false)); m.rotation.y = f.at.x > SPOT[f.id].x ? -0.5 : 0.5; this.group.add(m); }
-      if (f.b) { f.b.visible = on && !(here && f.g); const y = f.at.x > SPOT[f.id].x ? -0.4 : 0.4; if (f.b.visible) { f.b.rotation.set(0, y + Math.sin(T * 0.5 + f.id) * 0.25, Math.sin(T * 1.6 + f.id) * 0.025); f.b.position.y = f.at.y + Math.abs(Math.sin(T * 1.6 + f.id)) * 0.015; } }
-      if (f.g) { f.g.visible = on && here; if (on && here) { const l = limbs(f.g), z = f.id * 1.7, want = here ? Math.atan2(this.guest!.at.x - f.at.x, this.guest!.at.z - f.at.z) * 0.55 : f.at.x > SPOT[f.id].x ? -0.4 : 0.4, w = here ? 1 : Math.max(0, Math.sin(T * 0.5 + z)) ** 6, a = l.arms[1]; f.g.rotation.y += (want - f.g.rotation.y) * Math.min(1, dt * 4); l.inner.position.y = Math.abs(Math.sin(T * 1.6 + z)) * 0.012; l.head.rotation.z = Math.sin(T * 0.9 + z) * 0.06; a.rotation.z += (l.rest + w * (2.35 + Math.sin(T * 9) * 0.22) - a.rotation.z) * Math.min(1, dt * 9); l.lids.visible = (T + z) % 3.7 < 0.13; } }
-      const h = (D * 34) / st.f, a = near && this.signsOn ? Math.max(0, Math.min(1, (D * 0.85 - d) / (D * 0.25))) : 0; f.s.visible = a > 0.02; f.s.material.opacity = a; f.s.position.copy(f.at); f.s.position.y += 1.42 + Math.abs(Math.sin(T * 2.2 + f.id)) * 0.08; f.s.scale.set(h * f.s.userData.r, h, 1);
-    }
-    const n = [0, 0, 0, 0, 0, 0], o = new THREE.Object3D(); if (near) plan().walks.forEach((w, i) => { const k = i % 6; if (!st.sees(w.a[0], 0.4, w.a[1], 1)) return; const q = (T * 0.045 + (w.seed % 100) / 100) % 1, u = q < 0.35 ? q / 0.35 : q < 0.5 ? 1 : q < 0.85 ? 1 - (q - 0.5) / 0.35 : 0, go = q < 0.35 || (q >= 0.5 && q < 0.85), dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], x = w.a[0] + dx * u, z = w.a[1] + dz * u, back = q >= 0.5; o.position.set(x, height(x, z) + (go ? Math.abs(Math.sin(T * 7 + i)) * 0.045 : 0), z); o.rotation.set(0, go ? Math.atan2(back ? -dx : dx, back ? -dz : dz) : Math.sin(T * 0.4 + i) * 0.5, go ? Math.sin(T * 7 + i) * 0.06 : 0); o.scale.setScalar(1.12); o.updateMatrix(); this.crowd[k].setMatrixAt(n[k]++, o.matrix); }); this.crowd.forEach((m, k) => { m.count = n[k]; m.visible = n[k] > 0; m.instanceMatrix.needsUpdate = true; });
+  private live() {
+    const T = this.t, st = this.stage, o = new THREE.Object3D(), near = st.dist < 34; for (const f of this.folk) { f.m.visible = near && st.sees(SPOT[f.id], 2); if (f.m.visible) { put(f.m, f.at, f.a + Math.sin(T * 0.5 + f.id) * 0.25, 0.02 + Math.abs(Math.sin(T * 1.6 + f.id)) * 0.03); } }
+    for (const c of this.crowd) { let n = 0; if (near) for (const w of c.list) { if (!st.sees(w.up.clone().multiplyScalar(R), 1)) continue; const q = (T * 0.05 + w.s) % 1, go = q < 0.3 || (q > 0.5 && q < 0.8), u = q < 0.3 ? q / 0.3 : q < 0.5 ? 1 : q < 0.8 ? 1 - (q - 0.5) / 0.3 : 0; put(o, beside(w.up, w.a, w.d * u), w.a + (q >= 0.5 ? Math.PI : 0) + (go ? 0 : Math.sin(T * 0.4 + w.s) * 0.5), go ? Math.abs(Math.sin(T * 7 + w.s)) * 0.045 : 0); o.scale.setScalar(1.08); o.updateMatrix(); c.m.setMatrixAt(n++, o.matrix); } c.m.count = n; c.m.visible = n > 0; c.m.instanceMatrix.needsUpdate = true; }
   }
-  /** Trains, ships and planes that belong to the scenery */
-  private moving() {
-    const add = (mode: Mode, a: string, b: string, off: number) => { const w = rideWay(mode, placeId(a), placeId(b)), o = vehicle(mode); o.scale.setScalar(mode === "plane" ? 0.62 : 0.78); this.group.add(o); this.traffic.push({ o, w, sec: w.len / (mode === "plane" ? 1.5 : mode === "train" ? 1.1 : 0.55), off, air: mode === "plane" }); };
-    add("train", "madrid", "beijing", 0.2); add("train", "cairo", "capetown", 0.5); add("train", "newyork", "losangeles", 0.7); add("train", "perth", "cairns", 0.4); add("ferry", "start", "newyork", 0.3); add("ferry", "dakar", "rio", 0.6); add("ferry", "manila", "tokyo", 0.1); add("ferry", "perth", "capetown", 0.5); add("ferry", "honolulu", "losangeles", 0.8); add("plane", "tokyo", "paris", 0.1); add("plane", "rio", "dubai", 0.6); add("plane", "sydney", "losangeles", 0.35);
-    for (const p of PLACES) if (p.modes.includes("balloon")) { const id = placeId(p.key), a = SPOT[id], s = site(id), o = vehicle("balloon"), d = a.clone().sub(s).setY(0).normalize(), q = new THREE.Vector3(-d.z, 0, d.x); o.scale.setScalar(0.62); o.position.copy(s).addScaledVector(q, 1.5).addScaledVector(d, -0.4); o.position.y = Math.max(o.position.y, Math.max(0, groundAt(...lonlat(o.position.x, o.position.z)))) + 0.55; o.userData.y = o.position.y; this.group.add(o); this.floats.push(o); }
-  }
-  private clouds() {
-    const n = this.stage.lite ? 40 : 60, m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1, emissive: "#bfd8ea", emissiveIntensity: 0.35 }), n * 4), o = new THREE.Object3D(), r = seeded(5); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, x = Math.cos(a) * (43 + r() * 9), z = -3 + Math.sin(a) * (24 + r() * 7), s = 1.1 + r() * 1.3; for (let j = 0; j < 4; j++) { o.position.set(x + (j - 1.5) * s * 0.95, 1.1 + (j % 3 ? 0.5 * s : 0) + r() * 0.3, z + (r() - 0.5) * s); o.scale.set(s, s * 0.62, s * 0.8); o.updateMatrix(); m.setMatrixAt(i * 4 + j, o.matrix); } } m.frustumCulled = false; this.group.add(m);
-  }
-  /** k = 0..1: the tile dips under a landing */
-  bump(id: number, k: number) { const [a, b, i] = this.slot[id], m = new THREE.Matrix4().makeTranslation(SPOT[id].x, SPOT[id].y - k * 0.09, SPOT[id].z); for (const x of [a, b]) { x.setMatrixAt(i, m); x.instanceMatrix.needsUpdate = true; } }
-  /** City signs: orange while the stamp is missing, white once it is collected */
-  needs(stamps: string[]) { for (const g of this.signs) if (g.done) { const m = g.s.material, t = stamps.includes(BOARD[g.id].place!.key) ? g.done : g.todo!; if (m.map !== t) { m.map = t; m.needsUpdate = true; } } }
-  /** Marks the best next stamp */
-  target(id: number | null) { this.pinAt = id === null ? null : SPOT[id]; this.pin.visible = id !== null; }
+  /** Ships and planes that belong to the scenery */
+  private moving() { const add = (mode: Mode, a: string, b: string, off: number, big: number) => { const w = way(UP[placeId(a)], UP[placeId(b)], mode === "plane" ? 3 : 0, mode === "plane" ? 1.8 : 0.02), o = vehicle(mode); o.scale.setScalar(big); this.group.add(o); this.traffic.push({ o, w, sec: w.len / (mode === "plane" ? 1.5 : 0.5), off, big }); }; add("plane", "france", "hongkong", 0.2, 0.7); add("plane", "usa", "brazil", 0.5, 0.7); add("plane", "start", "newzealand", 0.8, 0.7); add("ferry", "southafrica", "newzealand", 0.3, 0.8); add("ferry", "panama", "newzealand", 0.6, 0.8); }
+  /** The icons on the discs always stand upright for whoever looks at them */
+  private way = new THREE.Vector3(); private seat(o: THREE.Object3D, id: number, dip = 0) { o.position.copy(UP[id]).multiplyScalar(R + TOP - dip); return upright(UP[id], flat(this.stage.f.clone(), UP[id]).negate(), o.quaternion); }
+  private turnCaps() { const f = this.stage.f; if (this.way.dot(f) > 0.9997) return; this.way.copy(f); const o = new THREE.Object3D(); this.slot.forEach(([, cap, i], id) => { if (Math.abs(UP[id].dot(f)) > 0.999) return; this.seat(o, id); o.updateMatrix(); cap.setMatrixAt(i, o.matrix); cap.instanceMatrix.needsUpdate = true; }); }
+  /** parts of the window where no name may stand: the panels */
+  avoid: () => number[][] = () => [];
+  /** k = 0..1: the disc dips under a landing */
+  bump(id: number, k: number) { const [a, b, i] = this.slot[id], o = new THREE.Object3D(); this.seat(o, id, k * 0.09); o.updateMatrix(); for (const x of [a, b]) { x.setMatrixAt(i, o.matrix); x.instanceMatrix.needsUpdate = true; } }
   hot(keys: string[]) { for (const [k, h] of this.hots) h.on = keys.includes(k); }
   /** Rings on the spaces a move can end on */
-  ends(ids: number[], color = "#ffffff") { this.rings.count = Math.min(64, ids.length); (this.rings.material as THREE.MeshBasicMaterial).color.set(color); this.ringIds = ids.slice(0, 64); this.turnRings(); } private ringIds: number[] = [];
-  private turnRings() { const o = new THREE.Object3D(); this.ringIds.forEach((id, i) => { o.position.copy(SPOT[id]); o.position.y += 0.08; o.scale.setScalar((radius(BOARD[id].kind) / 0.54) * (1 + Math.sin(this.t * 5) * 0.05) * 1.12); o.updateMatrix(); this.rings.setMatrixAt(i, o.matrix); }); this.rings.instanceMatrix.needsUpdate = true; }
-  /** Coloured lines on the map: roads at a fork, or the way of a ride */
-  roadsTo(list: { ids: number[]; color: string }[]) { this.unmark(); for (const l of list) this.mark(trail(walkWay(l.ids), l.color, 0.1)); }
-  rideTo(mode: Mode, from: number, to: string[]) { this.unmark(); for (const k of to) this.mark(trail(rideWay(mode, from, placeId(k)), MODE[mode].color, 0.09, true, 0.2)); }
-  unmark() { for (const { o } of this.marks) { this.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); } this.marks = []; }
-  private mark(o: THREE.Mesh) { this.group.add(o); this.marks.push({ o }); }
+  ends(ids: number[], colors: string[] | string = "#ffffff") { this.ringIds = ids.slice(0, 64); this.rings.count = this.ringIds.length; const c = new THREE.Color(); this.ringIds.forEach((_, i) => this.rings.setColorAt(i, c.set(typeof colors === "string" ? colors : colors[i % colors.length]))); if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true; this.turnRings(); } private ringIds: number[] = [];
+  private turnRings() { const o = new THREE.Object3D(); this.ringIds.forEach((id, i) => { put(o, UP[id], 0, TOP + 0.04); o.scale.setScalar(radius(id) * (1.07 + Math.sin(this.t * 5) * 0.05)); o.updateMatrix(); this.rings.setMatrixAt(i, o.matrix); }); this.rings.instanceMatrix.needsUpdate = true; }
+  /** Glowing dots along every road that can be taken */
+  roadsTo(list: { ids: number[]; color: string }[]) { this.unmark(); for (const l of list) this.mark(dots(through(l.ids), l.color)); }
+  /** Air and sea lines, on the map of the globe */
+  links(on: boolean) { if (on && !this.net.length) { for (const [K, m] of [[AIRPORTS, "plane"], [SEAPORTS, "ferry"]] as [string[], Mode][]) for (let i = 0; i < 3; i++) this.net.push(dots(way(UP[placeId(K[i])], UP[placeId(K[(i + 1) % 3])], 2.2), MODE[m].color, 0.13, 0.6)); this.group.add(...this.net); } for (const m of this.net) m.visible = on; } private net: THREE.Mesh[] = [];
+  rideTo(mode: Mode, from: number, to: string[]) { this.unmark(); for (const k of to) this.mark(dots(rideWay(mode, from, placeId(k)), MODE[mode].color, 0.13, 0.5)); }
+  unmark() { for (const o of this.marks) { this.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); } this.marks = []; }
+  private mark(o: THREE.Mesh) { this.group.add(o); this.marks.push(o); }
   signsOn = true;
   private update(dt: number) {
-    this.t += dt; this.names.strength(this.stage.mapMode ? 1 : 0); this.live(dt); for (const c of this.towns) c.m.visible = this.stage.sees(c.x, 0.8, c.z, 5.2); const T = this.t, st = this.stage, D = st.dist; for (const { o } of this.marks) (o.material as THREE.ShaderMaterial).uniforms.time.value = T; if (this.ringIds.length) this.turnRings();
-    for (const c of this.chunks) c.m.visible = st.sees(c.x, 0.5, c.z, 7.5); for (const r of this.traffic) { const u = (T / r.sec + r.off * 2) % 2, back = u > 1, t = 0.03 + (back ? 2 - u : u) * 0.94, w: Way = back ? { len: r.w.len, at: (x, o) => r.w.at(1 - x, o) } : r.w; drive(r.o, w, back ? 1 - t : t); const e = Math.min(1, Math.min(t - 0.03, 0.97 - t) * 14); r.o.scale.setScalar(Math.max(0.001, (r.air ? 0.62 : 0.78) * e)); }
-    this.floats.forEach((o, i) => { o.position.y = o.userData.y + Math.sin(T * 0.9 + i) * 0.12; o.rotation.y = T * 0.15 + i; });
-    if (this.pinAt) { this.pin.position.copy(this.pinAt); this.pin.position.y += 2 + Math.abs(Math.sin(T * 2.6)) * 0.25; this.pin.rotation.y = Math.sin(T) * 0.4; this.pin.scale.setScalar(Math.max(1, D * 0.045)); }
-    // signs keep a readable size; far ones step back so the picture stays calm
-    const h = (D * (st.mapMode ? 34 : 50)) / st.f, up = new THREE.Vector3().setFromMatrixColumn(st.camera.matrixWorld, 1); for (const g of this.signs) { g.toy.visible = st.sees(g.at.x, 1, g.at.z, 2.4); const d = Math.hypot(g.at.x - st.focus.x, g.at.z - st.focus.z), a = !this.signsOn ? 0 : st.mapMode ? 1 : Math.max(0, Math.min(1, (D * 0.8 - d) / (D * 0.2))), hot = this.hots.get(BOARD[g.id].place!.key); g.s.visible = a > 0.02; g.s.material.opacity = a; g.s.scale.set(h * g.s.userData.r, h, 1); g.s.position.copy(g.at); g.s.position.y += g.top; const s = g.todo && g.s.material.map === g.done ? 0.86 : 1; g.s.scale.multiplyScalar(s);
-      if (hot) { hot.k += ((hot.on ? 1 : 0) - hot.k) * Math.min(1, dt * 5); hot.g.visible = hot.k > 0.02; hot.s.visible = hot.k > 0.02 && a > 0.02; hot.g.scale.set(1, hot.k * (1 + Math.sin(T * 2.4) * 0.06), 1); hot.s.material.opacity = hot.k * a; hot.s.scale.set(h * hot.s.userData.r * 0.56, h * 0.56, 1); hot.s.position.copy(g.s.position).addScaledVector(up, h * 0.98); } }
-    if (st.mapMode && this.signsOn) { // on the wide map a name never covers another one; stamps, START and hot spots come first
-      const px = (h * st.f) / D, taken: number[][] = [], rank = (g: (typeof this.signs)[number]) => (this.hots.get(BOARD[g.id].place!.key)?.on ? 0 : g.todo || BOARD[g.id].kind === "start" ? 1 : 2);
-      for (const g of [...this.signs].sort((a, b) => rank(a) - rank(b) || a.id - b.id)) { const [x, y] = st.screen(g.s.position), w = (px * g.s.userData.r) / 2, hot = rank(g) === 0, box = [x - w, y - px * (hot ? 1.5 : 0.5), x + w, y + px * 0.5]; if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) { g.s.visible = false; } else taken.push(box); }
+    if (this.stage.hidden()) { this.t += dt; return; } this.t += dt; const T = this.t, st = this.stage, D = st.dist; this.live(); this.turnCaps(); for (const o of [...this.marks, ...this.net]) (o.material as THREE.ShaderMaterial).uniforms.time.value = T; if (this.ringIds.length) this.turnRings();
+    for (const r of this.traffic) { const u = (T / r.sec + r.off * 2) % 2, back = u > 1, t = 0.03 + (back ? 2 - u : u) * 0.94, w: Way = back ? { len: r.w.len, at: (x, o) => r.w.at(1 - x, o) } : r.w; drive(r.o, w, back ? 1 - t : t); r.o.scale.setScalar(Math.max(0.001, r.big * Math.min(1, Math.min(t - 0.03, 0.97 - t) * 14))); r.o.visible = st.sees(r.o.position, 1); }
+    // names keep a readable size and go down behind the horizon with their place
+    const up = new THREE.Vector3().setFromMatrixColumn(st.camera.matrixWorld, 1), taken: number[][] = this.avoid(), small = innerWidth < 700, px = st.mapMode ? (small ? 24 : 32) : small ? 32 : 42, rank = (id: number) => (this.hots.get(BOARD[id].place!.key)?.on ? 0 : BOARD[id].kind === "start" ? 1 : BOARD[id].kind === "country" ? 3 : 2), list = this.signs.map((g) => { const on = st.sees(SPOT[g.id], 2.6); g.toy.visible = g.town.visible = on; const top = this.signsOn && st.sees(g.at, 0.2), d = st.camera.position.distanceTo(g.at); return { g, top, d }; }).sort((a, b) => rank(a.g.id) - rank(b.g.id) || a.d - b.d);
+    for (const { g, top, d } of list) {
+      const far = 1 / Math.max(1, Math.sqrt(d / Math.max(9, D))), h = (d * px * far) / st.focal, hot = this.hots.get(BOARD[g.id].place!.key); let ok = top; if (ok) { const [x, y] = st.screen(g.at), H = px * far, w = (H * g.s.userData.r) / 2, box = [x - w, y - H * (hot?.on ? 1.8 : 1), x + w, y]; if (box[0] < 4 || box[2] > innerWidth - 4 || box[1] < 4 || box[3] > innerHeight || taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) ok = false; else taken.push(box); }
+      g.s.visible = ok; g.s.scale.set(h * g.s.userData.r, h, 1); g.s.position.copy(g.at); if (hot) { hot.k += ((hot.on ? 1 : 0) - hot.k) * Math.min(1, dt * 5); hot.g.visible = hot.k > 0.02 && st.sees(SPOT[g.id], 3.5); hot.g.scale.set(1, Math.max(0.01, hot.k * (1 + Math.sin(T * 2.4) * 0.06)), 1); hot.s.visible = hot.k > 0.02 && ok; hot.s.material.opacity = hot.k; hot.s.scale.set(h * hot.s.userData.r * 0.8, h * 0.8, 1); hot.s.position.copy(g.at).addScaledVector(up, h * 1.0); }
     }
   }
 }
-function paint(g: THREE.BufferGeometry, c: string) { const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.setAttribute("color", new THREE.BufferAttribute(a, 3)); return g; }
-let fadeMap: THREE.CanvasTexture | null = null;
-function fade() { if (fadeMap) return fadeMap; const c = document.createElement("canvas"); c.width = 4; c.height = 64; const g = c.getContext("2d")!, q = g.createLinearGradient(0, 0, 0, 64); q.addColorStop(0, "#000"); q.addColorStop(1, "#fff"); g.fillStyle = q; g.fillRect(0, 0, 4, 64); return (fadeMap = new THREE.CanvasTexture(c)); }
+export const rideWay = (mode: Mode, from: number, to: number): Way => { const L = arc(UP[from], UP[to]); return way(UP[from], UP[to], mode === "ferry" ? 0 : Math.min(4.5, 1.2 + L * 0.13), TOP); };
+/** Puts a vehicle on its way, upright on the globe, nose first */
+export function drive(o: THREE.Object3D, w: Way, t: number) { const a = w.at(Math.max(0, t - 0.006)), d = w.at(Math.min(1, t + 0.006)).sub(a); w.at(t, o.position); if (d.lengthSq() < 1e-9) return; d.normalize(); const up = flat(o.position.clone().normalize(), d); upright(up, d, o.quaternion); }

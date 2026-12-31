@@ -2,41 +2,27 @@ import { PLACES } from "./world.ts";
 
 /* One place a day to discover. It has no effect on the game. Every place comes round again within DAILY.length days, so nothing can be missed for good. */
 export const FACTS: Record<string, string> = {
-  paris: "The Eiffel Tower grows by several centimeters in summer, because warm iron expands.",
-  cairo: "The Great Pyramid of Giza was the tallest building in the world for more than 3,800 years.",
-  tokyo: "Tokyo began as a fishing village called Edo.",
-  sydney: "The roof of the Sydney Opera House is covered with more than one million tiles.",
-  rio: "The name Rio de Janeiro means \"River of January\".",
-  newyork: "The Statue of Liberty was a gift from the people of France.",
-  madrid: "Madrid is one of the highest capital cities in Europe, about 650 meters above the sea.",
-  reykjavik: "Most homes in Reykjavik are heated with hot water from under the ground.",
-  athens: "The first modern Olympic Games were held in Athens in 1896.",
-  moscow: "Saint Basil's Cathedral has domes in many colors, and no two look the same.",
-  dakar: "Dakar stands on the westernmost point of mainland Africa.",
-  nairobi: "Nairobi has a national park with wild lions right next to the city.",
-  capetown: "Wild penguins live on a beach near Cape Town.",
-  dubai: "The Burj Khalifa in Dubai is 828 meters tall.",
-  mumbai: "Mumbai was once seven separate islands.",
-  kathmandu: "Nepal has the only national flag that is not a rectangle.",
-  baikal: "Lake Baikal is the deepest lake in the world.",
-  beijing: "The Forbidden City in Beijing was home to emperors for about 500 years.",
-  bangkok: "The full ceremonial name of Bangkok is one of the longest place names in the world.",
-  singapore: "Singapore is a city, an island and a country at the same time.",
-  manila: "The Philippines, the country around Manila, has more than 7,000 islands.",
-  cairns: "Cairns is a gateway to the Great Barrier Reef, the largest coral reef system in the world.",
-  perth: "The quokka, a small animal that seems to smile, lives on an island near Perth.",
-  auckland: "Auckland is built on a field of about 50 volcanoes.",
-  anchorage: "Around midsummer, Anchorage has more than 19 hours of daylight.",
-  vancouver: "Stanley Park in Vancouver is larger than Central Park in New York.",
-  losangeles: "The Hollywood Sign first read \"Hollywoodland\".",
-  honolulu: "Surfing has been part of life in Hawaii for hundreds of years.",
-  mexico: "Mexico City was built on the site of an Aztec city that stood on an island in a lake.",
-  havana: "Many cars from the 1950s still drive through the streets of Havana.",
-  lima: "It hardly ever rains in Lima, although the city lies by the sea.",
-  buenosaires: "The tango was born around Buenos Aires and Montevideo.",
+  france: "The Eiffel Tower grows about 15 cm in summer, because the iron gets warm.",
+  spain: "Spain has more than 40 World Heritage sites.",
+  greece: "Greece has thousands of islands. People live on only about 200 of them.",
+  egypt: "The Great Pyramid was the tallest building in the world for more than 3,800 years.",
+  kenya: "Nairobi in Kenya has a national park with lions and giraffes right next to the city.",
+  india: "The number zero as we use it today was first written about in India.",
+  thailand: "The full name of Bangkok, the capital of Thailand, is one of the longest place names in the world.",
+  china: "The Great Wall is not one wall but many, built over some 2,000 years.",
+  australia: "The Great Barrier Reef in Australia is the largest coral reef system in the world.",
+  usa: "The Statue of Liberty was a present from France.",
+  peru: "The potato comes from the Andes. Peru grows thousands of kinds.",
+  brazil: "Brazil shares a border with almost every country in South America. Only Chile and Ecuador have none.",
+  finland: "Finland has more saunas than cars, people like to say. There are about three million of them.",
+  westcoast: "The Hollywood Sign first read \"Hollywoodland\".",
+  hongkong: "Hong Kong has more skyscrapers than any other city in the world.",
+  panama: "A ship going through the Panama Canal is lifted 26 meters above the sea and lowered again.",
+  newzealand: "In 1893 New Zealand became the first country where women could vote for parliament.",
+  southafrica: "South Africa has twelve official languages, and one of them is a sign language.",
 };
 export const DAILY = PLACES.filter((p) => p.kind !== "start").map((p) => p.key);
 /** Calendar days on the player's own clock */
 export const dayNumber = (d: Date) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
-/** 13 and 32 share no factor, so 32 days in a row are 32 different places */
-export const dailyPlace = (day: number) => DAILY[(((day * 13) % DAILY.length) + DAILY.length) % DAILY.length];
+/** 7 and 18 share no factor, so 18 days in a row are 18 different places */
+export const dailyPlace = (day: number) => DAILY[(((day * 7) % DAILY.length) + DAILY.length) % DAILY.length];

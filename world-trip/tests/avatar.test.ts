@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { ASYM, CLOTH, fromConfig, lookKey, PARTS, PRESETS, randomLook, sameLook, SCHEMA, toConfig, wearable, type Look } from "../src/avatar.ts";
-import { GEAR, xpFor } from "../src/core/rpg.ts";
+import { ASYM, CLOTH, fromConfig, lookKey, PARTS, PRESETS, randomLook, sameLook, SCHEMA, toConfig, type Look } from "../src/avatar.ts";
 import { CHARA, limbs, makeTraveler } from "../src/view/travelers.ts";
 import { HEAD } from "../src/view/figure.ts";
 
@@ -15,7 +14,7 @@ test("avatars: older and damaged data", () => {
   const old = { face: 1, skin: 2, extra: 1, hair: 8, hairColor: 8, eyes: 1, eyeColor: 2, mouth: 1, outfit: 5, outfitColor: 4 }, m = fromConfig(old)!; for (const [k, v] of Object.entries(old)) assert.equal(m[k as keyof typeof old], v, "version 1: " + k); assert.equal(m.body, PRESETS[0].body);
   for (const bad of [null, 3, "data:image/jpeg;base64,AAAA", [], {}, { schemaVersion: "x" }, { schemaVersion: 2 }]) assert.equal(fromConfig(bad), undefined, JSON.stringify(bad));
   const c = toConfig(PRESETS[2]) as any; c.hair.style = 99; c.face.skin = -1; c.asymmetry = { eye: 7, brow: "a", mouth: -9 }; c.animation = null; const x = fromConfig(c)!; assert.equal(x.hair, PRESETS[0].hair); assert.equal(x.skin, PRESETS[0].skin); assert.equal(x.face, PRESETS[2].face); assert.equal(x.quirk.eye, ASYM[1]); assert.equal(x.quirk.mouth, -ASYM[1]);
-  const l: Look = { ...PRESETS[0], wear: 5 }; assert.equal(wearable(l, 0).wear, 0); assert.equal(wearable(l, xpFor(GEAR[5].level)).wear, 5);
+
 });
 test("avatars: every part and many mixes can be built, chibi: 2.2 to 2.8 heads tall", () => {
   assert.ok(1 / HEAD >= 2.2 && 1 / HEAD <= 2.8); const all = PARTS.flatMap((k) => Array.from({ length: 12 }, (_, i) => fromConfig({ ...PRESETS[0], [k]: i })!)), mixes = Array.from({ length: 40 }, () => randomLook());

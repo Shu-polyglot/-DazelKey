@@ -1,41 +1,30 @@
 # HOT SPOT HUNT
 
-A 3D world-map board game for 1 to 4 people on one device; the computer plays the empty seats. Collect a stamp from Paris, Cairo, Tokyo, Sydney, Rio and New York City in any order, then be first back at START.
+A world-trip party board game on a globe, for 1 to 4 people on one device; the computer plays the empty seats. Take the most souvenir photos in 10 rounds.
 
-- Play movement cards (1, 2, 3) to walk an exact distance, or roll the die and keep your cards
-- Pick the road at every fork; all places can be reached more than one way
-- Bus, train, ferry, balloon and plane, paid with coins
-- Souvenir photos pay coins every turn, every third one is a free ride, and hot spots give a photo for nothing
-- Events with choices at the stops
-- 50 mini-games, one after every round ([list](MINIGAMES.md)), and coins for the standings after every round and at the end
-- Special spaces: uncertain (Double or Nothing, Golden Chest, Mystery Box) and harsh (Pickpocket, Switcheroo, Stamp Freeze, Time Bomb), with odds, limits and bad luck protection shown on screen
-- Steal, block and one revenge, live standings, race to the hot spots, reactions, rematch
-- The real world on the board: named seas, deserts, ranges and forests, 11 regions with their climate, a month that moves on every round, and regional events that fit both
-- A light role-playing layer: locals to talk to, a main story and regional quests, items, friendship, levels with gear to wear. Levels never add speed
-- Japanese and English, names, build-your-own 3D avatars (build, face, hair, eyes, brows, mouth, clothes, gear), passport, discovery of the day, records
+- Everybody starts in Japan with 10 coins and five cards: 1, 1, 2, 2, 3, face down
+- Each round opens with a mini-game ([list of all 50](MINIGAMES.md)): 10, 5, 3, 1 coins, and the places are the order of play
+- Turn over one card and walk; choose the road at every fork. Only the space at the end counts. The hand is filled up to five afterwards
+- Three hot spots at a time, out of 12 countries, for shopping, sightseeing or taste. A photo costs 10 coins; when all three are taken, three new ones open
+- Vehicle cards, face up: train 4-6 (5 coins), balloon 3-8 by lot (5), taxi 1-3 of your choice (10), helicopter 8 (10), plane to any airport (10), star coach to a hot spot (20)
+- Airports (Finland, US West Coast, Hong Kong) and seaports (Panama, New Zealand, South Africa): 5 coins for a jump
+- Spaces: shop, odd job, surprise, train, 1 against 3, airport, seaport, country, start
+- Most photos win, then most coins. If the lead is shared after round 10, up to 10 extra rounds follow; the first photo there ends the game and counts as two
+- Japanese and English, names, build-your-own avatars, photo album, passport, records, automatic saving
 
 Live: https://gurutto-world.vercel.app
 
 ## Code
 
-- Three.js + TypeScript + Vite. All models are built in code; there are no third-party art assets.
-- `DESIGN_BRIEF.md` the design direction and rules for colour, type, spacing and motion
-- `src/core` rules only (no rendering), seeded and testable: `world.ts` the map, roads and rides, `events.ts` the events, `game.ts` the turn, `ai.ts` the computer player
-- `src/session` who sends moves. `local.ts` runs people and CPU on one device; an online version can implement the same interface
-- `src/core/mini.ts` the 50 mini-games as data, `src/mini` the 21 engines and the question banks; `src/core/special.ts` special spaces, limits, pity
-- `src/i18n.ts`, `src/ja.ts` English text is the key; `tests/i18n.test.ts` fails when a Japanese text is missing
-- `src/avatar.ts` the parts of an avatar as data, `src/view/figure.ts` builds the figure (6.8 heads tall), `src/view/tokens.ts` moves it, `src/ui/avatar.ts` the editor
-- `src/core/regions.ts` regions, areas, items and regional events, `src/core/rpg.ts` quests, locals, levels; `src/ui/rpg.ts` the journal
-- `src/view/names.ts` the names printed on the map
-- `src/view/surface.ts` land and sea shaders, baked contact shade
+- Three.js + TypeScript + Vite. All models and flags are built in code; there are no third-party art assets. Fonts and map data: `ASSET_CREDITS.md`
+- `DESIGN_BRIEF.md` colour, type, camera, motion
+- `src/core` rules only, seeded and testable: `world.ts` places and souvenirs, `board.ts` spaces and roads, `game.ts` the rules, `vehicles.ts`, `surprise.ts`, `jobs.ts`, `mini.ts`, `ai.ts` the computer player (it does not look at face-down numbers)
+- `src/session/local.ts` runs people and computer on one device
+- `src/director.ts` turns game events into scenes; `src/pace.ts` how long each one takes; `src/ui/curtain.ts` the full-screen pages
+- `src/view` globe, land, board, towns, people, camera
+- `src/ui` title, HUD, cards, help, tutorial, mini-game window, results; `src/poster.css` the final look
+- `src/ja.ts` Japanese; English text is the key, and `tests/i18n.test.ts` fails when one is missing
 - `src/store.ts` everything kept in localStorage; nothing is sent anywhere
-- `mini-test.html` test page for the mini-games (`npm run dev`, not part of the build)
-- `src/director.ts` turns game events into scenes: camera, travelers, messages
-- `src/view` land, board, landmarks, vehicles, travelers, die, camera
-- `src/pace.ts` how long each message and move takes
-- `src/ui` title, HUD, help, tutorial, panels, mini-game window, results
-
-To add a place: one entry in `PLACES`, its roads in `ROADS`, a story in `events.ts` and a model in `landmarks.ts`.
 
 ```bash
 npm ci
@@ -43,5 +32,3 @@ npm run dev
 npm test
 npm run build
 ```
-
-Font: Grandstander (SIL Open Font License). Land shapes: world-atlas / Natural Earth.

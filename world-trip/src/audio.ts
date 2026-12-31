@@ -24,6 +24,7 @@ function loop() {
 }
 const now = () => (ac ? ac.currentTime : 0);
 export const sfx = {
+  tick: () => tone(88, now(), 0.12, 0.07, "sine"),
   tap: () => tone(84, now(), 0.09, 0.2), hop: (i: number) => { tone(67 + [0, 2, 4, 7, 9, 12][i % 6], now(), 0.14, 0.26, "sine", master, 5); noise(now(), 0.05, 0.12, 1800); },
   roll: () => { for (let i = 0; i < 5; i++) noise(now() + i * 0.055, 0.05, 0.4, 1400 + i * 260); }, dice: () => { noise(now(), 0.09, 0.7, 900); [72, 79, 84].forEach((m, i) => tone(m, now() + 0.05 + i * 0.05, 0.25, 0.22)); },
   plus: () => [76, 83, 88].forEach((m, i) => tone(m, now() + i * 0.07, 0.22, 0.2, "square")), minus: () => [64, 60, 55].forEach((m, i) => tone(m, now() + i * 0.11, 0.24, 0.24)),
@@ -35,3 +36,9 @@ export const sfx = {
 /** One note, for the mini-games */
 export const beep = (midi: number) => tone(midi, now(), 0.3, 0.3);
 export const soundOn = () => on;
+/** The sound in the middle of a change of scene. Soft on purpose, it is heard often. */
+export type Chime = "soft" | "bell" | "turn" | "good" | "gold" | "low";
+export function chime(k: Chime) {
+  const n = now(), play = (ms: number[], gap: number, len: number, vol: number) => ms.forEach((m, i) => { tone(m, n + i * gap, len, vol, "sine"); tone(m + 12, n + i * gap, len * 0.5, vol * 0.25, "sine"); });
+  if (k === "gold") play([72, 76, 79, 84], 0.13, 1.4, 0.15); else if (k === "bell") play([64, 71], 0.22, 1.9, 0.18); else if (k === "turn") play([72, 79], 0.16, 1.3, 0.17); else if (k === "good") play([74, 78], 0.14, 1.1, 0.14); else if (k === "low") play([62, 57], 0.2, 1.3, 0.16); else play([69], 0, 1.2, 0.11);
+}

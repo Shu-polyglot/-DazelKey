@@ -1,241 +1,182 @@
-import { BOARD, CITIES, goal, NEXT, placeId, ridesAt, START, toGo } from "./board.ts";
-import { DECK, eventOf, type Event } from "./events.ts";
-import { cpuScore, MINIS, order } from "./mini.ts";
-import { BOMB_LOSS, BOMB_TURNS, isSpecial, lossRoom, SHIELD, specialEvent, type Special } from "./special.ts";
-import { ITEMS, localEvents, localOf, LOCAL_P, REGION_OF, type Item } from "./regions.ts";
-import { advance, asHero, bagSize, FRIEND, levelOf, localIn, MAIN, offer, questOf, UNDERDOG, XP, type Goal, type Quest } from "./rpg.ts";
-import { PLACES } from "./world.ts";
-import type { Action, Card, GameEvent, GameState, Player, PlayerSetup, Rarity, Result, Ride, Source, TalkKind, Trick } from "./types.ts";
+import { AIRPORTS, BOARD, linksAt, NEXT, placeId, START, walk } from "./board.ts";
+import { JOBS } from "./jobs.ts";
+import { cpuScore, miniOf, order as miniOrder } from "./mini.ts";
+import { SURPRISES, type SurpriseId } from "./surprise.ts";
+import type { Action, Card, GameEvent, GameState, Num, Player, PlayerSetup, Result, Source, Vehicle } from "./types.ts";
+import { isVehicle, VEHICLE, VEHICLES } from "./vehicles.ts";
+import { COUNTRIES, photoId, THEMES } from "./world.ts";
 
-export const MAX_HAND = 7, DRAW = 2, MAX_PLAY = 3, FIRST_HAND = [2, 3, 6, 7];
-/** Souvenir photos: the price of one, how many of them pay you, and how many earn a free ride */
-export const PHOTO_COST = 3, MAX_INCOME = 3, PHOTO_SET = 3;
-export const BONUS_COINS = 4, HOT_COINS = 5, HOT_SPOTS = 3, MAX_COINS = 999;
-/** Coins for places 1 to 4: after every mini-game, after every round, and at the end. Level travelers get the same, and the next place is skipped. */
-export const MINI_PAY = [10, 5, 2, 0], ROUND_PAY = [3, 2, 1, 1], FINAL_PAY = [20, 10, 5, 2];
-/** What a hot spot pays on top of HOT_COINS, and how often. The odds table on screen is drawn from this. */
-export const HOT_RARITY: { key: Rarity; p: number; bonus: number }[] = [{ key: "common", p: 0.7, bonus: 0 }, { key: "rare", p: 0.25, bonus: 3 }, { key: "super", p: 0.05, bonus: 10 }];
-/** The very first game on a device: a sure reward on the first turn */
-export const GIFT_COINS = 3;
-/** Tricks between travelers. p = chance to succeed. The price is paid either way. Only from TRICK_ROUND on, once per turn. */
-export const TRICK: Record<Trick, { p: number; cost: number; take: number }> = { steal: { p: 0.6, cost: 1, take: 3 }, block: { p: 0.7, cost: 2, take: 0 }, revenge: { p: 0.8, cost: 0, take: 3 }, pass: { p: 0.6, cost: 0, take: 0 } };
-export const TRICK_ROUND = 2;
-export { SHIELD };
-/** Later seats start with more coins and cards, which evens out the turn order */
-const COINS = [2, 7, 13, 16];
+/* The rules. A round: a mini-game gives coins and the order of play, then everybody plays one card and does what the space at the end says, nothing more.
+   Three hot spots at a time; a photo there costs 10 coins; most photos after 10 rounds win. If the lead is shared, up to 10 extra rounds follow. */
+export const ROUNDS = 10, EXTRA = 10, HAND = 5, HOTS = 3, PHOTO_COST = 10, JUMP_COST = 5, START_COINS = 10, /** from this round on the last-placed traveler picks the mini-game */ PICK_ROUND = 8, PICK_OF = 3, GOODS = 3;
+/** walking cards at the start, shuffled and face down */
+export const FIRST_HAND: Num[] = [1, 1, 2, 2, 3];
+/** 1st, 2nd, 3rd, 4th in the mini-game */
+export const MINI_PAY = [10, 5, 3, 1];
+/** One against three: the one has to beat at least this many of the others; coins for the one, or for each of the three */
+export const DUEL = { need: 2, one: 10, three: 3 };
+export const SOURCES: Source[] = ["start", "mini", "duel", "job", "surprise", "photo", "port", "shop"];
 
-/* The random seed is part of the state: same state + same action = same result on every device */
-function rand(s: GameState): number {
-  s.rng = (s.rng + 0x6d2b79f5) | 0;
-  let t = Math.imul(s.rng ^ (s.rng >>> 15), 1 | s.rng);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-}
-const int = (s: GameState, n: number) => Math.floor(rand(s) * n);
-/** After these you still move this turn */
-const GROUND = new Set(["bus", "train", "ferry"]);
+function next(s: GameState) { s.rng = (s.rng + 0x6d2b79f5) | 0; let t = Math.imul(s.rng ^ (s.rng >>> 15), 1 | s.rng); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+const pick = <T,>(s: GameState, a: readonly T[]): T => a[Math.floor(next(s) * a.length)];
+const num = (s: GameState): Num => (1 + Math.floor(next(s) * 3)) as Num;
 
-const LEDGER: Record<Source, number> = { start: 0, gift: 0, spaces: 0, events: 0, album: 0, hot: 0, mini: 0, round: 0, final: 0, tricks: 0, special: 0, quest: 0, spent: 0 };
-/** recent = mini-games played lately on this device; they come last */
+function shuffle<T>(s: GameState, a: readonly T[]) { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(next(s) * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
+
 export function createGame(setup: PlayerSetup[], seed: number, recent: string[] = []): Result {
-  const state: GameState = { rng: seed | 0, round: 1, turn: 0, phase: "move", seq: 0, walk: null, event: null, rode: false, tricked: false, talked: false, used: false, month: 1, mini: null, bag: [], hot: [], players: setup.map((p, id) => ({ ...p, id, pos: START, from: null, stamps: [], coins: COINS[id] ?? 4, hand: [], photos: [], tired: false, pass: false, shield: 0, revenge: null, hots: 0, ext: { loss: 0, gain: 0, bad: 0, swaps: 0, freezes: 0 }, freeze: 0, frozen: [], bomb: 0, boost: 0, hero: asHero(p.hero), ledger: { ...LEDGER, start: COINS[id] ?? 4 } })) }, ev: GameEvent[] = [];
-  state.month = 1 + int(state, 12);
-  for (const p of state.players) for (let i = 0; i < FIRST_HAND[p.id]; i++) p.hand.push(card(state));
-  while (state.hot.length < HOT_SPOTS) state.hot.push(newHot(state)); ev.push({ t: "hotspots", places: [...state.hot] });
-  state.bag = order(() => rand(state), recent); startTurn(state, ev); return { state, events: ev };
-}
-/** Most stamps first, then whoever is closest to winning, then photos */
-export const ranking = (s: GameState): number[] => { const g = compare(s.players); return s.players.map((p) => p.id).sort((a, b) => g(a, b) || a - b); };
-type Runner = Pick<Player, "pos" | "stamps" | "photos">;
-const compare = (P: Runner[]) => { const left = P.map((p) => toGo(p.pos, p.stamps)); return (a: number, b: number) => P[b].stamps.length - P[a].stamps.length || left[a] - left[b] || P[b].photos.length - P[a].photos.length; };
-/** 1 = leading. Travelers who are really level share a place. */
-export const standing = (P: Runner[]): number[] => { const g = compare(P); return P.map((_, i) => 1 + P.filter((_, k) => g(k, i) < 0).length); };
-export type NoTrick = "round" | "used" | "self" | "behind" | "shield" | "poor" | "blocked" | "coins" | "right";
-/** Why a trick is not possible right now, or null if it is. The rules on screen and the checks here are the same thing. */
-export function noTrick(s: GameState, kind: Trick, to: number): NoTrick | null {
-  const p = s.players[s.turn], q = s.players[to]; if (!q || q === p) return "self"; if (s.tricked) return "used";
-  if (kind === "pass") return !p.bomb ? "right" : q.shield > 0 ? "shield" : q.bomb ? "blocked" : null; if (kind === "revenge") return p.revenge !== to ? "right" : q.coins < 1 ? "poor" : null;
-  if (s.round < TRICK_ROUND) return "round"; const at = standing(s.players); if (at[to] >= at[p.id]) return "behind"; if (q.shield > 0) return "shield";
-  if (kind === "steal" ? q.coins < 1 : q.tired) return kind === "steal" ? "poor" : "blocked"; return p.coins < TRICK[kind].cost ? "coins" : null;
-}
-/** The roads a player can take at a fork */
-export const exits = (s: GameState): number[] => { const p = s.players[s.turn], n = NEXT[p.pos]; return s.walk?.fresh || p.from === null ? n : n.filter((x) => x !== p.from); };
-/** Rides on offer right now */
-export const rides = (s: GameState): Ride[] => (s.phase === "move" && !s.rode ? ridesAt(s.players[s.turn].pos) : []);
-/** A pass covers everything but the plane */
-export const fare = (p: Player, r: Ride) => (p.pass && r.mode !== "plane" ? 0 : r.cost);
-/** Between two places you may turn around before you move */
-export const canTurn = (s: GameState) => { const p = s.players[s.turn]; return s.phase === "move" && p.from !== null && !BOARD[p.pos].place; };
-export const maxPlay = (p: Player) => (p.tired ? 1 : MAX_PLAY);
-/** Can a photo be taken here and now? */
-export const canPhoto = (s: GameState) => { const p = s.players[s.turn], c = BOARD[p.pos].place; return s.phase === "event" && !!c && s.event === "place:" + c.key && !p.photos.includes(c.key) && p.coins >= PHOTO_COST; };
-
-/* ---- talking to a local, and the bag ---- */
-export interface Talk { kind: TalkKind; cost: number; item?: Item; quest?: Quest; cards?: number; coins?: number }
-/** What the local at this place offers right now. A talk costs no time: the event of the place comes afterwards. */
-export function talks(s: GameState): Talk[] {
-  const p = s.players[s.turn], c = BOARD[p.pos].place; if (s.phase !== "event" || s.talked || !c || s.event !== "place:" + c.key) return []; const k = REGION_OF[p.pos], l = localIn(k), pal = (p.hero.friends[k] ?? 0) >= FRIEND, q = p.kind === "human" ? offer(p.hero, k) : undefined, out: Talk[] = [];
-  if (q) out.push({ kind: "quest", cost: 0, quest: q }); out.push({ kind: "tip", cost: 0, cards: 1, coins: pal ? 1 : undefined }); if (p.hero.items.length < bagSize(p.hero)) out.push({ kind: "buy", cost: ITEMS[l.sells].price - (pal ? 1 : 0), item: l.sells }); if (p.hero.items.includes("sweets")) out.push({ kind: "gift", cost: 0, cards: 2, coins: 2 }); return out;
-}
-/** Does using this item do anything right now? */
-export function canUse(s: GameState, k: Item) { const p = s.players[s.turn]; if (s.phase !== "move" || s.used || !p.hero.items.includes(k)) return false; return k === "boots" ? !p.boost : k === "ticket" ? !p.pass : k === "snack" ? p.tired || p.hand.length < MAX_HAND : k === "charm" ? !p.shield : k === "map" ? p.hand.length < MAX_HAND : false; }
-
-/** The open event with the odds and amounts that count right now */
-export function eventNow(s: GameState): Event { const k = s.event!.split(":")[0]; return isSpecial(k as Special) ? specialEvent(s, k as Special) : eventOf(s.event!); }
-/** A server can use this to reject bad moves */
-export function isLegal(s: GameState, by: number, a: Action): boolean {
-  if (s.phase === "over" || by !== s.turn) return false; const p = s.players[by];
-  switch (a.type) {
-    case "play": return s.phase === "move" && a.cards.length > 0 && a.cards.length <= maxPlay(p) && new Set(a.cards).size === a.cards.length && a.cards.every((i) => Number.isInteger(i) && i >= 0 && i < p.hand.length);
-    case "roll": return s.phase === "move";
-    case "back": return canTurn(s);
-    case "ride": { const r = rides(s)[a.i]; return !!r && fare(p, r) <= p.coins; }
-    case "go": return s.phase === "fork" && exits(s).includes(a.to);
-    case "stop": return (s.phase === "fork" && !s.walk!.fresh) || (s.phase === "move" && s.rode);
-    case "photo": return canPhoto(s);
-    case "choose": { const x = s.phase === "event" ? eventNow(s).answers[a.i] : null; return !!x && x.cost <= p.coins && (!x.need || p.hero.items.includes(x.need)); }
-    case "mini": return s.phase === "mini" && a.scores.length === s.players.length && a.scores.every((x, i) => x === null || (s.players[i].kind === "human" && Number.isInteger(x) && x >= 0 && x <= 99999));
-    case "talk": { const x = talks(s)[a.i]; return !!x && x.cost <= p.coins; }
-    case "use": return canUse(s, a.item);
-    case "trick": return s.phase === "move" && Object.hasOwn(TRICK, a.kind) && Number.isInteger(a.to) && noTrick(s, a.kind, a.to) === null;
-    default: return false;
-  }
+  const s: GameState = { v: 2, rng: seed | 0, seq: 0, round: 0, players: [], order: setup.map((_, i) => i), at: 0, turn: 0, phase: "mini", mini: null, offer: [], bag: [], walk: null, hot: [], theme: -1, past: [], final: false, goods: [] }, ev: GameEvent[] = [];
+  s.players = setup.map((p, id) => ({ ...p, id, pos: START, coins: START_COINS, hand: shuffle(s, FIRST_HAND), photos: [], from: null, ticket: false, wins: 0, ledger: { start: START_COINS, mini: 0, duel: 0, job: 0, surprise: 0, photo: 0, port: 0, shop: 0 } }));
+  s.bag = miniOrder(() => next(s), recent); newHots(s, "start", ev); newRound(s, ev); return { state: s, events: ev };
 }
 
-/** state + action = next state + what happened. Never changes the state it is given. */
-export function reduce(prev: GameState, by: number, a: Action): Result {
-  if (!isLegal(prev, by, a)) throw new Error("illegal action: " + JSON.stringify(a));
-  const s = structuredClone(prev), ev: GameEvent[] = [], p = s.players[by]; s.seq++;
-  switch (a.type) {
-    case "play": {
-      const total = a.cards.reduce((n, i) => n + p.hand[i], 0); ev.push({ t: "play", p: by, cards: [...a.cards], total: total + p.boost }); p.hand = p.hand.filter((_, i) => !a.cards.includes(i)); move(s, p, total, ev); break;
-    }
-    case "roll": { const value = 1 + int(s, 6); ev.push({ t: "dice", p: by, value, plus: p.boost || undefined }); move(s, p, value, ev); break; }
-    case "back": p.from = NEXT[p.pos].find((x) => x !== p.from)!; ev.push({ t: "back", p: by }); break;
-    case "ride": {
-      const r = rides(s)[a.i], to = placeId(r.to[int(s, r.to.length)]); if (p.pass && r.mode !== "plane") { p.pass = false; ev.push({ t: "pass", p: by, on: false }); } else coins(p, -r.cost, ev, "spent");
-      ride(s, p, r.mode, to, ev); if (over(s)) break;
-      if (GROUND.has(r.mode)) { s.rode = true; if (r.mode !== "bus") { p.tired = true; ev.push({ t: "tired", p: by }); } break; } // still your turn
-      land(s, p, ev); break;
-    }
-    case "go": s.walk!.fresh = false; step(s, p, a.to, ev); if (!over(s)) walk(s, p, ev); break;
-    case "stop": { const quiet = !!s.walk?.quiet; s.walk = null; if (quiet) endTurn(s, ev); else land(s, p, ev); break; }
-    case "photo": coins(p, -PHOTO_COST, ev, "spent"); photo(s, p, ev); break;
-    case "talk": talk(s, p, talks(s)[a.i], ev); break;
-    case "use": use(s, p, a.item, ev); break;
-    case "mini": playMini(s, a.scores, ev); break;
-    case "trick": trick(s, p, a.kind, s.players[a.to], ev); break;
-    case "choose": answer(s, p, a.i, ev);
+/* ---- hot spots ---- */
+/** Three countries that share a theme: not too near, not too far, apart from each other, and fair for everybody */
+function newHots(s: GameState, why: "start" | "new" | "final", ev: GameEvent[]) {
+  if (why === "final" && s.hot.length) { ev.push({ t: "hotspots", p: s.turn, places: [...s.hot], theme: s.theme, why }); return; } // overtime goes on with the open ones
+  const near = (k: string) => s.players.map((p) => walk(p.pos, placeId(k))), out = (n: number, lo: number, hi: number) => Math.max(0, lo - n) * 1.5 + Math.max(0, n - hi); s.theme = pick(s, THEMES.map((_, i) => i).filter((i) => i !== s.theme));
+  const P = COUNTRIES.filter((k) => !s.past.includes(k) && !s.players.some((p) => p.pos === placeId(k))); let best = Infinity, set: string[] = [];
+  for (let a = 0; a < P.length; a++) for (let b = a + 1; b < P.length; b++) for (let c = b + 1; c < P.length; c++) {
+    const T = [P[a], P[b], P[c]], D = T.map(near), first = s.players.map((_, i) => Math.min(...D.map((d) => d[i]))), gap = (i: number, j: number) => out(walk(placeId(T[i]), placeId(T[j])), 4, 60), v = D.reduce((n, d) => n + out(Math.min(...d), 2, 7), 0) + (Math.max(...first) - Math.min(...first)) * 0.5 + out(Math.max(...first), 0, 7) * 0.5 + gap(0, 1) + gap(1, 2) + gap(0, 2) + next(s) * 6; if (v < best) { best = v; set = T; }
   }
-  return { state: s, events: ev };
+  s.hot = set; s.past = [...set]; ev.push({ t: "hotspots", p: s.turn, places: [...set], theme: s.theme, why });
 }
-const over = (s: GameState) => s.phase === "over";
-const card = (s: GameState): Card => (1 + int(s, 3)) as Card;
-function newHot(s: GameState) { let k = ""; do k = PLACES[1 + int(s, PLACES.length - 1)].key; while (s.hot.includes(k) || s.players.some((p) => p.pos === placeId(k))); return k; }
-function startTurn(s: GameState, ev: GameEvent[]) {
-  const p = s.players[s.turn]; ev.push({ t: "turn", p: s.turn, round: s.round }); if (p.gift && s.round === 1) { ev.push({ t: "gift", p: p.id, coins: GIFT_COINS }); coins(p, GIFT_COINS, ev, "gift"); }
-  const n = Math.min(MAX_INCOME, p.photos.length); if (n) { give(p, n, "album"); ev.push({ t: "income", p: p.id, n }); } draw(s, p, DRAW, ev);
+
+/* ---- rounds and turns ---- */
+const firstHuman = (s: GameState) => Math.max(0, s.players.findIndex((p) => p.kind === "human"));
+function newRound(s: GameState, ev: GameEvent[]) {
+  s.round++; s.mini = null; s.offer = []; s.at = 0; s.turn = firstHuman(s); ev.push({ t: "round", p: s.turn, round: s.round, final: s.final });
+  if (s.round >= PICK_ROUND) { s.phase = "pick"; s.turn = lastPlaced(s); fillBag(s); s.offer = s.bag.slice(0, PICK_OF); return; }
+  s.phase = "mini"; s.mini = nextMini(s);
 }
-function endTurn(s: GameState, ev: GameEvent[]) { const was = s.players[s.turn]; if (was.shield > 0) was.shield--; s.tricked = s.talked = s.used = false;
-  if (was.freeze > 0 && --was.freeze === 0 && was.frozen.length) { for (const k of was.frozen.splice(0)) { was.stamps.push(k); ev.push({ t: "stamp", p: was.id, city: k }); deed(s, was, "stamp", k, ev, XP.stamp); } reach(s, was, ev); if (over(s)) return; }
-  if (was.bomb > 0 && --was.bomb === 0) { const n = Math.min(BOMB_LOSS, lossRoom(was)); ev.push({ t: "boom", p: was.id, coins: n }); special(was, -n); }
-  s.phase = "move"; s.walk = null; s.event = null; s.rode = false; s.turn++; if (s.turn < s.players.length) { startTurn(s, ev); return; }
-  s.turn = 0; s.phase = "mini"; if (!s.bag.length) s.bag = order(() => rand(s), [s.mini ?? ""]); s.mini = s.bag.shift()!; ev.push({ t: "mini", p: 0, id: s.mini, round: s.round }); }
-/** 1, 1, 3, 4: level results share a place and the next one is skipped */
-const rankBy = (better: (a: number, b: number) => boolean, x: number[]) => x.map((v) => 1 + x.filter((w) => better(w, v)).length);
-/** The round is over: prizes of the mini-game, then the payout for the standings, then the next round */
-function playMini(s: GameState, scores: (number | null)[], ev: GameEvent[]) {
-  const g = MINIS.find((m) => m.id === s.mini)!, got = s.players.map((p, i) => scores[i] ?? cpuScore(g, p.kind === "cpu" ? p.chara : null, () => rand(s))), ranks = rankBy((a, b) => (g.better === "high" ? a > b : a < b), got), pay = ranks.map((r) => MINI_PAY[r - 1] ?? 0);
-  s.players.forEach((p, i) => give(p, pay[i], "mini")); ev.push({ t: "minigame", p: 0, id: g.id, round: s.round, scores: got, auto: scores.map((x, i) => x === null && s.players[i].kind === "human"), ranks, pay });
-  payout(s, "round", standing(s.players), ev); s.players.forEach((p, i) => { if (ranks[i] === 1) deed(s, p, "mini", g.id, ev, XP.mini); }); s.phase = "move"; s.round++; s.month = (s.month % 12) + 1; startTurn(s, ev);
+/** All 50 mini-games come up before one returns */
+function fillBag(s: GameState) { if (s.bag.length < PICK_OF) { const more = miniOrder(() => next(s), []); s.bag.push(...more.filter((x) => !s.bag.includes(x))); } }
+const nextMini = (s: GameState) => { fillBag(s); return s.bag.shift()!; };
+const lastPlaced = (s: GameState) => { const R = standing(s.players), low = Math.max(...R); return [...s.order].reverse().find((i) => R[i] === low)!; };
+function startTurn(s: GameState, ev: GameEvent[]) { s.turn = s.order[s.at]; const p = s.players[s.turn]; p.from = null; s.walk = null; s.goods = []; s.phase = "move"; ev.push({ t: "turn", p: p.id, round: s.round }); }
+/** The hand is filled up again after the move */
+function refill(s: GameState, ev: GameEvent[]) { const p = s.players[s.turn], cards: Card[] = []; while (p.hand.length < HAND) { const c = num(s); p.hand.push(c); cards.push(c); } if (cards.length) ev.push({ t: "draw", p: p.id, cards }); }
+/** Two or more travelers have the most photos */
+const tied = (s: GameState) => { const n = Math.max(...s.players.map((p) => p.photos.length)); return s.players.filter((p) => p.photos.length === n).length > 1; };
+function endTurn(s: GameState, ev: GameEvent[]) {
+  s.players[s.turn].from = null; s.walk = null; s.goods = []; refill(s, ev); if (++s.at < s.order.length) { startTurn(s, ev); return; }
+  if (s.round === ROUNDS) { if (!tied(s)) { finish(s, false, ev); return; } s.final = true; newHots(s, "final", ev); }
+  else if (s.final && s.round >= ROUNDS + EXTRA) { finish(s, false, ev); return; }
+  newRound(s, ev);
 }
-function payout(s: GameState, kind: "round" | "final", ranks: number[], ev: GameEvent[]) { const P = kind === "round" ? ROUND_PAY : FINAL_PAY, pay = ranks.map((r) => P[r - 1] ?? 0); s.players.forEach((p, i) => give(p, pay[i], kind)); ev.push({ t: "payout", p: 0, kind, round: s.round, ranks, pay }); }
-function draw(s: GameState, p: Player, n: number, ev: GameEvent[]) { const cards: Card[] = []; while (cards.length < n && p.hand.length < MAX_HAND) { const c = card(s); p.hand.push(c); cards.push(c); } if (cards.length) ev.push({ t: "draw", p: p.id, cards }); }
-/** The only place where coins change. Returns what really changed. */
-function give(p: Player, d: number, src: Source) { const n = Math.max(-p.coins, Math.min(MAX_COINS - p.coins, d)); p.coins += n; p.ledger[src] += n; return n; }
-function coins(p: Player, d: number, ev: GameEvent[], src: Source) { const delta = give(p, d, src); if (delta) ev.push({ t: "coins", p: p.id, delta }); }
-/** Coins won or lost on a special space count toward its limits */
-function special(p: Player, d: number) { const n = give(p, d, "special"); if (n > 0) p.ext.gain += n; else p.ext.loss -= n; return n; }
-function pass(p: Player, ev: GameEvent[]) { if (!p.pass) { p.pass = true; ev.push({ t: "pass", p: p.id, on: true }); } }
-function photo(s: GameState, p: Player, ev: GameEvent[]) { const c = BOARD[p.pos].place; if (!c || p.photos.includes(c.key)) return; p.photos.push(c.key); ev.push({ t: "photo", p: p.id, place: c.key, n: p.photos.length }); if (p.photos.length % PHOTO_SET === 0) pass(p, ev); deed(s, p, "photo", c.key, ev, XP.photo); }
-/** Passing a city is enough for its stamp */
-function reach(s: GameState, p: Player, ev: GameEvent[]) {
-  const c = BOARD[p.pos].place; if (c && c.kind !== "start") deed(s, p, "visit", c.key, ev); if (c?.kind === "city" && p.freeze > 0 && !p.stamps.includes(c.key)) { if (!p.frozen.includes(c.key)) { p.frozen.push(c.key); ev.push({ t: "frozen", p: p.id, city: c.key }); } } else if (c?.kind === "city" && !p.stamps.includes(c.key)) { p.stamps.push(c.key); ev.push({ t: "stamp", p: p.id, city: c.key }); deed(s, p, "stamp", c.key, ev, XP.stamp); }
-  if (p.pos === START && p.stamps.length === CITIES.length) { s.phase = "over"; s.walk = null; deed(s, p, "win", "", ev); for (const q of s.players) xp(s, q, XP.trip, ev); const R = [p.id, ...ranking(s).filter((i) => i !== p.id)]; payout(s, "final", s.players.map((q) => R.indexOf(q.id) + 1), ev); ev.push({ t: "win", p: p.id, ranking: R }); }
+/** Most photos, then most coins. Equal in both = the same place. */
+export const better = (a: Pick<Player, "photos" | "coins">, b: Pick<Player, "photos" | "coins">) => b.photos.length - a.photos.length || b.coins - a.coins;
+export const standing = (P: Pick<Player, "photos" | "coins">[]) => P.map((p) => 1 + P.filter((q) => better(p, q) > 0).length);
+function finish(s: GameState, early: boolean, ev: GameEvent[]) { s.phase = "over"; const ranks = standing(s.players), ranking = s.players.map((p) => p.id).sort((a, b) => ranks[a] - ranks[b] || a - b); s.turn = ranking[0]; ev.push({ t: "win", p: ranking[0], ranking, ranks, over: s.final, early }); }
+
+/* ---- small steps ---- */
+function coins(p: Player, n: number, src: Source, ev: GameEvent[]) { const d = Math.max(-p.coins, n); if (!d) return 0; p.coins += d; p.ledger[src] += d; ev.push({ t: "coins", p: p.id, delta: d, src }); return d; }
+function gain(p: Player, card: Vehicle, ev: GameEvent[]) { p.hand.push(card); ev.push({ t: "gain", p: p.id, card }); }
+const change = (p: Player, to: Card, why: "three" | "one", ev: GameEvent[]) => { p.hand = p.hand.map((c) => (typeof c === "number" ? to : c)); ev.push({ t: "hand", p: p.id, hand: [...p.hand], why }); };
+
+/* ---- walking ---- */
+/** Roads the traveler can take now */
+export function exits(s: GameState): number[] { const p = s.players[s.turn]; return NEXT[p.pos].filter((n) => n !== p.from); }
+/** Walks until the steps are used up, or until there is a road to choose */
+function advance(s: GameState, ev: GameEvent[]) {
+  const p = s.players[s.turn], w = s.walk!;
+  while (w.left > 0) { const E = exits(s); if (E.length > 1) { s.phase = "fork"; ev.push({ t: "fork", p: p.id, at: p.pos, left: w.left }); return; } step(s, E[0], ev); }
+  land(s, ev);
 }
-function step(s: GameState, p: Player, to: number, ev: GameEvent[]) { const from = p.pos; s.walk!.left--; p.from = from; p.pos = to; ev.push({ t: "step", p: p.id, from, to, left: s.walk!.left }); reach(s, p, ev); }
-function move(s: GameState, p: Player, left: number, ev: GameEvent[]) { p.tired = false; left += p.boost; p.boost = 0; s.walk = { left, fresh: !!BOARD[p.pos].place, quiet: false }; walk(s, p, ev); }
-/** Walk until the steps run out or a fork needs an answer */
-function walk(s: GameState, p: Player, ev: GameEvent[]) {
-  const w = s.walk!;
-  while (w.left > 0) {
-    if (BOARD[p.pos].place) { s.phase = "fork"; ev.push({ t: "fork", p: p.id, at: p.pos, left: w.left, to: exits(s), stop: !w.fresh }); return; }
-    step(s, p, exits(s)[0], ev); if (over(s)) return;
+function step(s: GameState, to: number, ev: GameEvent[]) { const p = s.players[s.turn], w = s.walk!; w.left--; w.fresh = false; ev.push({ t: "step", p: p.id, from: p.pos, to, left: w.left }); p.from = p.pos; p.pos = to; }
+/** Only the space where a card has taken the traveler does something. Where a surprise or a jump leads, nothing more happens. */
+function land(s: GameState, ev: GameEvent[]) {
+  const p = s.players[s.turn], b = BOARD[p.pos], quiet = s.walk?.quiet ?? false; s.walk = null; p.from = null; ev.push({ t: "land", p: p.id, at: p.pos, kind: b.kind, quiet }); if (quiet) { endTurn(s, ev); return; }
+  switch (b.kind) {
+    case "start": gain(p, pick(s, VEHICLES), ev); break;
+    case "country": if (s.hot.includes(b.place!.key)) { if (canPay(p)) { s.phase = "photo"; return; } ev.push({ t: "poor", p: p.id, place: b.place!.key }); } break;
+    case "airport": case "seaport": if (p.coins >= JUMP_COST) { s.phase = "port"; return; } break;
+    case "job": { const j = pick(s, JOBS); ev.push({ t: "job", p: p.id, id: j.id, pay: j.pay }); coins(p, j.pay, "job", ev); break; }
+    case "train": gain(p, "train", ev); break;
+    case "duel": if (s.players.length > 1) { s.phase = "duel"; s.mini = nextMini(s); ev.push({ t: "duelstart", p: p.id, id: s.mini }); return; } break;
+    case "shop": { const V = [...VEHICLES]; s.goods = []; while (s.goods.length < GOODS) s.goods.push(V.splice(Math.floor(next(s) * V.length), 1)[0]); s.phase = "shop"; return; }
+    case "surprise": surprise(s, pick(s, SURPRISES).id, ev); return;
   }
-  s.walk = null; if (w.quiet) endTurn(s, ev); else land(s, p, ev);
+  endTurn(s, ev);
 }
-function ride(s: GameState, p: Player, mode: Ride["mode"], to: number, ev: GameEvent[]) { ev.push({ t: "ride", p: p.id, mode, from: p.pos, to }); p.pos = to; p.from = null; reach(s, p, ev); if (mode === "balloon") photo(s, p, ev); }
-function land(s: GameState, p: Player, ev: GameEvent[]) {
-  const b = BOARD[p.pos], deck = DECK[b.kind]; ev.push({ t: "land", p: p.id, kind: b.kind }); deed(s, p, "land", b.kind, ev);
-  if (b.place && s.hot.includes(b.place.key)) { // first to stop at a hot spot wins it; a new one lights up somewhere else
-    const x = rarity(rand(s)), n = HOT_COINS + x.bonus; p.hots++; ev.push({ t: "hot", p: p.id, place: b.place.key, coins: n, rarity: x.key }); coins(p, n, ev, "hot"); photo(s, p, ev); s.hot[s.hot.indexOf(b.place.key)] = newHot(s); ev.push({ t: "hotspots", places: [...s.hot] }); deed(s, p, "hot", b.place.key, ev, XP.hot);
-  }
-  if (b.kind === "bonus") { coins(p, BONUS_COINS, ev, "spaces"); endTurn(s, ev); return; }
-  if (b.kind === "rest" && p.bomb) { p.bomb = 0; ev.push({ t: "bomb", p: p.id, on: false }); }
-  const near = deck ? localEvents(REGION_OF[p.pos], b.kind, s.month) : []; if (near.length && rand(s) < LOCAL_P) { s.event = b.kind + ":" + near[int(s, near.length)].id; s.phase = "event"; ev.push({ t: "event", p: p.id, id: s.event }); return; }
-  s.event = isSpecial(b.kind) ? b.kind + ":go" : b.place ? "place:" + b.place.key : b.kind + ":" + deck![int(s, deck!.length)].id; s.phase = "event"; ev.push({ t: "event", p: p.id, id: s.event });
+export const canPay = (p: Player) => p.ticket || p.coins >= PHOTO_COST;
+/** Already at a hot spot at the start of the turn, for example without coins last time: the photo can be taken before the card */
+export const canPhoto = (s: GameState) => { const p = s.players[s.turn], k = BOARD[p.pos].place?.key; return (s.phase === "photo" || s.phase === "move") && !!k && s.hot.includes(k) && canPay(p); };
+/** true = that was the last photo of the game */
+function photo(s: GameState, ev: GameEvent[]): boolean {
+  const p = s.players[s.turn], k = BOARD[p.pos].place!.key, id = photoId(k, s.theme), free = p.ticket; if (free) p.ticket = false; else coins(p, -PHOTO_COST, "photo", ev); p.photos.push(id); ev.push({ t: "photo", p: p.id, place: k, photo: id, free, bonus: false }); s.hot = s.hot.filter((x) => x !== k);
+  if (s.final) { p.photos.push(id); ev.push({ t: "photo", p: p.id, place: k, photo: id, free: true, bonus: true }); finish(s, true, ev); return true; }
+  if (s.hot.length) ev.push({ t: "hotspots", p: p.id, places: [...s.hot], theme: s.theme, why: "taken" }); else newHots(s, "new", ev); return false;
 }
-function rarity(r: number) { for (const x of HOT_RARITY) { if (r < x.p) return x; r -= x.p; } return HOT_RARITY[0]; }
-/** Win or lose, the target is safe afterwards. Being hit gives the right to one revenge; a revenge gives no right back, so it cannot go on for ever. */
-function trick(s: GameState, p: Player, kind: Trick, q: Player, ev: GameEvent[]) {
-  const T = TRICK[kind], good = rand(s) < T.p, n = good ? Math.min(T.take, q.coins) : 0; s.tricked = true; ev.push({ t: "trick", p: p.id, to: q.id, kind, good, coins: n }); coins(p, -T.cost, ev, "tricks");
-  if (n) { coins(q, -n, ev, "tricks"); coins(p, n, ev, "tricks"); } if (kind === "revenge") { p.revenge = null; return; }
-  if (kind === "pass" && good) { q.bomb = Math.max(BOMB_TURNS, p.bomb); p.bomb = 0; ev.push({ t: "bomb", p: p.id, on: false }, { t: "bomb", p: q.id, on: true }); }
-  q.shield = SHIELD; if (!good) return; q.revenge = p.id; if (kind === "block") { q.tired = true; ev.push({ t: "tired", p: q.id }); }
-}
-/** What special spaces do to another traveler: whoever is hit gets protection and the right to one revenge */
-function extreme(s: GameState, p: Player, fx: Event["answers"][number]["out"][number]["fx"], ev: GameEvent[]) {
-  const hit = (q: Player) => { q.shield = SHIELD; q.revenge = p.id; };
-  if (fx.steal && fx.at !== undefined) { const q = s.players[fx.at], n = -special(q, -fx.steal); special(p, n); ev.push({ t: "coins", p: q.id, delta: -n }, { t: "coins", p: p.id, delta: n }); hit(q); }
-  if (fx.swap !== undefined) { const q = s.players[fx.swap], a = p.pos, b = q.pos, f = p.from; p.pos = b; p.from = q.from; q.pos = a; q.from = f; q.ext.swaps++; hit(q); ev.push({ t: "swap", p: p.id, to: q.id, a, b }); }
-  if (fx.freeze) { p.freeze = 2; p.ext.freezes++; ev.push({ t: "freeze", p: p.id }); } if (fx.bomb) { p.bomb = BOMB_TURNS + 1; ev.push({ t: "bomb", p: p.id, on: true }); }
-}
-function answer(s: GameState, p: Player, i: number, ev: GameEvent[]) {
-  const id = s.event!, sp = isSpecial(id.split(":")[0] as Special), x = eventNow(s).answers[i], src: Source = sp ? "special" : "events"; let r = rand(s), k = 0; while (k < x.out.length - 1 && r >= x.out[k].p) r -= x.out[k++].p; const o = x.out[k], fx = o.fx;
-  if (x.need) { drop(p, x.need); ev.push({ t: "item", p: p.id, item: x.need, on: false }); } coins(p, -x.cost, ev, "spent"); s.event = null; ev.push({ t: "answer", p: p.id, id, i, text: o.text, good: sp ? !o.bad : k === 0, fx, who: x.who });
-  if (sp) { if (o.bad) p.ext.bad++; else if (x.risk) p.ext.bad = 0; const c = fx.c ? special(p, fx.c) : 0; if (c) ev.push({ t: "coins", p: p.id, delta: c }); extreme(s, p, fx, ev); } else if (fx.c) coins(p, fx.c, ev, src); if (fx.d) draw(s, p, fx.d, ev); if (fx.z) { p.tired = true; ev.push({ t: "tired", p: p.id }); } if (fx.photo) photo(s, p, ev); if (fx.pass) pass(p, ev); if (fx.item) gain(p, fx.item, ev, src); if (localOf(id)) deed(s, p, "local", id, ev, XP.local);
-  if (fx.all) for (const q of s.players) if (q !== p) coins(q, fx.all, ev, src);
-  if (fx.take) { const v = ranking(s).map((n) => s.players[n]).find((q) => q !== p && q.coins > 0); if (v) { const n = Math.min(fx.take, v.coins); coins(v, -n, ev, src); coins(p, n, ev, src); } }
-  if (fx.fly) { let to = goal(p.pos, p.stamps); if (fx.fly === "any" || to === p.pos) do to = int(s, PLACES.length); while (to === p.pos); ride(s, p, "plane", to, ev); }
-  if (over(s)) return;
-  if (fx.w && fx.w > 0) { s.walk = { left: fx.w, fresh: !!BOARD[p.pos].place, quiet: true }; walk(s, p, ev); return; }
-  if (fx.w && p.from !== null && !BOARD[p.pos].place) { // back along the same road, never past a place, then face forward again
-    for (let n = -fx.w; n > 0 && !BOARD[p.pos].place; n--) { const to: number = p.from!, from: number = p.pos, beyond: number = NEXT[to].find((y) => y !== from)!; p.pos = to; p.from = BOARD[to].place ? null : beyond; ev.push({ t: "step", p: p.id, from, to, left: n - 1 }); reach(s, p, ev); if (over(s)) return; }
+function ride(p: Player, mode: "plane" | "ferry" | "bus", to: string, ev: GameEvent[]) { const id = placeId(to); ev.push({ t: "ride", p: p.id, mode, from: p.pos, to: id }); p.pos = id; p.from = null; }
+
+function surprise(s: GameState, id: SurpriseId, ev: GameEvent[]) {
+  const p = s.players[s.turn], others = s.players.filter((q) => q !== p), to = id === "swap" && others.length ? pick(s, others) : undefined; ev.push({ t: "surprise", p: p.id, id, ...(to ? { to: to.id } : {}) });
+  switch (id) {
+    case "wallet": coins(p, 5, "surprise", ev); break;
+    case "show": coins(p, 8, "surprise", ev); break;
+    case "parade": for (const q of s.players) coins(q, 3, "surprise", ev); break;
+    case "treat": { let n = 0; for (const q of others) n -= coins(q, -2, "surprise", ev); coins(p, n, "surprise", ev); break; }
+    case "round": for (const q of others) { const n = -coins(p, -2, "surprise", ev); coins(q, n, "surprise", ev); } break;
+    case "rain": coins(p, -3, "surprise", ev); break;
+    case "repair": coins(p, -5, "surprise", ev); break;
+    case "parcel": gain(p, pick(s, VEHICLES), ev); break;
+    case "ticket": p.ticket = true; ev.push({ t: "ticket", p: p.id }); break;
+    case "swap": if (to) { ev.push({ t: "swap", p: p.id, to: to.id, a: p.pos, b: to.pos }); [p.pos, to.pos] = [to.pos, p.pos]; } break;
+    case "wind": { const at = BOARD[p.pos].place?.key; ride(p, "plane", pick(s, AIRPORTS.filter((k) => k !== at)), ev); break; }
+    case "shortcut": s.walk = { left: 3, fresh: false, quiet: true, by: null }; advance(s, ev); return;
+    case "shoes": change(p, 3, "three", ev); break;
+    case "blister": change(p, 1, "one", ev); break;
+    case "rumour": { const old = pick(s, s.hot), T = COUNTRIES.filter((k) => !s.hot.includes(k) && !s.players.some((q) => q.pos === placeId(k))), to = pick(s, T); s.hot = s.hot.map((k) => (k === old ? to : k)); ev.push({ t: "hotspots", p: p.id, places: [...s.hot], theme: s.theme, why: "moved" }); break; }
   }
   endTurn(s, ev);
 }
 
-/* ---- quests, experience, items ---- */
-/** Something that counts: experience for everybody, quests for people. Quest rewards are paid at once. */
-function deed(s: GameState, p: Player, type: Goal["type"], key: string, ev: GameEvent[], points = 0) {
-  if (points) xp(s, p, points, ev); if (p.kind !== "human") return; const h = p.hero;
-  for (const d of advance(h, type, key)) {
-    const q = questOf(d.id); if (d.n < q.goal.n) { ev.push({ t: "quest", p: p.id, id: q.id, step: "on", n: d.n, coins: 0, bonus: 0 }); continue; }
-    // whoever is last gets a little more, so a quest is also a way back into the race
-    const at = standing(s.players), bonus = q.coins && s.round > 1 && at[p.id] === Math.max(...at) && at[p.id] > 1 ? UNDERDOG : 0; h.done.push(q.id); if (h.main === d) { const n = MAIN[MAIN.findIndex((m) => m.id === q.id) + 1]; h.main = n ? { id: n.id, n: 0, seen: [] } : null; } else h.quests = h.quests.filter((x) => x !== d);
-    const n = give(p, q.coins + bonus, "quest"); ev.push({ t: "quest", p: p.id, id: q.id, step: "done", n: d.n, coins: n, bonus }); if (q.item) gain(p, q.item, ev, "quest"); xp(s, p, q.xp, ev); if (!q.id.startsWith("main-")) deed(s, p, "side", q.id, ev);
+/* ---- what may be done ---- */
+/** Where a plane or coach card can go from here */
+export const targets = (s: GameState, card: Card): string[] => { const at = BOARD[s.players[s.turn].pos].place?.key; return (card === "plane" ? AIRPORTS : card === "coach" ? s.hot : []).filter((k) => k !== at); };
+export function isLegal(s: GameState, by: number, a: Action): boolean {
+  if (s.phase === "over" || (by !== s.turn && !(s.phase === "duel" && s.players[by]?.kind === "human"))) return false; const p = s.players[s.turn], int = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < max;
+  switch (a.type) {
+    case "pick": return s.phase === "pick" && int(a.i, s.offer.length);
+    case "mini": return (s.phase === "mini" || s.phase === "duel") && a.scores.length === s.players.length && a.scores.every((x, i) => x === null || (s.players[i].kind === "human" && Number.isInteger(x) && x >= 0));
+    case "card": { if (s.phase !== "move" || !int(a.i, p.hand.length)) return false; const c = p.hand[a.i]; if (typeof c === "number") return a.n === undefined && a.to === undefined; if (c === "plane" || c === "coach") return a.to !== undefined && targets(s, c).includes(a.to); const S = VEHICLE[c].steps; return a.to === undefined && (S && S.length > 1 ? a.n !== undefined && S.includes(a.n) : a.n === undefined); }
+    case "go": return s.phase === "fork" && exits(s).includes(a.to);
+    case "photo": return s.phase === "photo" || (s.phase === "move" && a.yes && canPhoto(s));
+    case "jump": return s.phase === "port" && (a.to === null || (p.coins >= JUMP_COST && linksAt(p.pos).some((l) => l.to === a.to)));
+    case "buy": return s.phase === "shop" && (a.i === null || (int(a.i, s.goods.length) && VEHICLE[s.goods[a.i]].price <= p.coins));
   }
 }
-/** A new level brings one movement card, and at some levels a bigger bag or something to wear */
-function xp(s: GameState, p: Player, n: number, ev: GameEvent[]) { const a = levelOf(p.hero.xp); p.hero.xp += n; const b = levelOf(p.hero.xp); if (p.kind !== "human") return; for (let l = a + 1; l <= b; l++) { ev.push({ t: "level", p: p.id, level: l }); if (!over(s)) draw(s, p, 1, ev); } }
-function gain(p: Player, item: Item, ev: GameEvent[], src: Source) { if (p.hero.items.length < bagSize(p.hero)) { p.hero.items.push(item); ev.push({ t: "item", p: p.id, item, on: true }); } else { ev.push({ t: "item", p: p.id, item, on: true, full: true }); coins(p, 1, ev, src); } }
-function drop(p: Player, item: Item) { p.hero.items.splice(p.hero.items.indexOf(item), 1); }
-function use(s: GameState, p: Player, item: Item, ev: GameEvent[]) {
-  s.used = true; drop(p, item); ev.push({ t: "item", p: p.id, item, on: false });
-  if (item === "boots") p.boost = 2; else if (item === "ticket") pass(p, ev); else if (item === "charm") p.shield = 2; else if (item === "map") draw(s, p, 2, ev); else if (item === "snack") { p.tired = false; draw(s, p, 1, ev); }
+
+export function reduce(old: GameState, by: number, a: Action): Result {
+  if (!isLegal(old, by, a)) return { state: old, events: [] }; const s = structuredClone(old), ev: GameEvent[] = [], p = s.players[s.turn]; s.seq++;
+  switch (a.type) {
+    case "pick": { const id = s.offer[a.i]; s.bag = s.bag.filter((x) => x !== id); s.mini = id; s.offer = []; ev.push({ t: "pick", p: p.id, id }); s.phase = "mini"; s.turn = firstHuman(s); break; }
+    case "mini": if (s.phase === "duel") playDuel(s, a.scores, ev); else playMini(s, a.scores, ev); break;
+    case "card": {
+      const card = p.hand[a.i]; p.hand.splice(a.i, 1); const go = (left: number, by: Vehicle | null) => { ev.push({ t: "card", p: p.id, i: a.i, card, n: left }); p.from = null; s.walk = { left, fresh: true, quiet: false, by }; advance(s, ev); };
+      if (!isVehicle(card)) go(card, null); else if (card === "plane" || card === "coach") { ev.push({ t: "card", p: p.id, i: a.i, card, n: 0, to: a.to }); ride(p, card === "plane" ? "plane" : "bus", a.to!, ev); land(s, ev); }
+      else { const L = VEHICLE[card].lot; go(L ? L[0] + Math.floor(next(s) * (L[1] - L[0] + 1)) : (a.n ?? VEHICLE[card].steps![0]), card); } break; }
+    case "go": s.phase = "move"; step(s, a.to, ev); advance(s, ev); break;
+    case "photo": { const early = s.phase === "move"; if (a.yes && photo(s, ev)) break; if (!early) endTurn(s, ev); break; }
+    case "jump": if (a.to !== null) { const mode = linksAt(p.pos).find((l) => l.to === a.to)!.mode; coins(p, -JUMP_COST, "port", ev); ride(p, mode, a.to, ev); } endTurn(s, ev); break;
+    case "buy": if (a.i !== null) { const v = s.goods[a.i]; coins(p, -VEHICLE[v].price, "shop", ev); gain(p, v, ev); } endTurn(s, ev); break;
+  }
+  return { state: s, events: ev };
 }
-function talk(s: GameState, p: Player, x: Talk, ev: GameEvent[]) {
-  const k = REGION_OF[p.pos], f = p.hero.friends; s.talked = true; f[k] = Math.min(99, (f[k] ?? 0) + (x.kind === "gift" ? 2 : 1)); ev.push({ t: "talk", p: p.id, region: k, kind: x.kind, friend: f[k] }); coins(p, -x.cost, ev, "spent");
-  if (x.quest) { p.hero.quests.push({ id: x.quest.id, n: 0, seen: [] }); ev.push({ t: "quest", p: p.id, id: x.quest.id, step: "new", n: 0, coins: 0, bonus: 0 }); deed(s, p, "visit", BOARD[p.pos].place!.key, ev); }
-  if (x.kind === "gift") drop(p, "sweets"); if (x.kind === "buy") gain(p, x.item!, ev, "events"); if (x.cards) draw(s, p, x.cards, ev); if (x.coins) coins(p, x.coins, ev, "events"); deed(s, p, "talk", k, ev, XP.talk);
+
+/** The results of the people, and a score for everybody else */
+function score(s: GameState, raw: (number | null)[]) { const g = miniOf(s.mini!), scores = raw.map((x, i) => x ?? cpuScore(g, s.players[i].kind === "cpu" ? s.players[i].chara : null, () => next(s))); return { g, auto: raw.map((x) => x === null), scores, sign: g.better === "high" ? -1 : 1 }; }
+/** Coins for the places, and the order of play. A tie gives the same coins; who goes first is then drawn by lot. */
+function playMini(s: GameState, raw: (number | null)[], ev: GameEvent[]) {
+  const { g, auto, scores, sign } = score(s, raw), ranks = scores.map((x) => 1 + scores.filter((y) => (y - x) * sign < 0).length), pay = ranks.map((r) => MINI_PAY[r - 1]), lot = s.players.map(() => next(s));
+  s.order = s.players.map((p) => p.id).sort((a, b) => ranks[a] - ranks[b] || lot[a] - lot[b]); ev.push({ t: "minigame", p: s.order[0], id: g.id, round: s.round, scores, auto, ranks, pay, order: [...s.order] });
+  s.players.forEach((p, i) => { p.coins += pay[i]; p.ledger.mini += pay[i]; if (ranks[i] === 1) p.wins++; }); s.mini = null; s.at = 0; startTurn(s, ev);
 }
+/** One against three: the traveler on the space has to beat at least two of the others. A tie does not beat anybody. */
+function playDuel(s: GameState, raw: (number | null)[], ev: GameEvent[]) {
+  const { g, auto, scores, sign } = score(s, raw), me = s.turn, need = Math.min(DUEL.need, s.players.length - 1), beaten = scores.filter((y, i) => i !== me && (y - scores[me]) * sign > 0).length, won = beaten >= need, pay = s.players.map((_, i) => (i === me ? (won ? DUEL.one : 0) : won ? 0 : DUEL.three));
+  ev.push({ t: "duel", p: me, id: g.id, scores, auto, beaten, need, won, pay }); s.players.forEach((p, i) => { p.coins += pay[i]; p.ledger.duel += pay[i]; }); s.mini = null; endTurn(s, ev);
+}
+
+/** Every space the active traveler can end on after exactly n steps, whatever roads they pick */
+export function reachable(s: GameState, n: number): number[] { const p = s.players[s.turn], out = new Set<number>(), go = (at: number, from: number | null, left: number) => { if (!left) { out.add(at); return; } for (const to of NEXT[at]) if (to !== from) go(to, at, left - 1); }; go(p.pos, p.from, n); return [...out]; }

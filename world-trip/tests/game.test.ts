@@ -1,189 +1,104 @@
-import test from "node:test";
 import assert from "node:assert/strict";
-import { BOARD, CITIES, far, goal, leadsTo, NEXT, PATHS, placeId, ridesAt, SIZE, START, toGo } from "../src/core/board.ts";
-import { DECK, eventOf, EVENT_IDS, STORY } from "../src/core/events.ts";
-import { COST, PLACES } from "../src/core/world.ts";
-import { canPhoto, canTurn, createGame, eventNow, exits, fare, FINAL_PAY, FIRST_HAND, GIFT_COINS, HOT_COINS, HOT_RARITY, HOT_SPOTS, isLegal, MAX_HAND, maxPlay, MINI_PAY, noTrick, canUse, talks, PHOTO_COST, ranking, reduce, rides, ROUND_PAY, SHIELD, standing, TRICK, TRICK_ROUND } from "../src/core/game.ts";
+import { test } from "node:test";
 import { chooseAction } from "../src/core/ai.ts";
-import { DAILY, dayNumber, dailyPlace, FACTS } from "../src/core/daily.ts";
-import { score, SOURCES, total } from "../src/core/score.ts";
-import { cpuScore, MINIS, miniOf, order, PICKS, SKILL } from "../src/core/mini.ts";
-import { CAP, PITY, SPECIALS, specialEvent } from "../src/core/special.ts";
-import { AREA_OF, AREAS, ITEM_KEYS, LOCAL, LOCAL_P, localEvents, REGION_OF, REGIONS } from "../src/core/regions.ts";
-import { advance, asHero, bagSize, fresh, levelOf, LOCALS, MAIN, MAX_LEVEL, offer, SIDE, xpFor } from "../src/core/rpg.ts";
-import type { Action, GameState, PlayerSetup } from "../src/core/types.ts";
+import { AIRPORTS, BOARD, leadsTo, linksAt, NEXT, PATHS, placeId, SEAPORTS, SIZE, START, walk } from "../src/core/board.ts";
+import { DAILY, FACTS } from "../src/core/daily.ts";
+import { canPhoto, createGame, DUEL, exits, EXTRA, FIRST_HAND, HAND, HOTS, isLegal, JUMP_COST, MINI_PAY, PHOTO_COST, PICK_ROUND, reachable, reduce, ROUNDS, SOURCES, standing, START_COINS, targets } from "../src/core/game.ts";
+import { JOBS } from "../src/core/jobs.ts";
+import { cpuScore, MINIS, miniOf } from "../src/core/mini.ts";
+import { SURPRISES, type SurpriseId } from "../src/core/surprise.ts";
+import type { Action, Card, GameEvent, GameState, PlayerSetup, SpaceKind } from "../src/core/types.ts";
+import { VEHICLE, VEHICLES } from "../src/core/vehicles.ts";
+import { COUNTRIES, PLACES, SOUVENIRS, THEMES } from "../src/core/world.ts";
+import { LocalSession } from "../src/session/local.ts";
 
-const HOT_PAY = HOT_RARITY.map((x) => HOT_COINS + x.bonus);
-const four: PlayerSetup[] = [0, 1, 2, 3].map((chara) => ({ name: "P" + chara, chara, kind: "cpu" }));
-/** every way to play one, two or three cards */
-function hands(s: GameState): Action[] { const p = s.players[s.turn], out: Action[] = []; for (let m = 1; m < 1 << p.hand.length; m++) { const cards = p.hand.map((_, i) => i).filter((i) => m & (1 << i)); if (cards.length <= maxPlay(p)) out.push({ type: "play", cards }); } return out; }
-/** every legal action in this state */
-function legal(s: GameState): Action[] {
-  const a: Action[] = s.phase === "move" ? [{ type: "roll" }, { type: "back" }, { type: "stop" }, ...hands(s), ...rides(s).map((_, i) => ({ type: "ride", i }) as Action)] : s.phase === "fork" ? [{ type: "stop" }, ...exits(s).map((to) => ({ type: "go", to }) as Action)] : s.phase === "mini" ? [{ type: "mini", scores: s.players.map(() => null) } as Action] : s.phase === "event" ? [{ type: "photo" } as Action, ...eventNow(s).answers.map((_, i) => ({ type: "choose", i }) as Action), ...talks(s).map((_, i) => ({ type: "talk", i }) as Action)] : [];
-  if (s.phase === "move") a.push(...ITEM_KEYS.map((item) => ({ type: "use", item }) as Action));
-  return a.filter((x) => isLegal(s, s.turn, x));
+const setup = (people = 0, n = 4): PlayerSetup[] => Array.from({ length: n }, (_, i) => ({ name: "", chara: i, kind: i < people ? "human" : "cpu" }));
+const of = <T extends GameEvent["t"]>(ev: GameEvent[], t: T) => ev.filter((e) => e.t === t) as Extract<GameEvent, { t: T }>[];
+/** steps up to the landing; a surprise may add a few afterwards */
+const walked = (ev: GameEvent[]) => { const i = ev.findIndex((e) => e.t === "land"); return of(i < 0 ? ev : ev.slice(0, i), "step").length; };
+const none = [null, null, null, null], act = (s: GameState, a: Action) => { assert.ok(isLegal(s, s.turn, a), `${a.type} in ${s.phase}`); return reduce(s, s.turn, a); };
+/** The first turn of round 1, everybody at START */
+const ready = (seed = 1) => { const s = createGame(setup(), seed).state; return reduce(s, s.turn, { type: "mini", scores: none }).state; };
+/** The active traveler stands next to a space, and the only way on leads there (or to every neighbour, for a place) */
+function next(kind: SpaceKind, hand: Card[] = [1, 1, 1, 1, 1], seed = 1) { const s = ready(seed), p = s.players[s.turn], b = BOARD.find((x) => x.kind === kind)!; p.pos = NEXT[b.id][0]; p.hand = [...hand]; return { s, p, id: b.id }; }
+/** Plays a card and walks to a space next door */
+function to(s: GameState, id: number, i = 0, n?: number) { let r = act(s, { type: "card", i, ...(n ? { n } : {}) }); const ev = [...r.events]; if (r.state.phase === "fork") { r = act(r.state, { type: "go", to: id }); ev.push(...r.events); } return { state: r.state, events: ev }; }
+const set = (s: GameState, i: number, coins: number) => { const p = s.players[i]; p.coins = coins; for (const k of SOURCES) p.ledger[k] = 0; p.ledger.start = coins; };
+function play(seed: number, n = 4) {
+  const first = createGame(setup(0, n), seed), ev: GameEvent[] = [...first.events]; let s = first.state;
+  for (let i = 0; s.phase !== "over"; i++) { assert.ok(i < 4000); const r = reduce(s, s.turn, chooseAction(s)); assert.notEqual(r.state, s, s.phase); s = r.state; ev.push(...r.events); assert.ok(s.hot.length <= HOTS); for (const p of s.players) { assert.ok(p.coins >= 0); if (p.id !== s.turn && s.phase !== "over") assert.ok(p.hand.length >= HAND); assert.equal(SOURCES.reduce((t, k) => t + p.ledger[k], 0), p.coins); } }
+  return { s, ev };
 }
-const stats: Record<string, number> = {}, seen = new Set<string>(), landed = new Set<number>(), minis = new Set<string>();
-function play(seed: number, pick: (s: GameState, n: number) => Action = chooseAction, limit = 3000) {
-  let s = createGame(four, seed).state; const log: [number, Action][] = [];
-  while (s.phase !== "over") {
-    const by = s.turn, a = pick(s, log.length), was = s.players.map((p) => p.pos), r = reduce(s, by, a); log.push([by, a]); for (const e of r.events) for (const x of e.t === "minigame" ? [e.id] : []) minis.add(x); if (s.phase === "event") for (const x of eventNow(s).answers) assert.ok(Math.abs(x.out.reduce((n, o) => n + o.p, 0) - 1) < 1e-9); assert.ok(log.length < limit, "never ends");
-    for (const e of r.events) { // replaying the events must land everyone where the state says
-      if (e.t === "step") { assert.equal(was[e.p], e.from); assert.ok(NEXT[e.from].includes(e.to)); was[e.p] = e.to; landed.add(e.to); } if (e.t === "swap") { assert.equal(was[e.p], e.a); assert.equal(was[e.to], e.b); was[e.p] = e.b; was[e.to] = e.a; } if (e.t === "ride") { assert.equal(was[e.p], e.from); was[e.p] = e.to; stats[e.mode] = (stats[e.mode] ?? 0) + 1; } if (e.t === "event") seen.add(e.id); if (e.t === "photo" || e.t === "hot") stats[e.t + "s"] = (stats[e.t + "s"] ?? 0) + 1; if (e.t === "dice") stats.dice = (stats.dice ?? 0) + 1; if (e.t === "play") stats["cards" + e.cards.length] = (stats["cards" + e.cards.length] ?? 0) + 1; if (e.t === "fork") stats.fork = (stats.fork ?? 0) + 1; }
-    stats[a.type] = (stats[a.type] ?? 0) + 1; assert.deepEqual(was, r.state.players.map((p) => p.pos)); s = r.state;
-    for (const p of s.players) assert.ok(p.coins >= 0 && p.hand.length <= MAX_HAND && p.hand.every((c) => c >= 1 && c <= 3) && new Set(p.stamps).size === p.stamps.length && new Set(p.photos).size === p.photos.length); for (const p of s.players) { assert.equal(Object.values(p.ledger).reduce((a, b) => a + b, 0), p.coins); assert.ok(p.ext.loss <= CAP.gameLoss && p.ext.gain <= CAP.gameGain && p.ext.swaps <= CAP.swaps && p.ext.freezes <= CAP.freezes); }
-    assert.equal(new Set(s.hot).size, HOT_SPOTS);
-    if (s.phase !== "over") assert.ok(legal(s).length > 0, "stuck in " + s.phase);
-  }
-  return { s, log };
-}
-const rng = (n: number) => () => (n = (n * 48271) % 2147483647) / 2147483647;
+const G = Array.from({ length: 160 }, (_, i) => play(i * 131 + 7));
 
-test("map: big, branching, no dead ends, no space overlaps another", () => {
-  console.log("spaces", SIZE, "places", PLACES.length, "roads", PATHS.length, "events", EVENT_IDS.length, "full tour", toGo(START, [])); assert.ok(SIZE >= 200);
-  const bad: string[] = []; for (const a of BOARD) for (const b of BOARD) if (a.id < b.id) { const d = far(a, b); if (d < 6.2) bad.push(`${a.place?.key ?? a.id}@${a.lon.toFixed()},${a.lat.toFixed()} ${b.place?.key ?? b.id}@${b.lon.toFixed()},${b.lat.toFixed()} ${d.toFixed(1)}`); } assert.deepEqual(bad, []);
-  for (const b of BOARD) assert.ok(NEXT[b.id].length >= 2, "dead end " + b.id);
-  for (const p of PLACES) assert.ok(new Set(NEXT[placeId(p.key)].map((n) => leadsTo(placeId(p.key), n).id)).size >= 2 && p.modes.length >= 2 && ridesAt(placeId(p.key)).length >= 1, p.key);
+test("4 seats: people take 1 to 4 of them, the computer plays the rest, up to the end", () => {
+  for (const n of [1, 2, 3, 4]) { const x = new LocalSession(setup(n), [], n + 20); assert.equal(x.state.players.length, 4); assert.deepEqual(x.seats, Array.from({ length: n }, (_, i) => i)); for (let i = 0; x.state.phase !== "over"; i++) { assert.ok(i < 4000); const s = x.state, p = s.turn; if (s.phase === "mini" || s.phase === "duel") x.send(x.seats[0], { type: "mini", scores: s.players.map((q) => (q.kind === "human" ? 7 : null)) }); else if (x.seats.includes(p)) x.send(p, chooseAction(s)); else x.ready(); assert.notEqual(x.state, s, s.phase); } assert.ok(x.state.round >= 10); }
 });
-test("closing any one road still leaves every place reachable", () => {
-  for (const x of PATHS) { const ok = new Set([START]), q = [START]; for (const i of q) for (const r of PATHS) { if (r === x) continue; const a = placeId(r.a), b = placeId(r.b), o = a === i ? b : b === i ? a : -1; if (o >= 0 && !ok.has(o)) { ok.add(o); q.push(o); } } assert.equal(ok.size, PLACES.length, x.a + "-" + x.b); }
+test("start: 10 coins each, in Japan", () => { const s = createGame(setup(), 5).state; assert.equal(START_COINS, 10); assert.equal(BOARD[START].place!.name, "Japan"); assert.equal(BOARD[START].kind, "start"); for (const p of s.players) { assert.equal(p.coins, 10); assert.equal(p.pos, START); } });
+test("3 hot spots at a time; three new ones only after all three are taken", () => {
+  assert.equal(HOTS, 3); for (const { ev } of G) { let open: string[] = []; for (const e of ev) { if (e.t === "photo" && !e.bonus) { assert.ok(open.includes(e.place)); open = open.filter((k) => k !== e.place); } if (e.t === "hotspots") { if (e.why === "start" || e.why === "new") { assert.equal(open.length, 0); assert.equal(new Set(e.places).size, 3); open = [...e.places]; } else if (e.why === "moved") { assert.equal(e.places.length, open.length); open = [...e.places]; } else assert.deepEqual([...e.places].sort(), [...open].sort()); for (const k of e.places) assert.ok(COUNTRIES.includes(k)); } } }
 });
-test("events: every place has a story, one answer is always free, chances add up", () => {
-  for (const p of PLACES) assert.ok(STORY[p.key], p.key);
-  for (const id of EVENT_IDS) { const e = eventOf(id); assert.ok(e.answers.length >= 2 && e.answers.some((a) => a.cost === 0), id); for (const a of e.answers) assert.ok(Math.abs(a.out.reduce((n, o) => n + o.p, 0) - 1) < 1e-9 && a.label.length <= 24, id + ": " + a.label); }
+test("12 countries, each with a souvenir for shopping, sightseeing and taste", () => {
+  assert.equal(COUNTRIES.length, 12); assert.deepEqual(THEMES.map((x) => x.name), ["Shopping", "Sightseeing", "Taste"]); for (const k of COUNTRIES) assert.equal(new Set(SOUVENIRS[k]).size, 3); assert.equal(new Set(Object.values(SOUVENIRS).flat()).size, 36);
+  const places = new Set(G.flatMap(({ ev }) => of(ev, "hotspots").flatMap((e) => e.places))), themes = new Set(G.flatMap(({ ev }) => of(ev, "hotspots").map((e) => e.theme))); assert.equal(places.size, 12); assert.equal(themes.size, 3);
 });
-test("400 CPU games all finish in a sensible time, and no seat has a big edge", () => {
-  const win = [0, 0, 0, 0], R: number[] = []; let acts = 0; for (let i = 0; i < 400; i++) { const { s, log } = play(i * 7919 + 1), w = s.players[s.turn]; assert.equal(w.stamps.length, CITIES.length); assert.equal(w.pos, START); win[s.turn]++; R.push(s.round); acts += log.length; }
-  R.sort((a, b) => a - b); console.log("wins by seat", win, "rounds: median", R[200], "min", R[0], "max", R[399], "actions", acts / 400, stats, "events seen", seen.size, "spaces walked", landed.size);
-  assert.ok(R[200] <= 16 && R[399] <= 40); for (const w of win) assert.ok(w > 65 && w < 135, String(win)); for (const m of ["bus", "train", "ferry", "plane", "stop"]) assert.ok(stats[m] > 5, m); // prizes make coins less scarce, so the computer now flies more and takes the train less
+test("a mini-game for all four opens every round: 10, 5, 3, 1 coins, and the places are the order of play", () => {
+  assert.deepEqual(MINI_PAY, [10, 5, 3, 1]); const s = createGame(setup(4), 5).state, hi = miniOf(s.mini!).better === "high", r = act(s, { type: "mini", scores: hi ? [4, 9, 3, 1] : [6, 1, 7, 9] }), e = of(r.events, "minigame")[0]; assert.deepEqual(e.ranks, [2, 1, 3, 4]); assert.deepEqual(r.state.players.map((p) => p.coins), [15, 20, 13, 11]); assert.deepEqual(r.state.order, [1, 0, 2, 3]); assert.equal(r.state.turn, 1);
+  const tie = act(createGame(setup(4), 5).state, { type: "mini", scores: hi ? [4, 9, 4, 1] : [6, 1, 6, 9] }); assert.deepEqual(of(tie.events, "minigame")[0].pay, [5, 10, 5, 1]);
+  for (const { ev } of G) { let order: number[] = [], n = 0, round = 0; for (const x of ev) { if (x.t === "round") { round = x.round; order = []; } if (x.t === "minigame") { assert.equal(x.round, round); assert.equal(order.length, 0); order = x.order; n = 0; for (let i = 1; i < 4; i++) assert.ok(x.ranks[order[i - 1]] <= x.ranks[order[i]]); } if (x.t === "turn") assert.equal(x.p, order[n++]); } }
 });
-test("60 games: after 150 random moves nobody is trapped and the game can still be won", () => {
-  for (let g = 1; g <= 60; g++) { const r = rng(g * 101); play(g, (s, n) => { const a = legal(s); return n < 150 ? a[Math.floor(r() * a.length)] : chooseAction(s); }); }
-  const missed = EVENT_IDS.filter((id) => !seen.has(id)); assert.ok(missed.length < 5 && missed.every((id) => LOCAL.some((e) => e.on + ":" + e.id === id)), String(missed)); // a few need one certain space in one month; the geography test checks that they can happen
-  assert.equal(minis.size, 50); assert.equal(landed.size, SIZE); assert.ok(stats.balloon > 0 && stats.dice > 0);
+test("50 mini-games, and none comes back within ten rounds", () => { assert.equal(MINIS.length, 50); assert.equal(new Set(MINIS.map((m) => m.id)).size, 50); for (const { ev } of G) { const M = ev.flatMap((e) => (e.t === "minigame" || e.t === "duel" ? [e.id] : [])); assert.equal(new Set(M.slice(0, 40)).size, Math.min(40, M.length)); } for (const m of MINIS) for (const c of [0, 1, 2, 3, null]) { const n = cpuScore(m, c, () => 0.4); assert.ok(Number.isInteger(n) && n >= 0, m.id); } });
+test("from round 8 on last place picks the mini-game", () => { assert.equal(PICK_ROUND, 8); for (const { ev } of G) { let round = 0, picked = ""; for (const e of ev) { if (e.t === "round") { round = e.round; picked = ""; } if (e.t === "pick") { assert.ok(round >= 8); picked = e.id; } if (e.t === "minigame" && round >= 8) assert.equal(e.id, picked); } } });
+test("hand: 5 cards, 1, 1, 2, 2, 3 at the start, filled up to 5 after the move", () => {
+  assert.equal(HAND, 5); for (const p of createGame(setup(), 9).state.players) assert.deepEqual([...p.hand].sort(), FIRST_HAND); assert.deepEqual(FIRST_HAND, [1, 1, 2, 2, 3]); assert.ok(new Set(Array.from({ length: 20 }, (_, i) => createGame(setup(), i).state.players[0].hand.join())).size > 5, "shuffled");
+  const { s, p, id } = next("job"), r = to(s, id); assert.equal(r.state.players[p.id].hand.length, 5); assert.equal(of(r.events, "draw").length, 1); const E = r.events.map((e) => e.t); assert.ok(E.indexOf("draw") > E.indexOf("land")); for (const { ev } of G) for (const e of of(ev, "draw")) for (const c of e.cards) assert.ok([1, 2, 3].includes(c as number));
 });
-test("same seed and actions give the same game (needed for online play)", () => {
-  const { s, log } = play(42); let r = JSON.parse(JSON.stringify(createGame(four, 42).state)) as GameState; for (const [by, a] of log) r = JSON.parse(JSON.stringify(reduce(r, by, a).state)); assert.deepEqual(r, s);
+test("face-down cards: the computer plays without looking at the numbers", () => { for (let seed = 1; seed < 40; seed++) { const s = ready(seed), a = structuredClone(s), b = structuredClone(s); a.players[a.turn].hand = [1, 3, 2, 1, 3]; b.players[b.turn].hand = [3, 1, 1, 2, 2]; assert.deepEqual(chooseAction(a), chooseAction(b)); } });
+test("one card moves the traveler by its number, and forks are a free choice", () => {
+  assert.equal(SIZE, 117); let forks = 0; for (let i = 0; i < SIZE; i++) { assert.ok(NEXT[i].length >= 2); if (NEXT[i].length > 2) forks++; for (const n of NEXT[i]) assert.ok(NEXT[n].includes(i)); assert.ok(walk(i, START) < 30); } assert.ok(forks >= 15); for (const r of PATHS) assert.equal(leadsTo(r.ids[0], r.ids[1]).id, r.ids.at(-1));
+  for (const n of [1, 2, 3] as const) { const s = ready(4), me = s.turn; s.players[me].hand = [n, 1, 1, 1, 1]; let r = act(s, { type: "card", i: 0 }), steps = of(r.events, "step").length; assert.equal(r.state.phase, "fork"); assert.deepEqual(exits(r.state), NEXT[START]); const end = reachable(s, n); while (r.state.phase === "fork" && r.state.turn === me) { const E = exits(r.state); r = act(r.state, { type: "go", to: E.at(-1)! }); steps += of(r.events, "step").length; } assert.equal(steps, n); assert.ok(end.includes(of(r.events, "land")[0].at)); }
+  const s = ready(4); s.players[s.turn].hand = [3, 1, 1, 1, 1]; const r = act(s, { type: "card", i: 0 }); assert.ok(!isLegal(r.state, r.state.turn, { type: "go", to: 60 }));
 });
-test("illegal moves are refused and the old state is untouched", () => {
-  const s = createGame(four, 1).state, before = JSON.stringify(s); reduce(s, 0, { type: "roll" }); assert.equal(JSON.stringify(s), before);
-  assert.equal(isLegal(s, 1, { type: "roll" }), false); for (const a of [{ type: "stop" }, { type: "choose", i: 0 }, { type: "go", to: 40 }, { type: "back" }] as Action[]) assert.equal(isLegal(s, 0, a), false);
-  s.players[0].coins = 0; assert.equal(isLegal(s, 0, { type: "ride", i: 0 }), false); assert.throws(() => reduce(s, 0, { type: "ride", i: 0 }));
+test("only the space at the end counts, and nothing follows from it", () => {
+  for (const { ev } of G) { let landed = 0; for (const e of ev) { if (e.t === "turn") landed = 0; if (e.t === "land" && !e.quiet) assert.equal(++landed, 1); } }
+  for (const kind of ["job", "shop", "train", "surprise", "duel"] as const) { const s = ready(2), p = s.players[s.turn], road = PATHS.find((r) => r.ids.slice(2, -1).some((id) => BOARD[id].kind === kind))!, i = road.ids.findIndex((id, k) => k > 1 && BOARD[id].kind === kind); if (i + 1 >= road.ids.length) continue; p.pos = road.ids[i - 1]; p.hand = [2, 1, 1, 1, 1]; let r = act(s, { type: "card", i: 0 }); const ev = [...r.events]; if (r.state.phase === "fork") { r = act(r.state, { type: "go", to: road.ids[i] }); ev.push(...r.events); } assert.equal(of(ev, "land").length, 1); assert.equal(of(ev, "land")[0].at, road.ids[i + 1]); }
 });
-test("a fork waits for an answer, and the walk goes on along the chosen road", () => {
-  const s = reduce(createGame(four, 5).state, 0, { type: "play", cards: [0, 1, 2] }).state; assert.equal(s.phase, "fork"); assert.equal(s.turn, 0); assert.ok(exits(s).length >= 3); const left = s.walk!.left;
-  for (const to of exits(s)) { const r = reduce(s, 0, { type: "go", to }), st = r.events.filter((e) => e.t === "step"); assert.equal(st[0].t === "step" && st[0].to, to); assert.ok(st.length <= left); }
+test("a photo costs 10 coins, only at an open hot spot, and closes it", () => {
+  assert.equal(PHOTO_COST, 10); const { s, p, id } = next("country"), k = BOARD[id].place!.key; s.hot = [k, "peru", "brazil"]; set(s, p.id, 12); let r = to(s, id); assert.equal(r.state.phase, "photo"); r = act(r.state, { type: "photo", yes: true }); const q = r.state.players[p.id]; assert.equal(q.coins, 2); assert.deepEqual(q.photos, [`${k}.${s.theme}`]); assert.deepEqual(r.state.hot, ["peru", "brazil"]);
+  const no = next("country"); no.s.hot = [k, "peru", "brazil"]; set(no.s, no.p.id, 9); const t = to(no.s, no.id); assert.equal(of(t.events, "poor").length, 1); assert.equal(t.state.players[no.p.id].photos.length, 0); assert.equal(t.state.hot.length, 3);
+  const quiet = next("country"); quiet.s.hot = ["peru", "brazil", "usa"]; set(quiet.s, quiet.p.id, 50); assert.notEqual(to(quiet.s, quiet.id).state.phase, "photo");
+  const wait = ready(3), w = wait.players[wait.turn]; w.pos = placeId("peru"); wait.hot = ["peru", "brazil", "usa"]; set(wait, w.id, 10); assert.ok(canPhoto(wait)); const x = act(wait, { type: "photo", yes: true }); assert.equal(x.state.phase, "move"); assert.equal(x.state.turn, w.id);
 });
-test("flights: the player picks any airport, pays, gets the stamp; full passport at START wins", () => {
-  const s = createGame(four, 1).state, p = s.players[0]; p.coins = COST.plane; const all = rides(s), fly = all.map((r, i) => ({ r, i })).filter((x) => x.r.mode === "plane"); assert.ok(fly.length >= 6);
-  for (const { r, i } of fly) { const q = reduce(s, 0, { type: "ride", i }).state.players[0]; assert.equal(q.pos, placeId(r.to[0])); if (s.hot.includes(r.to[0])) assert.ok(HOT_PAY.includes(q.coins)); else assert.equal(q.coins, 0); assert.equal(q.stamps.includes(r.to[0]), CITIES.includes(r.to[0])); }
-  p.stamps = [...CITIES]; p.pos = placeId("paris"); assert.equal(goal(p.pos, p.stamps), START); const i = rides(s).findIndex((r) => r.to[0] === "start"), w = reduce(s, 0, { type: "ride", i }); assert.equal(w.state.phase, "over"); assert.equal(w.events.at(-1)!.t, "win");
+test("vehicle cards: moves and prices", () => {
+  assert.deepEqual(Object.fromEntries(VEHICLES.map((v) => [v, VEHICLE[v].price])), { train: 5, balloon: 5, taxi: 10, heli: 10, plane: 10, coach: 20 }); const far = (card: Card, n?: number, seed = 1) => { const s = ready(seed), me = s.turn; s.players[me].hand = [card, 1, 1, 1, 1]; let r = act(s, { type: "card", i: 0, ...(n ? { n } : {}) }), k = walked(r.events); const said = of(r.events, "card")[0].n; let more = !of(r.events, "land").length; while (more) { r = act(r.state, { type: "go", to: exits(r.state)[0] }); k += walked(r.events); more = !of(r.events, "land").length; } assert.equal(k, said); return k; };
+  const T = new Set<number>(), B = new Set<number>(); for (let i = 1; i < 90; i++) { T.add(far("train", undefined, i)); B.add(far("balloon", undefined, i)); } assert.deepEqual([...T].sort(), [4, 5, 6]); assert.deepEqual([...B].sort(), [3, 4, 5, 6, 7, 8]); for (const n of [1, 2, 3]) assert.equal(far("taxi", n), n); assert.equal(far("heli"), 8);
+  const s = ready(6), p = s.players[s.turn]; p.hand = ["taxi", "plane", "coach", 1, 1]; assert.ok(!isLegal(s, p.id, { type: "card", i: 0, n: 4 })); assert.ok(!isLegal(s, p.id, { type: "card", i: 0 })); assert.deepEqual(targets(s, "plane"), AIRPORTS); assert.deepEqual(targets(s, "coach"), s.hot); set(s, p.id, 30); const f = act(s, { type: "card", i: 1, to: "finland" }); assert.equal(f.state.players[p.id].pos, placeId("finland")); assert.equal(f.state.phase, "port"); const k = s.hot[0], c = act(s, { type: "card", i: 2, to: k }); assert.equal(c.state.players[p.id].pos, placeId(k)); assert.equal(c.state.phase, "photo"); assert.ok(!isLegal(s, p.id, { type: "card", i: 2, to: "finland" }));
 });
-test("between places a player can turn around", () => {
-  const s = createGame(four, 1).state, p = s.players[0], r = PATHS[0]; p.pos = r.ids[1]; p.from = r.ids[0]; assert.ok(canTurn(s)); const t = reduce(s, 0, { type: "back" }).state; assert.equal(t.turn, 0); assert.equal(t.players[0].from, r.ids[2]);
+test("shop: three different vehicle cards, one can be bought", () => {
+  const { s, p, id } = next("shop"); set(s, p.id, 12); const r = to(s, id); assert.equal(r.state.phase, "shop"); assert.equal(new Set(r.state.goods).size, 3); r.state.goods = ["coach", "train", "taxi"]; assert.ok(!isLegal(r.state, p.id, { type: "buy", i: 0 })); const b = act(r.state, { type: "buy", i: 1 }).state.players[p.id]; assert.equal(b.coins, 7); assert.ok(b.hand.includes("train")); assert.equal(b.hand.length, 5); assert.equal(act(r.state, { type: "buy", i: null }).state.players[p.id].coins, 12);
 });
-test("cards: exact steps, used up, at most three (one when tired), never the same card twice", () => {
-  const s = createGame(four, 3).state, p = s.players[0]; assert.equal(p.hand.length, FIRST_HAND[0] + 2); p.hand = [3, 1, 2, 2, 1]; const r = reduce(s, 0, { type: "play", cards: [0, 2] }), e = r.events[0]; assert.ok(e.t === "play" && e.total === 5); assert.deepEqual(r.state.players[0].hand, [1, 2, 1]); assert.equal(r.state.walk!.left, 5);
-  for (const cards of [[], [0, 0], [9], [0, 1, 2, 3], [0.5]]) assert.equal(isLegal(s, 0, { type: "play", cards }), false); p.tired = true; assert.equal(isLegal(s, 0, { type: "play", cards: [0, 1] }), false); assert.ok(isLegal(s, 0, { type: "play", cards: [1] })); assert.equal(reduce(s, 0, { type: "play", cards: [1] }).state.players[0].tired, false);
+test("airports and seaports: the right ones, linked, 5 coins for a jump", () => {
+  const name = (k: string) => PLACES.find((p) => p.key === k)!.name; assert.deepEqual(AIRPORTS.map(name).sort(), ["Finland", "Hong Kong", "US West Coast"]); assert.deepEqual(SEAPORTS.map(name).sort(), ["New Zealand", "Panama", "South Africa"]); assert.equal(JUMP_COST, 5);
+  for (const [K, kind] of [[AIRPORTS, "airport"], [SEAPORTS, "seaport"]] as const) for (const k of K) { assert.equal(BOARD[placeId(k)].kind, kind); assert.deepEqual(linksAt(placeId(k)).map((l) => l.to).sort(), K.filter((x) => x !== k).sort()); }
+  const { s, p, id } = next("airport"); set(s, p.id, 5); const r = to(s, id); assert.equal(r.state.phase, "port"); const go = linksAt(id)[0].to, j = act(r.state, { type: "jump", to: go }); assert.equal(j.state.players[p.id].coins, 0); assert.equal(j.state.players[p.id].pos, placeId(go)); assert.notEqual(j.state.turn, p.id); assert.ok(!isLegal(r.state, p.id, { type: "jump", to: "panama" })); const poor = next("airport"); set(poor.s, poor.p.id, 4); assert.notEqual(to(poor.s, poor.id).state.phase, "port");
 });
-test("photos cost coins, pay every turn, and the third one gives a free ride", () => {
-  const s = createGame(four, 3).state, p = s.players[0]; p.pos = placeId("madrid"); p.photos = ["paris", "cairo"]; p.ledger.start += PHOTO_COST - p.coins; p.coins = PHOTO_COST; s.phase = "event"; s.event = "place:madrid"; assert.ok(canPhoto(s)); const q = reduce(s, 0, { type: "photo" }).state; assert.equal(q.players[0].coins, 0); assert.equal(q.players[0].photos.length, 3); assert.ok(q.players[0].pass); assert.equal(canPhoto(q), false); assert.equal(q.phase, "event"); assert.equal(fare(q.players[0], { mode: "train", to: ["paris"], cost: 3 }), 0);
-  let n = q; do n = reduce(n, n.turn, chooseAction(n)).state; while (n.phase !== "mini"); let ev = reduce(n, 0, chooseAction(n)); while (false) ev = reduce(ev.state, 3, chooseAction(ev.state)); assert.ok(ev.events.some((e) => e.t === "income" && e.p === 0 && e.n >= 3));
+test("all space types are on the board", () => { const n = (k: SpaceKind) => BOARD.filter((b) => b.kind === k).length; assert.equal(n("start"), 1); assert.equal(n("country"), 12); assert.equal(n("airport"), 3); assert.equal(n("seaport"), 3); for (const k of ["shop", "duel", "surprise", "job", "train"] as const) assert.ok(n(k) >= 8, `${k} ${n(k)}`); });
+test("odd job: coins; train space: a train card; START: a vehicle card", () => {
+  const a = next("job"), r = to(a.s, a.id), j = of(r.events, "job")[0]; assert.equal(r.state.players[a.p.id].coins - a.p.coins, j.pay); assert.ok(JOBS.every((x) => x.pay > 0)); const b = next("train"), t = to(b.s, b.id); assert.ok(t.state.players[b.p.id].hand.includes("train")); const c = next("start"), u = to(c.s, c.id); assert.ok(u.state.players[c.p.id].hand.some((x) => typeof x === "string"));
 });
-test("hot spots: the first to stop there gets coins and a free photo, then it moves", () => {
-  const s = createGame(four, 3).state, p = s.players[0]; s.hot = ["cairo", "lima", "perth"]; p.pos = placeId("cairo"); s.phase = "move"; s.rode = true; const c = p.coins, r = reduce(s, 0, { type: "stop" }), q = r.state; assert.ok(HOT_PAY.includes(q.players[0].coins - c)); assert.equal(q.players[0].hots, 1); assert.deepEqual(q.players[0].photos, ["cairo"]); assert.ok(!q.hot.includes("cairo") && q.hot.length === HOT_SPOTS); assert.equal(q.phase, "event");
+test("1 against 3: the one wins 10 for beating two, otherwise the three get 3 each", () => {
+  const { s, p, id } = next("duel"); for (const q of s.players) q.kind = "human"; const r = to(s, id); assert.equal(r.state.phase, "duel"); const hi = miniOf(r.state.mini!).better === "high", me = p.id, sc = (mine: number, rest: number[]) => { const a = [...rest]; a.splice(me, 0, mine); return a.map((x) => (hi ? x : 100 - x)); }, was = r.state.players.map((q) => q.coins), diff = (x: GameState) => x.players.map((q, i) => q.coins - was[i]);
+  assert.equal(DUEL.need, 2); assert.deepEqual(diff(act(r.state, { type: "mini", scores: sc(50, [10, 20, 90]) }).state), [0, 1, 2, 3].map((i) => (i === me ? 10 : 0))); assert.deepEqual(diff(act(r.state, { type: "mini", scores: sc(50, [10, 50, 90]) }).state), [0, 1, 2, 3].map((i) => (i === me ? 0 : 3)));
 });
-
-test("a balloon gives a photo of the place the wind picks", () => {
-  const s = createGame(four, 9).state, p = s.players[0], at = BOARD.findIndex((b) => b.place?.modes.includes("balloon")); p.pos = at; p.from = null; p.coins = COST.balloon;
-  const i = rides(s).findIndex((r) => r.mode === "balloon"), to = rides(s)[i].to, q = reduce(s, 0, { type: "ride", i }).state.players[0]; assert.ok(to.includes(BOARD[q.pos].place!.key)); assert.deepEqual(q.photos, [BOARD[q.pos].place!.key]);
+test("surprises: 15 effects, all happen, coins never go below zero", () => {
+  assert.equal(SURPRISES.length, 15); const seen = new Set<SurpriseId>(); for (let seed = 1; seen.size < 15; seed++) { assert.ok(seed < 900); const { s, p, id } = next("surprise", ["taxi", 1, 1, 2, 3], seed); s.rng = seed * 7919; for (const q of s.players) set(s, q.id, 20); const r = to(s, id, 1), e = of(r.events, "surprise")[0], q = r.state.players[p.id]; if (!e || seen.has(e.id)) continue; seen.add(e.id); const d = q.coins - 20;
+    const coins: Partial<Record<SurpriseId, number>> = { wallet: 5, show: 8, parade: 3, treat: 6, round: -6, rain: -3, repair: -5 }; assert.equal(d, coins[e.id] ?? 0, e.id); if (e.id === "parcel") assert.equal(of(r.events, "gain").length, 1); if (e.id === "ticket") assert.ok(q.ticket); if (e.id === "swap") { assert.equal(r.state.players[e.to!].pos, id); assert.equal(q.pos, s.players[e.to!].pos); } if (e.id === "wind") assert.ok(AIRPORTS.includes(BOARD[q.pos].place!.key)); if (e.id === "shoes") assert.ok(q.hand.slice(0, 4).every((c) => c === 3 || c === "taxi")); if (e.id === "blister") assert.ok(q.hand.slice(0, 4).every((c) => c === 1 || c === "taxi")); if (e.id === "rumour") { assert.equal(r.state.hot.length, 3); assert.equal(r.state.hot.filter((k) => s.hot.includes(k)).length, 2); } if (e.id === "shortcut") assert.equal(r.state.walk?.quiet, true); }
 });
-test("hot spot rarity: the shown odds add up and are the real ones", () => {
-  assert.ok(Math.abs(HOT_RARITY.reduce((n, x) => n + x.p, 0) - 1) < 1e-9); const N = 20000, n: Record<string, number> = {}, s = createGame(four, 3).state, p = s.players[0]; s.hot = ["cairo", "lima", "perth"]; p.pos = placeId("cairo"); s.rode = true;
-  for (let i = 0; i < N; i++) { s.rng = i * 7919; const e = reduce(s, 0, { type: "stop" }).events.find((e) => e.t === "hot")!; assert.ok(e.t === "hot"); n[e.rarity] = (n[e.rarity] ?? 0) + 1; assert.equal(e.coins, HOT_COINS + HOT_RARITY.find((x) => x.key === e.rarity)!.bonus); }
-  for (const x of HOT_RARITY) assert.ok(Math.abs(n[x.key] / N - x.p) < 0.015, x.key + " " + n[x.key] / N);
+test("10 rounds; a shared lead brings up to 10 more, and the first photo there ends the game and counts twice", () => {
+  assert.equal(ROUNDS, 10); assert.equal(EXTRA, 10); let over = 0; for (const { s, ev } of G) { const w = of(ev, "win")[0], bonus = ev.findIndex((e) => e.t === "photo" && e.bonus); if (!w.over) { assert.equal(s.round, 10); assert.equal(bonus, -1); const m = Math.max(...s.players.map((p) => p.photos.length)); assert.equal(s.players.filter((p) => p.photos.length === m).length, 1); } else { over++; assert.ok(s.round > 10 && s.round <= 20); if (w.early) { assert.equal(bonus, ev.length - 2); const a = ev[bonus - 1], b = ev[bonus]; assert.ok(a.t === "photo" && b.t === "photo" && a.p === b.p && a.photo === b.photo); } else assert.equal(s.round, 20); } } assert.ok(over > 20 && over < 100, String(over));
+  const { s, p, id } = next("country"), k = BOARD[id].place!.key; s.final = true; s.round = 11; s.hot = [k]; set(s, p.id, 10); const r = act(to(s, id).state, { type: "photo", yes: true }); assert.equal(r.state.phase, "over"); assert.equal(r.state.players[p.id].photos.length, 2);
 });
-test("cards, die and events are drawn with equal chances, as shown", () => {
-  const near = (c: number[], N: number) => { for (const x of c) assert.ok(Math.abs(x / N - 1 / c.length) < 0.015, String(c)); }, card = [0, 0, 0], die = [0, 0, 0, 0, 0, 0], N = 12000, ev = new Map<string, number>(); const s = createGame(four, 3).state, p = s.players[0]; const mid = BOARD.find((b) => b.kind === "chance" && NEXT[b.id].every((n) => !BOARD[n].place))!; let cards = 0;
-  for (let i = 0; i < N; i++) { s.rng = i * 104729; const r = reduce(s, 0, { type: "roll" }), e = r.events[0]; if (e.t === "dice") die[e.value - 1]++; for (const c of createGame(four, i * 104729).state.players[3].hand) { card[c - 1]++; cards++; } const b = structuredClone(s); b.players[0].pos = NEXT[mid.id][0]; b.players[0].from = NEXT[NEXT[mid.id][0]].find((x) => x !== mid.id)!; b.players[0].hand = [1]; const x = reduce(b, 0, { type: "play", cards: [0] }).events.find((e) => e.t === "event"); if (x?.t === "event") ev.set(x.id, (ev.get(x.id) ?? 0) + 1); }
-  near(card, cards); near(die, N); assert.equal(ev.size, DECK.chance!.length); near([...ev.values()], N); assert.ok(p);
-});
-test("tricks: legal only as the rules say, real odds, shield, one revenge", () => {
-  const base = createGame(four, 3).state; for (const p of base.players) { p.pos = placeId("madrid"); p.coins = 10; p.tired = false; } base.players[1].stamps = ["paris"]; assert.equal(noTrick(base, "steal", 1), "round"); base.round = TRICK_ROUND;
-  assert.equal(noTrick(base, "steal", 1), null); assert.equal(noTrick(base, "steal", 2), "behind"); assert.equal(noTrick(base, "steal", 0), "self"); assert.equal(noTrick(base, "revenge", 1), "right"); assert.equal(isLegal(base, 0, { type: "trick", kind: "steal", to: 9 }), false); assert.equal(isLegal(base, 0, { type: "trick", kind: "nope" as never, to: 1 }), false);
-  for (const p of base.players) p.ledger.start = 10; for (const kind of ["steal", "block", "revenge"] as const) {
-    const s = structuredClone(base); if (kind === "revenge") s.players[0].revenge = 1; const N = 8000; let good = 0;
-    for (let i = 0; i < N; i++) { s.rng = i * 7919; const r = reduce(s, 0, { type: "trick", kind, to: 1 }), q = r.state, e = r.events[0]; assert.ok(e.t === "trick"); if (e.good) good++; assert.equal(q.turn, 0); assert.equal(q.phase, "move"); assert.equal(noTrick(q, "steal", 1), "used"); const n = e.good ? TRICK[kind].take : 0; assert.equal(q.players[0].coins, 10 - TRICK[kind].cost + n); assert.equal(q.players[1].coins, 10 - n); assert.equal(q.players[1].shield, kind === "revenge" ? 0 : SHIELD); assert.equal(q.players[1].revenge, kind !== "revenge" && e.good ? 0 : null); assert.equal(q.players[1].tired, kind === "block" && e.good); assert.equal(q.players[0].revenge, null); }
-    assert.ok(Math.abs(good / N - TRICK[kind].p) < 0.02, kind + " " + good / N);
-  }
-  const s = structuredClone(base); s.players[1].shield = 1; assert.equal(noTrick(s, "block", 1), "shield"); s.players[1].shield = 0; s.players[1].coins = 0; assert.equal(noTrick(s, "steal", 1), "poor"); s.players[0].coins = 0; assert.equal(noTrick(s, "block", 1), "coins");
-});
-test("the first game ever starts with a sure reward, later ones do not", () => {
-  for (let i = 0; i < 50; i++) { const a = createGame([{ ...four[0], kind: "human", gift: true }, ...four.slice(1)], i), b = createGame(four, i); assert.ok(a.events.some((e) => e.t === "gift" && e.p === 0 && e.coins === GIFT_COINS)); assert.equal(a.state.players[0].coins, b.state.players[0].coins + GIFT_COINS); assert.ok(!b.events.some((e) => e.t === "gift")); }
-});
-test("trip points: the lines add up to the total", () => {
-  const { s } = play(77); s.players.forEach((p) => { const l = score(p); assert.equal(l.reduce((n, x) => n + x.points, 0), total(l)); assert.equal(SOURCES.reduce((n, k) => n + p.ledger[k], 0), p.coins); assert.equal(total(l), p.stamps.length * 10 + p.photos.length * 3 + p.hots * 5 + p.coins); });
-});
-test("level travelers share a place", () => { assert.deepEqual(standing(createGame(four, 1).state.players), [1, 1, 1, 1]); });
-test("daily discovery: every place once in any 32 days, and each has a fact", () => {
-  for (const from of [0, 20000, 20817]) assert.equal(new Set(DAILY.map((_, i) => dailyPlace(from + i))).size, DAILY.length); for (const k of DAILY) assert.ok(FACTS[k], k); assert.equal(dayNumber(new Date(2026, 0, 2, 0, 5)) - dayNumber(new Date(2026, 0, 1, 23, 55)), 1);
-});
-test("50 mini-games: complete in both languages, 10 to 30 seconds, no repeats before all were played", () => {
-  assert.equal(MINIS.length, 50); assert.equal(new Set(MINIS.map((m) => m.id)).size, 50); assert.equal(MINIS.filter((m) => m.first).length, 10);
-  for (const m of MINIS) { assert.ok(m.name[0] && m.name[1] && m.rule[0].length > 10 && /[ぁ-んァ-ヶ一-龠]/.test(m.rule[1]), m.id); assert.ok(m.sec >= 10 && m.sec <= 30, m.id); if (m.engine === "picks") assert.ok(PICKS[(m.arg?.picks as string) ?? m.id], m.id); for (const c of [null, 0, 1, 2, 3]) { const x = cpuScore(m, c, Math.random); assert.ok(Number.isInteger(x) && x >= 0, m.id + x); } }
-  for (let k = 0; k < 20; k++) { const r = rng(k + 5), o = order(r); assert.equal(new Set(o).size, 50); const next = order(r, o.slice(0, 8)); assert.ok(next.slice(0, 42).every((id) => !o.slice(0, 8).includes(id))); for (let i = 1; i < 20; i++) assert.notEqual(miniOf(o[i]).cat, miniOf(o[i - 1]).cat); }
-  for (const i of [0, 1, 2, 3]) assert.ok(Math.abs(Object.values(SKILL).reduce((n, c) => n + c[i], 0) - 3.5) < 1e-9, "skill " + i);
-});
-test("mini-game: prizes 10/5/2, ties share a prize and skip the next, then the round payout", () => {
-  const s = createGame(four.map((p) => ({ ...p, kind: "human" as const })), 4).state; s.phase = "mini"; s.mini = "whack_the_dot"; s.players[2].stamps = ["paris"]; const c = s.players.map((p) => p.coins), r = reduce(s, 0, { type: "mini", scores: [20, 20, 9, 3] }), e = r.events[0]; assert.ok(e.t === "minigame"); assert.deepEqual(e.ranks, [1, 1, 3, 4]); assert.deepEqual(e.pay, [10, 10, 2, 0]); const o = r.events[1]; assert.ok(o.t === "payout" && o.kind === "round"); assert.deepEqual(o.ranks, [2, 2, 1, 2]); assert.deepEqual(o.pay, [2, 2, 3, 2]);
-  r.state.players.forEach((p, i) => { assert.equal(p.ledger.mini, e.pay[i]); assert.equal(p.ledger.round, o.pay[i]); assert.equal(p.coins, c[i] + e.pay[i] + o.pay[i]); }); assert.equal(r.state.round, 2); assert.equal(r.state.phase, "move"); assert.deepEqual([MINI_PAY, ROUND_PAY, FINAL_PAY].map((x) => x.length), [4, 4, 4]);
-  s.mini = "stop_at_10"; const low = reduce(s, 0, { type: "mini", scores: [500, 20, 90, 30] }).events[0]; assert.ok(low.t === "minigame"); assert.deepEqual(low.ranks, [4, 1, 3, 2]);
-  for (const scores of [[1, 2, 3], [1.5, 0, 0, 0], [-1, 0, 0, 0], [NaN, 0, 0, 0]]) assert.equal(isLegal(s, 0, { type: "mini", scores }), false); assert.equal(isLegal({ ...s, players: s.players.map((p) => ({ ...p, kind: "cpu" as const })) }, 0, { type: "mini", scores: [5, null, null, null] }), false);
-});
-test("special spaces: caps, pity, a free way out, and nothing knocks a traveler out", () => {
-  for (const k of SPECIALS) assert.ok(BOARD.filter((b) => b.kind === k).length >= 3, k);
-  const s = createGame(four, 8).state, mid = BOARD.filter((b) => !b.place); s.players.forEach((p, i) => { p.pos = mid[i * 9].id; p.from = NEXT[p.pos][0]; p.coins = 20; p.ledger.start = 20; });
-  for (const k of SPECIALS) for (const bad of [0, PITY]) for (const loss of [0, CAP.gameLoss]) { const q = structuredClone(s); q.phase = "event"; q.event = k + ":go"; q.players[0].ext.bad = bad; q.players[0].ext.loss = loss; const E = specialEvent(q, k); assert.ok(E.answers.some((a) => a.cost === 0));
-    if (bad) for (const a of E.answers) assert.ok(a.out.every((o) => !o.bad), k); for (const a of E.answers) for (const o of a.out) assert.ok((o.fx.c ?? 0) >= -(CAP.gameLoss - loss) && (o.fx.c ?? 0) >= -CAP.hitLoss && (o.fx.c ?? 0) <= CAP.hitGain);
-    E.answers.forEach((_, i) => { for (let n = 0; n < 60; n++) { q.rng = n * 7919; const r = reduce(q, 0, { type: "choose", i }), e = r.events.find((x) => x.t === "answer")!; assert.ok(e.t === "answer"); for (const p of r.state.players) assert.ok(p.coins >= 20 - CAP.hitLoss - 2 && p.stamps.length === 0); } }); }
-});
-test("the shown odds of special spaces are the real ones", () => {
-  const s = createGame(four, 8).state, mid = BOARD.filter((b) => !b.place); s.players.forEach((p, i) => { p.pos = mid[i * 9].id; p.from = NEXT[p.pos][0]; p.coins = 20; }); s.phase = "event";
-  for (const k of SPECIALS) { s.event = k + ":go"; specialEvent(s, k).answers.forEach((a, i) => { const N = 4000, c = new Map<string, number>(); for (let n = 0; n < N; n++) { s.rng = n * 104729; const e = reduce(s, 0, { type: "choose", i }).events.find((x) => x.t === "answer")!; if (e.t === "answer") c.set(e.text, (c.get(e.text) ?? 0) + 1); } for (const o of a.out) assert.ok(Math.abs((c.get(o.text) ?? 0) / N - o.p) < 0.03, k + ": " + o.text); }); }
-});
-test("frozen stamps always arrive, a bomb can be defused, passed on or costs at most 5", () => {
-  const s = createGame(four, 8).state, p = s.players[0]; p.pos = placeId("madrid"); p.freeze = 1; const i = rides(s).findIndex((r) => r.to[0] === "paris" && r.mode === "bus"); let r = reduce(s, 0, { type: "ride", i }); assert.deepEqual(r.state.players[0].stamps, []); assert.deepEqual(r.state.players[0].frozen, ["paris"]); while (r.state.turn === 0) r = reduce(r.state, 0, chooseAction(r.state)); assert.ok(r.state.players[0].stamps.includes("paris")); assert.deepEqual(r.state.players[0].frozen, []);
-  const b = createGame(four, 8).state; b.round = 1; b.players[0].bomb = 3; b.players[0].coins = 20; assert.equal(noTrick(b, "pass", 1), null); let ok = 0; for (let n = 0; n < 4000; n++) { b.rng = n * 7919; const q = reduce(b, 0, { type: "trick", kind: "pass", to: 1 }).state; if (q.players[1].bomb) { ok++; assert.equal(q.players[0].bomb, 0); assert.equal(q.players[1].revenge, 0); } } assert.ok(Math.abs(ok / 4000 - TRICK.pass.p) < 0.03);
-  b.players[0].bomb = 1; b.phase = "event"; b.event = "rest:camp"; const x = reduce(b, 0, { type: "choose", i: 0 }); assert.equal(x.state.players[0].coins, 15); assert.ok(x.events.some((e) => e.t === "boom" && e.coins === 5));
-});
-
-test("geography: every space has a region, and every regional event can happen there", () => {
-  assert.equal(REGION_OF.length, SIZE); assert.ok(REGION_OF.every((k) => REGIONS.some((r) => r.key === k))); assert.equal(new Set(REGIONS.flatMap((r) => r.places)).size, PLACES.length); assert.ok(AREA_OF.filter(Boolean).length > 60); assert.equal(new Set(AREAS.map((a) => a.name)).size, AREAS.length);
-  for (const e of LOCAL) { assert.ok(BOARD.some((b, i) => b.kind === e.on && REGION_OF[i] === e.region), e.id); assert.ok(Array.from({ length: 12 }, (_, m) => localEvents(e.region, e.on, m + 1).includes(e)).some(Boolean), e.id); assert.ok(e.why && e.title); }
-  for (const r of REGIONS) assert.ok(LOCAL.filter((e) => e.region === r.key).length >= 2 && LOCALS.some((l) => l.region === r.key) && SIDE.filter((q) => q.region === r.key).length === 2, r.key);
-});
-test("the shown chance of a regional event is the real one", () => {
-  const at = BOARD.findIndex((b, i) => b.kind === "rest" && REGION_OF[i] === "nafrica"), from = NEXT[at][0]; let n = 0; const N = 4000;
-  for (let i = 0; i < N; i++) { const s = createGame(four, i * 31 + 5).state; s.players[0].pos = from; s.players[0].from = NEXT[from].find((x) => x !== at) ?? null; s.players[0].hand = [1]; const p = s.players[0]; if (BOARD[from].place) { s.phase = "fork"; s.walk = { left: 1, fresh: true, quiet: false }; } const r = reduce(s, 0, s.phase === "fork" ? { type: "go", to: at } : { type: "play", cards: [0] }); assert.equal(r.state.players[0].pos, at); assert.ok(p); if (LOCAL.some((e) => r.state.event === e.on + ":" + e.id)) n++; }
-  assert.ok(Math.abs(n / N - LOCAL_P) < 0.03, String(n / N));
-});
-const person: PlayerSetup[] = four.map((p, i) => ({ ...p, kind: i ? "cpu" : "human" }));
-test("locals and quests: talk, take a quest, reach the goal, get the reward once, keep it for the next trip", () => {
-  const s = createGame(person, 3).state, p = s.players[0]; p.pos = placeId("bangkok"); p.stamps = []; s.phase = "event"; s.event = "place:bangkok"; const T = talks(s); assert.deepEqual(T.map((x) => x.kind), ["quest", "tip", "buy"]); assert.equal(T[0].quest!.id, "seasia-boats");
-  let r = reduce(s, 0, { type: "talk", i: 0 }); assert.equal(r.state.phase, "event"); assert.equal(r.state.players[0].hero.quests[0].n, 1, "the place where you accept it counts"); assert.deepEqual(talks(r.state), []); assert.equal(isLegal(r.state, 0, { type: "talk", i: 0 }), false);
-  const q = r.state; q.players[0].pos = NEXT[placeId("manila")][0]; q.players[0].from = null; q.phase = "fork"; q.event = null; q.walk = { left: 1, fresh: true, quiet: false }; const was = q.players[0].coins; r = reduce(q, 0, { type: "go", to: placeId("manila") }); const h = r.state.players[0].hero, d = r.events.filter((e) => e.t === "quest" && e.step === "done"); assert.deepEqual(d.map((e) => e.t === "quest" && e.id), ["seasia-boats"]); assert.ok(h.done.includes("seasia-boats") && !h.quests.length); assert.equal(r.state.players[0].ledger.quest, r.state.players[0].coins - was); assert.ok(h.xp > 25);
-  const again = createGame([{ ...person[0], hero: JSON.parse(JSON.stringify(h)) }, ...person.slice(1)], 9).state.players[0].hero; assert.deepEqual(again, h); assert.equal(offer(again, "seasia")!.id, "seasia-party");
-});
-test("items: each does what it says, once per turn", () => {
-  for (const k of ITEM_KEYS) { const s = createGame(person, 4).state, p = s.players[0]; p.hero.items = [k, k]; p.hand = [1, 1]; p.tired = true; const can = canUse(s, k); assert.equal(can, !["gear", "sweets"].includes(k)); if (!can) continue; const q = reduce(s, 0, { type: "use", item: k }).state, w = q.players[0]; assert.equal(w.hero.items.length, 1); assert.equal(canUse(q, k), false); if (k === "boots") { const r = reduce(q, 0, { type: "play", cards: [0] }), e = r.events.find((x) => x.t === "play"); assert.ok(e?.t === "play" && e.total === 3); assert.equal(r.state.players[0].boost, 0); } if (k === "ticket") assert.ok(w.pass); if (k === "snack") assert.ok(!w.tired && w.hand.length === 3); if (k === "charm") assert.equal(w.shield, 2); if (k === "map") assert.equal(w.hand.length, 4); }
-  const s = createGame(person, 4).state, p = s.players[0]; s.phase = "event"; s.event = "chance:seasia-squall"; assert.equal(isLegal(s, 0, { type: "choose", i: 0 }), false); p.hero.items = ["gear"]; assert.ok(isLegal(s, 0, { type: "choose", i: 0 })); assert.deepEqual(reduce(s, 0, { type: "choose", i: 0 }).state.players[0].hero.items, []);
-});
-test("progress: levels rise steadily, damaged saves are repaired", () => {
-  for (let l = 2; l <= MAX_LEVEL; l++) { assert.ok(xpFor(l) > xpFor(l - 1)); assert.equal(levelOf(xpFor(l)), l); assert.equal(levelOf(xpFor(l) - 1), l - 1); }
-  for (const bad of [null, 5, "x", [], { xp: -4, items: "no", quests: [null, { id: "nope" }], main: 3, done: [1], friends: 7 }]) assert.deepEqual(asHero(bad), fresh()); const h = asHero({ xp: 1e9, items: ["gear", "gear", "bomb", "map", "map", "map", "map"], done: ["main-1", "main-1", "zzz"], quests: [{ id: "europe-tour", n: 50, seen: ["paris", 4] }], friends: { europe: 4, mars: 2 } }); assert.equal(h.items.length, bagSize(h)); assert.deepEqual(h.done, ["main-1"]); assert.equal(h.main!.id, "main-2"); assert.equal(h.quests[0].n, 1); assert.deepEqual(h.friends, { europe: 4 });
-  const x = fresh(); assert.equal(advance(x, "stamp", "paris").length, 1); assert.equal(MAIN.length, 7);
-});
-test("30 trips with a person who takes every quest: ends, books balance, and progress never makes a trip hopeless for the others", () => {
-  let hero = fresh(), wins = 0; for (let i = 0; i < 30; i++) { let s = createGame([{ ...person[0], hero }, ...person.slice(1)], i * 977 + 3).state, n = 0; while (s.phase !== "over") { const T = s.turn === 0 ? talks(s) : [], k = T.findIndex((x) => x.kind === "quest"), a: Action = k >= 0 ? { type: "talk", i: k } : chooseAction(s); s = reduce(s, s.turn, a).state; assert.ok(++n < 3000); assert.ok(s.players[0].hero.items.length <= bagSize(s.players[0].hero)); for (const p of s.players) assert.equal(Object.values(p.ledger).reduce((x, y) => x + y, 0), p.coins); } hero = asHero(JSON.parse(JSON.stringify(s.players[0].hero))); assert.deepEqual(hero, s.players[0].hero); if (s.turn === 0) wins++; }
-  console.log("hero after 30 trips: level", levelOf(hero.xp), "quests", hero.done.length, "wins", wins); assert.ok(hero.done.length > 15 && wins < 20);
-});
+test("winner: most photos, then most coins, else a shared place", () => { const p = (photos: number, coins: number) => ({ photos: Array(photos).fill("x"), coins }); assert.deepEqual(standing([p(2, 0), p(3, 0), p(2, 5), p(2, 6)]), [4, 1, 3, 2]); assert.deepEqual(standing([p(1, 1), p(1, 1), p(0, 9)]), [1, 1, 3]); for (const { s, ev } of G) { const w = of(ev, "win")[0]; assert.deepEqual(w.ranks, standing(s.players)); assert.equal(s.players[w.ranking[0]].photos.length, Math.max(...s.players.map((x) => x.photos.length))); } });
+test("no seat is favoured by much", () => { const W = [0, 0, 0, 0]; for (const { ev } of G) W[of(ev, "win")[0].p]++; for (const n of W) assert.ok(n >= 20 && n <= 65, W.join()); });
+test("a saved game goes on exactly as before", () => { const a = new LocalSession(setup(), [], 4); a.start(); for (let i = 0; i < 60; i++) { if (a.state.phase === "duel") a.state = reduce(a.state, a.state.turn, chooseAction(a.state)).state; else if (a.state.phase === "mini") a.state = reduce(a.state, a.state.turn, chooseAction(a.state)).state; else a.ready(); } const b = new LocalSession(JSON.parse(JSON.stringify(a.state)) as GameState); let got: number | undefined; b.onResult = (r) => (got = r.events.length); b.start(); assert.equal(got, 0); assert.deepEqual(a.state, b.state); assert.deepEqual(reduce(a.state, a.state.turn, chooseAction(a.state)), reduce(b.state, b.state.turn, chooseAction(b.state))); });
+test("a discovery for every day, in a place that is on the board", () => { for (const k of DAILY) { assert.ok(PLACES.some((p) => p.key === k), k); assert.ok(FACTS[k], k); } });

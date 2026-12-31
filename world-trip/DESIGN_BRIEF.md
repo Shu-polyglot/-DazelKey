@@ -1,66 +1,18 @@
-# HOT SPOT HUNT design brief
+# Design brief
 
-A board game about crossing a big toy world. Collect six festival stamps, then race home to START.
-It pays homage to party board games about world travel in its mechanics only. Names, characters, models, icons, text and sound are original.
+A diorama picture book (70%) with travel-poster panels (20%) on a toy globe (10%). Control before quantity.
 
-## Three directions
-
-| | A Refined | B Expressive | C Experimental |
-|---|---|---|---|
-| Idea | Travel-magazine calm: off-white, one accent, thin type | Festival: saturated color, chunky type, toy world | The world is the interface: free camera, controls placed in 3D |
-| Good on a phone | Very readable, little to learn, fast to scan | Turns, choices and rewards are felt at once; color can carry meaning | Memorable, strong sense of place |
-| Bad on a phone | Feels like an app, not a game; rewards fall flat | Everything can shout at once | Text gets hidden behind objects, small targets, easy to get lost |
-
-**Choice: B's color and toy world, held in check by A's rules, plus one idea from C.**
-- From B: the 3D world, the characters, the color code and the reward moments.
-- From A: one white dock for every decision, one main button at a time, a fixed type scale, a fixed spacing step, no decoration behind text.
-- From C: the camera takes the active player's place. It only moves the picture. Every choice also exists as a plain button in the dock.
-
-## Visual hierarchy
-1. **Whose turn**: the active player's color fills their chip, the dock header and the ring under their feet.
-2. **What now**: the dock holds only the choices that are legal now. The main action is the one coral button.
-3. **What it costs or gives**: chips with an icon and a number, drawn from the same data as the rules.
-4. **Where I am in the race**: six stamps under the player chips.
-5. The world itself. Text never sits behind it.
-
-## Spacing
-Step of 4 px: 4, 8, 12, 16, 24. Dock padding 12, gaps 8. Tap targets are at least 48 px high (44 px for tools). The 3D view is centred in the space the dock leaves free, whatever its height.
-
-## Type (Grandstander)
-| Use | Size / weight |
+| | |
 |---|---|
-| Result, card number | 28-64 / 900 |
-| Title in the dock | 20 / 900 |
-| Button | 17 / 800 |
-| Text, chips | 14-15 / 700 |
-| Smallest label | 12 / 800 |
+| Colours | sea `#78B7C9`, deep sea `#477F98`, grass `#8BAE78`, terrain `#C9B58C`, sand `#E8D4A8`, stone `#A7A39A`, roof `#C97955`, wood `#8B6248`, building `#F0E4CC`, paper `#F7F3EA`, text `#28343A`, accent `#E5A34D` |
+| Travelers | red `#C9604F`, teal `#4F9C98`, violet `#8674A6`, yellow `#E5A34D` |
+| Pink | only for hot spots, the destination panel and the main button (`#C04F68`, dark enough for white text) |
+| Type | Manrope and Noto Sans JP |
+| Panels | paper, opaque. No glass, no blur, no bloom |
+| Camera | field of view 35, 52 degrees down; lower for the line-up on arrival, steeper for the map |
+| Motion | `cubic-bezier(.22,1,.36,1)`; full-screen pages between scenes, at the lengths in `src/pace.ts` |
+| People | about 2.6 heads tall |
+| Towns | one landmark each, at most four houses |
+| Phone | 390 x 844, cards and choices in a sheet at the bottom |
 
-## Color code
-Ink `#1f2d47` on parchment `#fffaeb` for all text. Gold is only for rewards and important events, green for success, red for danger, grey for side notes. A color always means the same thing.
-- **Travelers:** Rosa coral, Finn teal, Nia violet, Otto yellow.
-- **Spaces and events:** bonus gold, chance violet, market green, rest blue, festival coral, city orange, START pink, hot spot red and gold.
-- **Transport:** bus orange, train blue, ferry teal, balloon magenta, plane red. The same color is used for the button, the line on the map and the vehicle.
-- **Roads at a fork:** six arrow colors. The arrow on the map, the road and the button match, and the arrow points the same way, so color is never the only clue.
-
-## Motion
-- Something moves only to show what changed: whose turn, where to, what was won.
-- Turn change 0.7 s, hop 0.35 s, panels 0.2 s, rides 1.6-3.2 s. Ease out, no overshoot on the camera.
-- The camera never spins round: it turns at most 30 degrees toward the way ahead, so north stays up and tiles stay readable.
-- ×2 speeds everything up. "Reduce motion" turns off interface animation.
-
-## How the systems hang together
-- **Cards 1-3** give exact control; two new ones arrive each turn. **The die** (1-6) is a gamble that saves your cards.
-- **Coins** pay for rides and photos. They come from bonus spaces, events, hot spots and your album.
-- **Photos** cost 3 coins, pay 1 coin every turn (up to 3), and every third photo is worth a free ride.
-- **Hot spots** give 5 coins and a free photo to whoever stops there first, then move on. A reason to leave the shortest road.
-- **Rides** trade coins for distance. Bus, train and ferry leave a move; the balloon is cheap and gives a free photo, but the wind picks the place; the plane is dear and ends the turn.
-- **Forks** let you stop early at a place for its photo and event, so a big number is never wasted.
-
-## Adventure look and pace (current)
-An original storybook adventure: bright color, two-step toon light, a thin dark line around every person, landmarks that tower over their town.
-- **People** are chibi: 2.4 heads tall, round, with simple faces. `HEAD` and the part scales in `src/view/figure.ts` set this for everybody.
-- **World:** every place is a town with a plaza, houses, shops, stalls or a harbour (`plan.ts`, `towns.ts`). The 231 spaces are small stepping stones on streets and bridges. Names hang on wooden signs.
-- **One frame** for all panels and buttons: parchment, ink border, thin inner line (`src/rpg.css`). Headings use a serif face, text the rounded one.
-- **Three layers.** Core, always there: round, place, menu, and the four travelers with their coins. Phase: the dock at the bottom, whose buttons are always its last row. World: the veil with one short message.
-- **One message per phase.** Everything that happened in an action is told on one result panel with the balance before and after. Own important results wait for a tap; the others go on by themselves.
-- **Times** are in `src/pace.ts` and nowhere else.
+One question at a time: the bubble asks it, the sheet holds the only answers that are allowed now.

@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { CLOTH, HAIR, IRIS, PRESETS, SKIN, type Look } from "../avatar.ts";
 import { Kit } from "./kit.ts";
 
-/* A chibi person, 1 unit tall and about 2.4 heads high, feet at the origin, looking along +z.
+/* A chibi person, 1 unit tall and about 2.6 heads high, feet at the origin, looking along +z.
    Heads are modelled in "head units": chin at -1, crown at +1, then scaled down to HEAD / 2.
    Bodies are drawn with the proportions of a tall person and then squeezed part by part: every mesh and every joint gets the scale of its part, so nothing shears when a limb turns. */
-export const HEAD = 0.42; const HIP = 0.505, SHOULDER = 0.822, CHIN = 1 - 1 / 6.8;
-const LEG: V3 = [1.42, 0.47, 1.42], TORSO: V3 = [1.06, 0.97, 1.22], ARM: V3 = [1.42, 0.7, 1.42];
+export const HEAD = 0.386; const HIP = 0.505, SHOULDER = 0.822, CHIN = 1 - 1 / 6.8;
+const LEG: V3 = [1.42, 0.52, 1.42], TORSO: V3 = [1.06, 1.01, 1.22], ARM: V3 = [1.42, 0.7, 1.42];
 const UNIT = HEAD / 2;
 /** Every surface of a person: skin and cloth are never shiny */
 export const BODY = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide });
@@ -58,7 +58,7 @@ const BUILD = [{ s: 0.95, c: 0.9, w: 0.88, h: 0.94, l: 0.9 }, { s: 1, c: 1, w: 1
 /** Without a look it is the traveler as drawn on the box. */
 export function makeTraveler(ch: number, look: Look = PRESETS[ch]): THREE.Group {
   const o = look.outfit, [color, dark] = CLOTH[look.outfitColor], skin = SKIN[look.skin], [pants, shoe] = FIT[o], B = BUILD[look.body], root = new THREE.Group(), inner = new THREE.Group(); root.add(inner);
-  const group = (x: number, y: number, z: number, to: THREE.Object3D) => { const g = new THREE.Group(); g.position.set(x, y, z); to.add(g); return g; }, put = (k: Kit, to: THREE.Object3D, s: V3) => { const m = k.mesh(); m.material = BODY; m.geometry.scale(...s); to.add(m); return m; };
+  const group = (x: number, y: number, z: number, to: THREE.Object3D) => { const g = new THREE.Group(); g.position.set(x, y, z); to.add(g); return g; }, put = (k: Kit, to: THREE.Object3D, s: V3) => { const m = k.mesh(true); m.material = BODY; m.geometry.scale(...s); to.add(m); return m; };
   const light = mixc(color, "#ffffff", 0.75), shirt = o === 3 || o === 1 ? "#f3efe6" : o === 2 ? "#efe6f7" : color, half = 0.104 * B.s; // half = shoulder joint
 
   /* legs: hip, knee, ankle. Bare below the hem for the dress and the shorts. */
@@ -173,7 +173,7 @@ export function makeTraveler(ch: number, look: Look = PRESETS[ch]): THREE.Group 
     else H.add(sk.scalp(0.022, LINE), mixc(hair, skin, 0.42));
     if (l.wear === 3) { const w = sk.s.w * 1.38; H.add(new THREE.TorusGeometry(1, 0.06, 8, 36, Math.PI).scale(w, 1.2, 1), "#2a2d3a", 0, 0, -0.08); for (const s of [-1, 1]) H.add(new THREE.CylinderGeometry(0.24, 0.24, 0.17, 24).rotateZ(Math.PI / 2), "#2a2d3a", s * w, -0.06, -0.08).add(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 24).rotateZ(Math.PI / 2), cloth, s * (w + 0.09), -0.06, -0.08); }
 
-    const lift = (g: THREE.BufferGeometry, long2 = LONG) => g.scale(scale, scale * long2, scale).translate(0, scale * long2, 0.004), add = (kit: Kit, to: THREE.Object3D, shadow = true) => { const m = kit.mesh(); m.material = BODY; m.castShadow = shadow; lift(m.geometry); to.add(m); return m; };
+    const lift = (g: THREE.BufferGeometry, long2 = LONG) => g.scale(scale, scale * long2, scale).translate(0, scale * long2, 0.004), add = (kit: Kit, to: THREE.Object3D, shadow = true) => { const m = kit.mesh(true); m.material = BODY; m.castShadow = shadow; lift(m.geometry); to.add(m); return m; };
     add(k, pivot); if (st !== 10 || l.wear === 3) add(H, pivot); else add(H, pivot, false); pivot.add(eyes); if (E !== 2) add(ir, eyes, false); const lids = E !== 2 ? add(li, pivot, false) : new THREE.Object3D(); if (!lids.parent) pivot.add(lids); lids.visible = false; return { head: pivot, eyes, lids };
   }
 }

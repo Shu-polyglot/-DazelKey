@@ -1,22 +1,20 @@
-import { isSpecial, EXTREME } from "../core/special.ts";
 import { t } from "../i18n.ts";
 import type { Mode, SpaceKind } from "../core/types.ts";
 
 /* The color code of the whole game, used by the board, the map lines and the buttons. See DESIGN_BRIEF.md */
-export const FONT = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",Georgia,serif', INK = "#2b2350";
-export const KIND: Record<SpaceKind, { label: string; color: string; dark: string; ink: string }> = {
-  start: { label: "START", color: "#ff5f8f", dark: "#c93263", ink: "#ffffff" }, city: { label: "STAMP", color: "#ff8a1f", dark: "#c55f00", ink: "#ffffff" }, stop: { label: "PLACE", color: "#4a5b8c", dark: "#2f3c66", ink: "#ffffff" },
-  bonus: { label: "COINS", color: "#ffc72e", dark: "#c98a00", ink: "#4b2f00" }, chance: { label: "CHANCE", color: "#8a5cf0", dark: "#5f34c4", ink: "#ffffff" }, market: { label: "MARKET", color: "#1f9d63", dark: "#0f6f42", ink: "#ffffff" },
-  rest: { label: "REST", color: "#2f7fe0", dark: "#1a56a8", ink: "#ffffff" }, festival: { label: "PARTY", color: "#f4513b", dark: "#b5301d", ink: "#ffffff" },
-  // special spaces: teal = uncertain, near-black = harsh
-  double: { label: "DOUBLE", color: "#0b7f8c", dark: "#055059", ink: "#ffffff" }, chest: { label: "CHEST", color: "#0b7f8c", dark: "#055059", ink: "#ffe08a" }, box: { label: "MYSTERY", color: "#0b7f8c", dark: "#055059", ink: "#ffffff" },
-  pickpocket: { label: "THIEF", color: "#33293f", dark: "#17101f", ink: "#ffd23e" }, swap: { label: "SWAP", color: "#33293f", dark: "#17101f", ink: "#ffd23e" }, freeze: { label: "FREEZE", color: "#33293f", dark: "#17101f", ink: "#8fe3ff" }, bomb: { label: "BOMB", color: "#33293f", dark: "#17101f", ink: "#ff9a86" },
+export const FONT = '"Manrope Variable","Noto Sans JP Variable",sans-serif', INK = "#28343A";
+export const KIND: Record<SpaceKind, { label: string; color: string; dark: string; ink: string; icon: Glyph }> = {
+  start: { label: "START", color: "#C97955", dark: "#8f4f34", ink: "#ffffff", icon: "start" }, country: { label: "COUNTRY", color: "#E5A34D", dark: "#c98a00", ink: "#5b3a00", icon: "camera" },
+  airport: { label: "AIRPORT", color: "#B94F45", dark: "#9c1f1f", ink: "#ffffff", icon: "plane" }, seaport: { label: "SEAPORT", color: "#477F98", dark: "#066069", ink: "#ffffff", icon: "ferry" },
+  job: { label: "ODD JOB", color: "#8B6248", dark: "#5d3f2c", ink: "#ffffff", icon: "coin" }, surprise: { label: "SURPRISE", color: "#8674A6", dark: "#5f34c4", ink: "#ffffff", icon: "chance" }, shop: { label: "SHOP", color: "#5E8F5A", dark: "#3c613a", ink: "#ffffff", icon: "market" },
+  train: { label: "TRAIN", color: "#28343A", dark: "#10181c", ink: "#ffffff", icon: "train" }, duel: { label: "1 VS 3", color: "#B4566B", dark: "#8f1a5c", ink: "#ffffff", icon: "ranks" },
 };
-export const MODE: Record<Mode, { color: string; dark: string }> = { bus: { color: "#f08a1c", dark: "#a95700" }, train: { color: "#2f6fd6", dark: "#1b478f" }, ferry: { color: "#0c97a3", dark: "#066069" }, balloon: { color: "#c13fc4", dark: "#84208a" }, plane: { color: "#e23d3d", dark: "#9c1f1f" } };
-export const BRANCH = ["#e8356d", "#1f6ff0", "#0b8f5a", "#d97800", "#7a3fe0", "#0089a8"];
+export const MODE: Record<Mode, { color: string; dark: string }> = { bus: { color: "#E5A34D", dark: "#8f5f1c" }, train: { color: "#4B6A86", dark: "#2c4257" }, ferry: { color: "#477F98", dark: "#2b5264" }, balloon: { color: "#C96F7E", dark: "#7d3a48" }, plane: { color: "#B94F45", dark: "#73302a" }, taxi: { color: "#C98A3A", dark: "#7a4f18" }, heli: { color: "#5E8F5A", dark: "#3c613a" } };
+export const BRANCH = ["#D4687C", "#477F98", "#5E8F5A", "#C97F2E", "#8674A6", "#8B6248"];
 
 /** Icon paths in a 24x24 box. The same shapes are used on tiles (canvas) and in buttons (SVG). */
 export const GLYPH = {
+  food: "M4 2h2v7h1V2h2v7h1V2h2v8a3.500 3.500 0 0 1-2.500 3.300V22h-3v-8.700A3.500 3.500 0 0 1 4 10zM15 2c3 0 5 3 5 7 0 2.500-1 4.200-2.500 4.900V22h-3V2z",
   talk: "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 4.5V17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 7.500v2h10v-2zM7 11v2h7v-2z",
   bag: "M8 6a4 4 0 0 1 8 0h3a2 2 0 0 1 2 2v11a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a2 2 0 0 1 2-2zM10 6h4a2 2 0 0 0-4 0zM7 12v5h10v-5z",
   quest: "M5 2h14v20l-3.5-2-3.5 2-3.5-2L5 22zM8 6.500v2h8v-2zM8 11v2h8v-2z",
@@ -43,6 +41,9 @@ export const GLYPH = {
   train: "M8 2h8a4 4 0 0 1 4 4v9a3 3 0 0 1-2.6 3L20 22h-3l-2.2-3.5H9.2L7 22H4l2.6-4A3 3 0 0 1 4 15V6a4 4 0 0 1 4-4zM7 6v5h10V6zm1.5 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z",
   ferry: "M10 2h4v3h3.5v5L21 11.5 19 18c-1.2 0-2-.8-3.5-.8s-2 .8-3.5.8-2-.8-3.5-.8S6.2 18 5 18l-2-6.5L6.5 10V5H10zM8.7 7.2v1.9L12 7.8l3.3 1.3V7.2zM3 19.8c2 0 2.5-.8 4.5-.8s2.5.8 4.5.8 2.5-.8 4.5-.8 2.5.8 4.5.8V22c-2 0-2.5-.8-4.5-.8S14 22 12 22s-2.5-.8-4.5-.8S5 22 3 22z",
   balloon: "M12 1.5A7.5 7.5 0 0 0 4.5 9c0 3.5 3 6 4.5 8h6c1.5-2 4.5-4.5 4.5-8A7.5 7.5 0 0 0 12 1.5zM12 4c1.5 1.2 2 3 2 5s-.6 4-1.3 5.5h-1.4C10.6 13 10 11 10 9s.5-3.8 2-5zM9 18.5h6V21a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 21z",
+  taxi: "M8.5 2.500h7V5H17l2.2 5.200A3 3 0 0 1 21.500 13v5.500H20V21h-3.500v-2.500h-9V21H4v-2.500H2.500V13a3 3 0 0 1 2.300-2.800L7 5h1.500zM8.500 7L7.200 10h9.600L15.500 7zM6.500 13a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zm11 0a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3z",
+  heli: "M2 3h20v2h-9v2.500a7 7 0 0 1 7 7V17H9.500a5 5 0 0 1-4.700-3.500L2 12.500V8h2l1.500 2.500L11 7.500V5H2zM13.500 10v4H18a4.500 4.500 0 0 0-4.500-4zM7 19h13v2H7z",
+  coach: "M12 1l1.300 2.700 3 .4-2.200 2 .6 3L12 7.700 9.300 9.100l.6-3-2.200-2 3-.4zM4 11h16a2 2 0 0 1 2 2v6h-2v2.500h-3V19H7v2.500H4V19H2v-6a2 2 0 0 1 2-2zm1 2v3h14v-3z",
   plane: "M22 12c0-1-.9-1.7-2-1.7h-5L9.5 3H7.3l2.5 7.3H5.2L3.5 8H2l1 4-1 4h1.5l1.7-2.3h4.6L7.3 21h2.2l5.5-7.3h5c1.1 0 2-.7 2-1.7z",
   hot: "M12.5 1.5C13 6 18.5 8 18.5 14.2A6.7 6.7 0 0 1 12 21.5a6.7 6.7 0 0 1-6.5-7.3c0-3 1.7-4.7 2.7-6.7 1 .8 1.6 1.8 1.8 3C11.8 8.5 12.8 5 12.5 1.5z",
   double: "M3 9h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zm1.2 4.2a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zm4.6 4.6a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM11 2h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-4v-4a4 4 0 0 0-4-4H9V4a2 2 0 0 1 2-2z",
@@ -61,17 +62,17 @@ export const GLYPH = {
 } as const;
 export type Glyph = keyof typeof GLYPH;
 
-/** A stepping stone in the road: only the icon, in a quiet colour. What it does is told beside it, in the dock and in the guide. */
+/** "1 vs 3" in numbers */
+const versus = (g: CanvasRenderingContext2D, y: number, px: number) => { g.textAlign = "center"; g.textBaseline = "middle"; g.font = `900 ${px * 1.25}px ${FONT}`; g.fillText("1", 72, y); g.fillText("3", 184, y); g.font = `900 ${px * 0.6}px ${FONT}`; g.fillText("vs", 128, y + 4); };
+/** The top of a space: its icon on its own colour, with a white rim, to be read from far away */
 export function drawStep(kind: SpaceKind, size = 128, c = document.createElement("canvas")) {
-  c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind], harsh = (EXTREME as readonly string[]).includes(kind); g.scale(size / 256, size / 256); g.fillStyle = "#e9ddc2"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 100, 0, 7); g.fill(); g.fillStyle = "rgba(90,70,45,.16)"; g.fill();
-  if (isSpecial(kind)) { g.lineWidth = 10; g.strokeStyle = harsh ? "#ffd23e" : "#ffffff"; g.setLineDash(harsh ? [22, 20] : [14, 13]); g.beginPath(); g.arc(128, 128, 90, 0, 7); g.stroke(); }
-  g.fillStyle = k.ink; g.translate(128, 128); g.scale(5.6, 5.6); g.translate(-12, -12); g.fill(new Path2D(GLYPH[kind === "bonus" ? "coin" : kind]), "evenodd"); return c;
+  c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind]; g.scale(size / 256, size / 256); g.fillStyle = "#F7F3EA"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 106, 0, 7); g.fill();
+  g.fillStyle = k.ink; if (kind === "duel") { versus(g, 134, 82); return c; } g.translate(128, 128); g.scale(6.2, 6.2); g.translate(-12, -12); g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); return c;
 }
 
-/** The top of a tile: icon plus one word. A dashed ring = uncertain, warning stripes = harsh. */
+/** The same with one word, for the guide */
 export function drawFace(kind: SpaceKind, size = 256, c = document.createElement("canvas")) {
   c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind], label = t(k.label); g.scale(size / 256, size / 256); g.fillStyle = "#ffffff"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.fill();
-  if (isSpecial(kind)) { const harsh = (EXTREME as readonly string[]).includes(kind); g.save(); g.lineWidth = harsh ? 13 : 7; g.strokeStyle = harsh ? "#ffd23e" : "#ffffff"; g.setLineDash(harsh ? [23, 22.5] : [16, 14.2]); g.beginPath(); g.arc(128, 128, harsh ? 104 : 101, 0, 7); g.stroke(); g.restore(); }
-  const small = isSpecial(kind); g.fillStyle = k.ink; g.save(); g.translate(128, small ? 96 : 100); g.scale(small ? 4.4 : 5, small ? 4.4 : 5); g.translate(-12, -12); g.fill(new Path2D(GLYPH[kind === "bonus" ? "coin" : kind]), "evenodd"); g.restore();
-  let px = small ? 38 : label.length > 5 ? 40 : 46; g.textAlign = "center"; const max = small ? 146 : 160; do g.font = `900 ${px}px ${FONT}`; while (g.measureText(label).width > max && --px > 18); g.fillText(label, 128, small ? 184 : 208); return c;
+  g.fillStyle = k.ink; if (kind === "duel") { versus(g, 128, 84); return c; } g.save(); g.translate(128, 100); g.scale(5, 5); g.translate(-12, -12); g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); g.restore();
+  let px = 44; g.textAlign = "center"; do g.font = `900 ${px}px ${FONT}`; while (g.measureText(label).width > 156 && --px > 18); g.fillText(label, 128, 206); return c;
 }

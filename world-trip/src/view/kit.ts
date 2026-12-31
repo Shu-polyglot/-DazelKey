@@ -1,8 +1,12 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+/** The colours of the world. Everything built from shapes is drawn toward the nearest of them, so towns, toys and vehicles belong together. */
+export const PAL = { sea: "#78B7C9", deep: "#477F98", grass: "#8BAE78", terrain: "#C9B58C", sand: "#E8D4A8", stone: "#A7A39A", roof: "#C97955", wood: "#8B6248", building: "#F0E4CC", paper: "#F7F3EA", text: "#28343A", accent: "#E5A34D" } as const;
+const NEAREST = Object.values(PAL).map((c) => new THREE.Color(c).convertLinearToSRGB());
+export function soften(g: THREE.BufferGeometry, k = 0.68) { const c = g.attributes.color as THREE.BufferAttribute, a = new THREE.Color(), done = new Map<string, THREE.Color>(); for (let i = 0; i < c.count; i++) { a.fromBufferAttribute(c, i); const key = a.getHexString(); let q = done.get(key); if (!q) { q = a.clone().convertLinearToSRGB(); let best = NEAREST[0], v = 9; for (const n of NEAREST) { const d = (n.r - q.r) ** 2 + (n.g - q.g) ** 2 * 1.4 + (n.b - q.b) ** 2; if (d < v) { v = d; best = n; } } q.lerp(best, k).convertSRGBToLinear(); done.set(key, q); } c.setXYZ(i, q.r, q.g, q.b); } return g; }
 /** One shared material for every painted toy: fewer programs, fewer state changes */
-export const PAINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
+export const PAINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide });
 
 /** Builds a toy from simple shapes and merges it into a single mesh */
 export class Kit {
@@ -24,5 +28,6 @@ export class Kit {
   get empty() { return !this.parts.length; }
   top() { return Math.max(...this.parts.map((p) => { p.computeBoundingBox(); return p.boundingBox!.max.y; })); }
   lift(y: number) { for (const p of this.parts) p.translate(0, y, 0); }
-  mesh() { const m = new THREE.Mesh(mergeGeometries(this.parts), PAINT); m.castShadow = m.receiveShadow = true; return m; }
+  /** own = people keep their own colours */
+  mesh(own = false) { const g = mergeGeometries(this.parts), m = new THREE.Mesh(own ? g : soften(g), PAINT); m.castShadow = m.receiveShadow = true; return m; }
 }

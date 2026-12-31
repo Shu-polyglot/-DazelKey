@@ -1,6 +1,6 @@
 # Mini-games / ミニゲーム一覧
 
-Made from `src/core/mini.ts`. Coins: 1st +10, 2nd +5, 3rd +2 (ties share a place, the next one is skipped). ★ = first ten. All 50 are implemented.
+Made from `src/core/mini.ts`. One opens every round. Coins: 1st +10, 2nd +5, 3rd +3, 4th +1 (ties share a place, the next one is skipped). The places are also the order of play for that round. The same games are used for the 1-against-3 spaces. ★ = first ten. All 50 are implemented.
 
 | No. | ID | Name | 名前 | Category | Engine | Max. s | Rule | ルール | Winner |
 |--|--|--|--|--|--|--|--|--|--|

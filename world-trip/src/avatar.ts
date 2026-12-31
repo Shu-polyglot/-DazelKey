@@ -1,4 +1,4 @@
-import { GEAR, levelOf, type Local } from "./core/rpg.ts";
+import type { Local } from "./core/locals.ts";
 
 /* The look of a traveler as plain numbers. The 3D figure on the board and every portrait are built from it, so they always match.
    Everything is picked from the lists below; there is no photo and no free color. */
@@ -6,7 +6,7 @@ export const SKIN = ["#fbe0cc", "#f3c9a5", "#e6b088", "#d09468", "#b0744a", "#8a
 export const HAIR = ["#1f1a22", "#2f1c18", "#5a3a22", "#9c6b38", "#b5522b", "#dcb765", "#75655c", "#d3cec8", "#a83346", "#d880a6", "#3b64b4", "#6d4ab2"];
 export const IRIS = ["#33211c", "#6b4423", "#2f6fb5", "#2e8a5a", "#6f7684", "#7b4fc9"];
 /** Main color and its darker trim. The first four are the colors of the four travelers. */
-export const CLOTH: [string, string][] = [["#ff6b57", "#d8432f"], ["#14b3a4", "#0b8277"], ["#8a5cf0", "#6238c4"], ["#ffc72e", "#d99500"], ["#2f7fe0", "#1c559c"], ["#3f9d4f", "#276a34"], ["#f07ab0", "#b84a80"], ["#38405f", "#1f2540"], ["#f4f1ea", "#b9b2a4"], ["#8a5a3c", "#5f3b26"]];
+export const CLOTH: [string, string][] = [["#c9604f", "#93402f"], ["#4f9c98", "#2f6966"], ["#8674a6", "#5b4b7a"], ["#e5a34d", "#a86d1c"], ["#477f98", "#2b5264"], ["#5e8f5a", "#3c613a"], ["#d98a98", "#a35766"], ["#3b4a56", "#222d35"], ["#f0e4cc", "#b8a98a"], ["#8b6248", "#5d3f2c"]];
 export const BODIES = [{ name: "Slim" }, { name: "Medium" }, { name: "Strong" }];
 export const FACES = [{ name: "Oval" }, { name: "Round" }, { name: "Long" }, { name: "Wide" }, { name: "Square" }, { name: "Pointed" }];
 export const HAIRS = [{ name: "Curly" }, { name: "Quiff" }, { name: "Ponytail" }, { name: "Sun hat" }, { name: "Short" }, { name: "Bob" }, { name: "Long hair" }, { name: "Spiky" }, { name: "Two buns" }, { name: "Cap" }, { name: "Shaved" }];
@@ -14,6 +14,7 @@ export const EYES = [{ name: "Natural" }, { name: "Big eyes" }, { name: "Smiling
 export const BROWS = [{ name: "Soft" }, { name: "Straight" }, { name: "Thick" }, { name: "Thin arch" }];
 export const MOUTHS = [{ name: "Smile" }, { name: "Laugh" }, { name: "Calm" }, { name: "Surprised" }, { name: "Smirk" }, { name: "Tongue out" }];
 export const EXTRAS = [{ name: "Nothing" }, { name: "Glasses" }, { name: "Beard" }, { name: "Both" }];
+export const GEAR = [{ name: "Nothing" }, { name: "Scarf" }, { name: "Camera" }, { name: "Headphones" }, { name: "Expedition pack" }, { name: "Cape" }, { name: "Gold medal" }];
 export const OUTFITS = [{ name: "Dress" }, { name: "Dungarees" }, { name: "Poncho" }, { name: "Jacket" }, { name: "T-shirt" }, { name: "Hoodie" }];
 
 /** How many choices each part has. The order is also the order in the editor. */
@@ -43,10 +44,8 @@ export function fromConfig(x: unknown, base: Look = PRESETS[0]): Look | undefine
 }
 export const sameLook = (a: Look, b: Look) => PARTS.every((k) => a[k] === b[k]);
 export const lookKey = (l: Look) => PARTS.map((k) => l[k]).join("-") + "/" + l.quirk.seed;
-/** Accessories have to be earned; nobody wears one above their level */
-export const wearable = (l: Look, xp: number): Look => (GEAR[l.wear].level <= levelOf(xp) ? l : { ...l, wear: 0 });
-export function randomLook(rnd: () => number = Math.random, level = 1): Look { const l = {} as Look; for (const k of PARTS) l[k] = Math.floor(rnd() * SIZE[k]); if (rnd() < 0.55) l.extra = 0; if (GEAR[l.wear].level > level) l.wear = 0; l.quirk = quirk(1 + Math.floor(rnd() * 1e9)); return l; }
+export function randomLook(rnd: () => number = Math.random): Look { const l = {} as Look; for (const k of PARTS) l[k] = Math.floor(rnd() * SIZE[k]); if (rnd() < 0.55) l.extra = 0; l.quirk = quirk(1 + Math.floor(rnd() * 1e9)); return l; }
 
-/** What a local looks like, from the short list of numbers in core/rpg.ts */
+/** What a local looks like, from the short list of numbers in core/locals.ts */
 const ORDER: Part[] = ["body", "face", "skin", "hair", "hairColor", "eyes", "eyeColor", "brows", "mouth", "extra", "outfit", "outfitColor"];
 export const localLook = (l: Local): Look => fromConfig({ ...Object.fromEntries(ORDER.map((k, i) => [k, l.look[i]])), wear: 0 }, PRESETS[0])!;
