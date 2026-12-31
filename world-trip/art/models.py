@@ -74,6 +74,33 @@ for i in range(2):
     bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=.16); wobble(bm, .07, 5, 30 + i)
     for v in bm.verts: v.co.z = max(-.04, v.co.z * .8)
     M = Model(); M.take(bm, grade("#8f8a94", "#d9d2c6", -.05, .16), STONE, .3 + i * .4); finish(M, f"n_rock{i}", ao=.7, limit=60)
+# ---- the instrument that holds the globe, and the pin of a hot spot. Unit: radius of the globe = 1 (pin: height 1.6) ----
+def turned(profile, segs, z0=0.):
+    """a shape from the lathe: profile = (radius, height) from the bottom up"""
+    bm = bmesh.new(); ring = [[bm.verts.new((r * math.cos(a), r * math.sin(a), z + z0)) for a in (2 * math.pi * i / segs for i in range(segs))] for r, z in profile]
+    for a, b in zip(ring, ring[1:]):
+        for i in range(segs): j = (i + 1) % segs; bm.faces.new((a[i], a[j], b[j], b[i]))
+    if profile[0][0] > .001: bm.faces.new(ring[0][::-1])
+    if profile[-1][0] > .001: bm.faces.new(ring[-1])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bmesh.ops.triangulate(bm, faces=bm.faces); bm.normal_update(); return bm
+def hoop(r0, r1, half, bev, segs):
+    P = [(r0 + bev, -half), (r1 - bev, -half), (r1, -half + bev), (r1, half - bev), (r1 - bev, half), (r0 + bev, half), (r0, half - bev), (r0, -half + bev)]; bm = bmesh.new(); L = []
+    for i in range(segs):
+        a = 2 * math.pi * i / segs; w = 1 + .0016 * noise.noise(Vector((math.cos(a) * 3, math.sin(a) * 3, 1))); L.append([bm.verts.new((r * w * math.cos(a), h, r * w * math.sin(a))) for r, h in P])
+    for i in range(segs):
+        for k in range(8): a, b = L[i], L[(i + 1) % segs]; bm.faces.new((a[k], b[k], b[(k + 1) % 8], a[(k + 1) % 8]))
+    bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return bm
+gold, deep, walnut = srgb("#D9A441"), srgb("#A87424"), srgb("#6B3F22")
+M = Model(); M.take(hoop(1.0, 1.075, .028, .007, 120), gold, BRASS, .3); finish(M, "x_ring", ao=.2, ground=False)
+M = Model()
+M.take(turned([(.62, -1.62), (.66, -1.6), (.66, -1.545), (.6, -1.52), (.57, -1.5), (.4, -1.47), (.3, -1.44)], 40), walnut, WOOD, .4); M.take(turned([(.615, -1.527), (.63, -1.515), (.6, -1.498)], 40), gold, BRASS, .2)
+M.take(turned([(.25, -1.45), (.26, -1.42), (.15, -1.39), (.1, -1.35), (.085, -1.3), (.14, -1.265), (.15, -1.24), (.1, -1.21), (.075, -1.17), (.11, -1.13), (.12, -1.09), (.09, -1.06)], 28), gold, BRASS, .5)
+for s in (1, -1): M.take(turned([(.045, 1.0), (.05, 1.02), (.03, 1.05), (.03, 1.08), (.055, 1.105), (.06, 1.13), (.04, 1.16), (.0005, 1.175)] if s > 0 else [(.03, -1.02), (.04, -1.0), (.04, -.97)], 18), gold, BRASS, .6)
+M.v = [Vector((p.x, p.y, p.z if p.z > -1.06 else -1.06 + (p.z + 1.06) * .52)) for p in M.v]; finish(M, "x_stand", ao=.8, ground=False)
+M = Model(); M.take(turned([(.006, 0), (.022, .1), (.026, 1.05)], 8), srgb("#E9DCC0"), BRASS, .5); M.take(turned([(.05, .98), (.11, 1.0), (.12, 1.03), (.075, 1.07), (.07, 1.12)], 18), deep, BRASS, .4)
+bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=.3)
+for v in bm.verts: v.co = Vector((v.co.x, v.co.y, v.co.z * .96 + 1.36))
+wobble(bm, .008, 3, 4); M.take(bm, srgb("#D22B22"), PLAIN, .5); finish(M, "x_pin", ao=.5, ground=False, limit=420)
 tri = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.context.scene.objects if o.type == "MESH"}; print(len(tri), "models", sum(tri.values()), "triangles"); print({k: v for k, v in tri.items() if k[0] in "nv"})
 mat = bpy.data.materials.new("paint")
 for o in bpy.context.scene.objects: o.data.materials.append(mat)

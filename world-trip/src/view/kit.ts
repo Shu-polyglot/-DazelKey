@@ -3,11 +3,11 @@ import { painted } from "./paint.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /** The colours of the world. Everything built from shapes is drawn toward the nearest of them, so towns, toys and vehicles belong together. */
-export const PAL = { sea: "#35B4E8", deep: "#1C78C8", grass: "#7CC644", terrain: "#E3B566", sand: "#F7DE9E", stone: "#B9B7B4", roof: "#E8663F", wood: "#A2673A", building: "#FFF1D2", paper: "#FFFBF0", text: "#2B3A55", accent: "#FFC22E" } as const;
+export const PAL = { sea: "#2A8288", deep: "#14555E", grass: "#93A354", terrain: "#CDA25A", sand: "#EBD9A6", stone: "#AFA694", roof: "#C2543A", wood: "#8A5A35", building: "#F3E5C3", paper: "#F8EFD8", text: "#23393D", accent: "#DDA73F" } as const;
 const NEAREST = Object.values(PAL).map((c) => new THREE.Color(c).convertLinearToSRGB());
 export function soften(g: THREE.BufferGeometry, k = 0.3) { const c = g.attributes.color as THREE.BufferAttribute, a = new THREE.Color(), done = new Map<string, THREE.Color>(); for (let i = 0; i < c.count; i++) { a.fromBufferAttribute(c, i); const key = a.getHexString(); let q = done.get(key); if (!q) { q = a.clone().convertLinearToSRGB(); let best = NEAREST[0], v = 9; for (const n of NEAREST) { const d = (n.r - q.r) ** 2 + (n.g - q.g) ** 2 * 1.4 + (n.b - q.b) ** 2; if (d < v) { v = d; best = n; } } q.lerp(best, k).convertSRGBToLinear(); done.set(key, q); } c.setXYZ(i, q.r, q.g, q.b); } return g; }
 /** One shared material for every painted toy: fewer programs, fewer state changes */
-export const PAINT = painted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide }));
+export const PAINT = painted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide }), 1, 1.5, true);
 
 /** Builds a toy from simple shapes and merges it into a single mesh */
 export class Kit {

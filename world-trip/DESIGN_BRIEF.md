@@ -1,5 +1,18 @@
 # Design brief
 
+## Round 14: the expedition globe (this is the look that counts; older sections are history)
+A globe on the desk of an explorer: brass, deep teal, parchment, red pins.
+
+| | |
+|---|---|
+| Colours | sea `#0F4A52` to `#186068`, sky teal to warm parchment at the horizon, land `#C9BE74` `#E4BC72` `#97A85C`, paper `#F8EBCB` with brown edges, brass `#D9A441`, red `#C8372D`, ink `#1B3439` |
+| Brass | meridian ring with engraved degrees and a turned stand, both Blender models (`x_ring`, `x_stand`). The ring keeps its place before the camera, so the globe turns inside it; close to the ground it is an arch behind the horizon |
+| Parchment | land, panels, signs, cards and the small map: stains, fibres, darker edges (`art/paint.py`, `land.ts`) |
+| Red | only pins, hot spots, the destination panel and the main button |
+| Routes | cream dots on the ground, and the great circle in the air to the place a route leads to |
+| Night | comes from the side away from the sun, town lights as small dots. It never reaches the ground around the traveler, the spaces, signs or panels |
+| Map lines | grid every 15 degrees, ripples along the coast, lines of bearing in the sky |
+
 A diorama picture book (70%) with travel-poster panels (20%) on a toy globe (10%). Control before quantity.
 
 | | |

@@ -6,7 +6,7 @@ import { BOARD } from "../core/board.ts";
 import { dirOf, put, R, UP } from "./globe.ts";
 import { PAINT } from "./kit.ts";
 import { geo } from "./models.ts";
-import { SURFACE } from "./paint.ts";
+import { DUSK, NIGHT, SURFACE } from "./paint.ts";
 
 export const seeded = (n: number) => () => { n = (n * 48271) % 2147483647; return n / 2147483647; };
 const MW = 2048, MH = 1024, land = feature(landTopo as any, (landTopo as any).objects.land) as any;
@@ -26,11 +26,11 @@ const RANGES: [number, number, number, number, number][] = [[82, 32, 13, 4, 14],
 const inside = (Z: Zone[], lon: number, lat: number) => Math.max(0, ...Z.map(([a, b, p, q]) => 1.25 - ((lon - a) / p) ** 2 - ((lat - b) / q) ** 2));
 
 /** The map of the world as a small flat picture, for the corner of the screen */
-export const flatMap = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d")!; g.fillStyle = "#2BA4EA"; g.fillRect(0, 0, w, h); const l = document.createElement("canvas"); l.width = MW; l.height = MH; const q = l.getContext("2d")!, im = q.createImageData(MW, MH); for (let i = 0; i < mask.length; i++) if (mask[i] > 122) im.data.set([128, 206, 74, 255], i * 4); q.putImageData(im, 0, 0); g.drawImage(l, 0, 0, w, h); return c; };
+export const flatMap = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d")!; g.fillStyle = "#1F6A72"; g.fillRect(0, 0, w, h); const l = document.createElement("canvas"); l.width = MW; l.height = MH; const q = l.getContext("2d")!, im = q.createImageData(MW, MH); for (let i = 0; i < mask.length; i++) if (mask[i] > 122) im.data.set([232, 210, 154, 255], i * 4); q.putImageData(im, 0, 0); g.strokeStyle = "rgba(246,231,194,.16)"; g.lineWidth = 1; for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo((i / 12) * w, 0); g.lineTo((i / 12) * w, h); if (i < 6) { g.moveTo(0, (i / 6) * h); g.lineTo(w, (i / 6) * h); } g.stroke(); } g.shadowColor = "#4a2f12"; g.shadowBlur = 3; g.drawImage(l, 0, 0, w, h); return c; };
 
-/** Soft colours of the ground: green, ochre where it is dry, white in the far north */
+/** The tints of an old map, laid over parchment: olive, ochre where it is dry, pale in the far north */
 function paint() {
-  const c = document.createElement("canvas"); c.width = 512; c.height = 256; const g = c.getContext("2d")!, im = g.createImageData(512, 256), k = (h: string) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * Math.max(0, Math.min(1, t))), G = k("#7CCB45"), D = k("#F2C265"), J = k("#43AE4C"), S = k("#FFFFFF"), T = k("#A9DB55");
+  const c = document.createElement("canvas"); c.width = 512; c.height = 256; const g = c.getContext("2d")!, im = g.createImageData(512, 256), k = (h: string) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * Math.max(0, Math.min(1, t))), G = k("#C9BE74"), D = k("#E4BC72"), J = k("#97A85C"), S = k("#F6EEDA"), T = k("#DCCB88");
   for (let y = 0; y < 256; y++) for (let x = 0; x < 512; x++) { const lon = ((x + 0.5) / 512) * 360 - 180, lat = 90 - ((y + 0.5) / 256) * 180, n = Math.sin(lon * 0.21 + lat * 0.13) * Math.cos(lat * 0.27 - lon * 0.09); let q = mix(G, T, n * 0.9 + 0.2); q = mix(q, J, inside(JUNGLES, lon, lat) * 2); q = mix(q, D, inside(DESERTS, lon, lat) * 2 + n * 0.1); q = mix(q, S, (lat - 67 + n * 3) / 5); q = mix(q, S, (-lat - 60) / 5); im.data.set([...q, 255], (y * 512 + x) * 4); }
   g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
 }
@@ -41,8 +41,8 @@ export class Land {
   constructor(lite: boolean) {
     const m = new THREE.CanvasTexture(canvas); m.wrapS = THREE.RepeatWrapping; m.anisotropy = 8; m.generateMipmaps = true; const mat = new THREE.MeshStandardMaterial({ map: paint(), roughness: 0.95, envMapIntensity: 0.5 });
     mat.onBeforeCompile = (s) => {
-      s.uniforms.mask = { value: m }; s.uniforms.surface = { value: SURFACE }; s.uniforms.time = this.time; s.uniforms.way = this.way; s.uniforms.ray = this.ray; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 gp;").replace("#include <begin_vertex>", "#include <begin_vertex>\ngp=normalize(position);");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D mask,surface;uniform float time;uniform vec3 way,ray;varying vec3 gp;float dry;
+      s.uniforms.mask = { value: m }; s.uniforms.surface = { value: SURFACE }; s.uniforms.time = this.time; s.uniforms.way = this.way; s.uniforms.ray = this.ray; s.uniforms.dayWay = NIGHT.way; s.uniforms.here = NIGHT.here; s.uniforms.nightOn = NIGHT.on; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 gp;").replace("#include <begin_vertex>", "#include <begin_vertex>\ngp=normalize(position);");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D mask,surface;uniform float time;uniform vec3 way,ray,dayWay,here;uniform float nightOn;varying vec3 gp;float dry;${DUSK}
         float at(vec3 p){p=normalize(p);return textureLod(mask,vec2(atan(-p.z,p.x)/6.2831853+.5,asin(clamp(p.y,-1.,1.))/3.1415927+.5),0.).r;}
         float hs(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.55);}
         float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x),f.y),mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -50,18 +50,25 @@ export class Land {
         float hill(vec3 p){return vn(p*7.)*.72+vn(p*17.)*.28;}`).replace("#include <map_fragment>", `
         float L=texture2D(mask,vMapUv).r;float w=max(fwidth(L),.012);dry=smoothstep(.5-w,.5+w,L);vec3 ground=texture2D(map,vMapUv).rgb;
         vec3 T1=brush(gp*3.1),T2=brush(gp*9.+vec3(time*.004,0.,time*.003));float stroke=(T1.r-.5)*.55+(T2.r-.5)*.45;
-        float shore=smoothstep(.5,.62,L);ground=mix(vec3(1.,.80,.42),ground,shore);ground*=1.+stroke*.42;ground+=stroke*vec3(.05,.03,-.03);
-        float near=smoothstep(.0,.5,L);vec3 sea=mix(vec3(.006,.30,.80),vec3(.012,.42,.92),near);sea=mix(sea,vec3(.045,.62,.86),smoothstep(.10,.44,L));
-        float swell=sin(gp.x*46.+time*.7+sin(gp.z*31.+time*.5)*1.6)*sin(gp.y*52.-time*.6+sin(gp.x*27.)*1.8);sea*=1.+stroke*.5+swell*.05;sea+=smoothstep(.74,.95,T2.r+swell*.12)*vec3(.05,.14,.15);
-        float edge=L+(T2.r-.5)*.05,foam=smoothstep(.405,.43,edge)*(1.-smoothstep(.445,.46,edge))*(.55+.45*sin(time*.9+L*30.));sea=mix(sea,vec3(.93,.99,1.),foam*.75+smoothstep(.465,.49,edge)*.85);
+        float shore=smoothstep(.5,.62,L);ground=mix(vec3(.90,.74,.45),ground,shore);ground*=1.+stroke*.34;ground+=stroke*vec3(.05,.035,-.01);
+        float fibre=vn(gp*vec3(16.,130.,16.)+T1.g)-.5;ground*=1.+fibre*.10;ground=mix(ground,ground*vec3(.86,.72,.50),(1.-smoothstep(.5,.80,L))*.55);
+        float near=smoothstep(.0,.5,L);vec3 sea=mix(vec3(.008,.115,.135),vec3(.014,.185,.205),near);sea=mix(sea,vec3(.055,.33,.33),smoothstep(.12,.45,L));
+        float swell=sin(gp.x*46.+time*.7+sin(gp.z*31.+time*.5)*1.6)*sin(gp.y*52.-time*.6+sin(gp.x*27.)*1.8);sea*=1.+stroke*.55+swell*.05;sea+=smoothstep(.76,.95,T2.r+swell*.12)*vec3(.05,.10,.09);
+        // lines of an engraver: the grid of the globe, and the ripples that follow every coast
+        float lo=atan(-gp.z,gp.x)*3.8197186,la=asin(clamp(gp.y,-1.,1.))*3.8197186,wa=fwidth(la)*1.1+.006,wo=min(.5,length(vec2(dFdx(gp.x),dFdy(gp.x)))+length(vec2(dFdx(gp.z),dFdy(gp.z))))*3.2/max(.08,sqrt(1.-gp.y*gp.y))+.006;
+        float grid=max(1.-smoothstep(0.,wa,abs(fract(la+.5)-.5)),1.-smoothstep(0.,wo,abs(fract(lo+.5)-.5)))*smoothstep(1.3,1.1,abs(gp.y)*1.22);sea=mix(sea,vec3(.62,.55,.34),grid*.20);ground*=1.-grid*.13;
+        float edge=L+(T2.r-.5)*.035,rw=fwidth(L)*.8+.010,rip=0.;rip+=(1.-smoothstep(0.,rw,abs(edge-.40)))*.62;rip+=(1.-smoothstep(0.,rw,abs(edge-.27)))*.42;rip+=(1.-smoothstep(0.,rw,abs(edge-.14)))*.26;sea=mix(sea,vec3(.80,.72,.48),rip*(.72+.28*sin(time*.6+L*24.)));
         // the land is a thick slab: hills lit from the side of the sun, a bright edge, a cliff toward the camera and its shadow on the water
-        float slope=(hill(gp)-hill(gp+ray*.03))*shore;ground*=1.+clamp(slope*1.5,-.24,.24);float lip=1.-smoothstep(.45,.62,at(gp-way*.0045));ground=mix(ground,ground*1.16+.05,lip*.65);
+        float slope=(hill(gp)-hill(gp+ray*.03))*shore;ground*=1.+clamp(slope*1.5,-.24,.24);float lip=1.-smoothstep(.45,.62,at(gp-way*.0045));ground=mix(ground,ground*1.14+.05,lip*.6);ground*=1.-(1.-smoothstep(.012,.05,abs(L-.515)))*.45;
         float hood=smoothstep(.45,.55,at(gp+ray*.03))*.42;sea*=1.-hood;
-        float c1=at(gp+way*.017),c2=at(gp+way*.0085),wall=smoothstep(.48,.52,c1);vec3 rock=mix(vec3(.42,.20,.07),vec3(.80,.50,.20),smoothstep(.3,.75,c2));rock*=.8+.45*T2.b;sea=mix(sea,rock,wall);
-        diffuseColor.rgb=mix(sea,ground,dry);`).replace("#include <roughnessmap_fragment>", "float roughnessFactor=mix(.52+stroke*.3,.96,dry);");
+        float c1=at(gp+way*.017),c2=at(gp+way*.0085),wall=smoothstep(.48,.52,c1);vec3 rock=mix(vec3(.20,.10,.035),vec3(.56,.36,.15),smoothstep(.3,.75,c2));rock*=.8+.45*T2.b;sea=mix(sea,rock,wall);
+        diffuseColor.rgb=mix(sea,ground,dry);`).replace("#include <opaque_fragment>", `{float dk=dusk(normalize(gp));outgoingLight*=mix(vec3(1.),vec3(.36,.47,.62),dk);
+        // towns light their lamps: small dots, close together where people live
+        vec3 cp=normalize(gp)*62.,ci=floor(cp),cf=fract(cp)-.5;float town=smoothstep(.50,.74,vn(ci*.13+3.7)),h1=hs(ci+9.1);float lamp=smoothstep(.30,.02,length(cf+(vec3(hs(ci),hs(ci+2.),hs(ci+5.))-.5)*.45))*step(1.-town*.62,h1);outgoingLight+=vec3(1.,.62,.22)*lamp*dry*smoothstep(.35,.9,dk)*(1.1+.25*sin(time*1.7+h1*40.));}
+        #include <opaque_fragment>`).replace("#include <roughnessmap_fragment>", "float roughnessFactor=mix(.52+stroke*.3,.96,dry);");
     };
     const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 60), mat); ball.receiveShadow = true; this.group.add(ball);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(R * 1.045, 48, 28), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, vertexShader: "varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(p.xyz);gl_Position=projectionMatrix*p;}", fragmentShader: "varying vec3 n,v;void main(){float k=pow(clamp(dot(n,v)*3.1,0.,1.),1.6);gl_FragColor=vec4(.82,.95,1.,k*.6);}" })); this.group.add(glow);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(R * 1.045, 48, 28), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, vertexShader: "varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(p.xyz);gl_Position=projectionMatrix*p;}", fragmentShader: "varying vec3 n,v;void main(){float k=pow(clamp(dot(n,v)*3.1,0.,1.),1.6);gl_FragColor=vec4(.96,.88,.66,k*.34);}" })); this.group.add(glow);
     this.nature(lite); this.group.add(this.shade.mesh);
   }
   /** Trees by climate, palms, cactus, rocks and mountains, all shaped in Blender. Two or three sorts of each, leaning and growing unevenly; one draw call for each sort. */
@@ -91,7 +98,7 @@ export class Land {
 /** Contact shadows: one draw call for all of them */
 export class Shade {
   mesh: THREE.InstancedMesh; private M: THREE.Matrix4[] = []; private P: THREE.Vector3[] = [];
-  constructor(max = 720, opacity = 0.42) { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d")!, q = g.createRadialGradient(32, 32, 3, 32, 32, 31); q.addColorStop(0, "rgba(255,255,255,1)"); q.addColorStop(0.55, "rgba(255,255,255,.62)"); q.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = q; g.fillRect(0, 0, 64, 64); this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: "#17305a", transparent: true, opacity, depthWrite: false, toneMapped: false }), max); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; }
+  constructor(max = 720, opacity = 0.42) { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d")!, q = g.createRadialGradient(32, 32, 3, 32, 32, 31); q.addColorStop(0, "rgba(255,255,255,1)"); q.addColorStop(0.55, "rgba(255,255,255,.62)"); q.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = q; g.fillRect(0, 0, 64, 64); this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: "#204c51", transparent: true, opacity, depthWrite: false, toneMapped: false }), max); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; }
   add(u: THREE.Vector3, r: number, h = 0.03, rz = r) { const o = put(new THREE.Object3D(), u, 0, h); o.scale.set(r, 1, rz); o.updateMatrix(); this.M.push(o.matrix.clone()); this.P.push(o.position.clone()); }
   cull(sees: (p: THREE.Vector3, r: number) => boolean) { let n = 0; for (let i = 0; i < this.M.length; i++) if (sees(this.P[i], 1.3)) this.mesh.setMatrixAt(n++, this.M[i]); this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true; }
 }

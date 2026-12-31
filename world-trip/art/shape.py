@@ -8,7 +8,7 @@ def clear():
 def srgb(h):
     h = h.lstrip("#"); return tuple(((v / 12.92) if v <= .04045 else ((v + .055) / 1.055) ** 2.4) for v in (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)))
 def to_s(c): return [12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055 for v in (max(0., x) for x in c)]
-PLAIN, WOOD, STONE, LEAF, ROOF = 0, 1, 2, 3, 4
+PLAIN, WOOD, STONE, LEAF, ROOF, BRASS = 0, 1, 2, 3, 4, 5
 def kind(c):
     r, g, b = to_s(c); hi, lo = max(r, g, b), min(r, g, b); s = (hi - lo) / (hi + 1e-6)
     if g >= r * .98 and g > b * 1.12 and s > .18: return LEAF

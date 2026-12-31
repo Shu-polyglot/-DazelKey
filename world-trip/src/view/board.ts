@@ -6,17 +6,17 @@ import { localLook } from "../avatar.ts";
 import { localIn } from "../core/locals.ts";
 import { REGION_OF } from "../core/regions.ts";
 import { t as say } from "../i18n.ts";
-import { arc, bearing, beside, dots, flat, put, R, radius, slerp, SPOT, through, TOP, UP, upright, way, type Way } from "./globe.ts";
+import { arc, bearing, beside, course, dots, flat, put, R, radius, slerp, SPOT, through, TOP, UP, upright, way, type Way } from "./globe.ts";
 import { BODY } from "./figure.ts";
 import { flagOf, hasFlag } from "./flags.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { Kit, PAINT } from "./kit.ts";
+import { PAINT } from "./kit.ts";
 import { painted } from "./paint.ts";
 import { nine, SKIN } from "./studio.ts";
 import { landAt, seeded } from "./land.ts";
 import { drawStep, FONT, GLYPH, KIND, MODE } from "./look.ts";
 import type { Stage } from "./stage.ts";
-import { house, landmark } from "./models.ts";
+import { geo, house, landmark } from "./models.ts";
 import { villager } from "./towns.ts";
 import { makeTraveler, statue } from "./travelers.ts";
 import { vehicle } from "./vehicles.ts";
@@ -31,7 +31,7 @@ const UPSIZE = 1.5;
 const CROWD = PLACES.map((_, i) => PLACES.reduce((n, _q, j) => n + (j !== i && UP[i].angleTo(UP[j]) * R < 7.4 ? 1 : 0), 0));
 
 const nameTex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return { t, r: c.width / c.height }; };
-/** A pink enamel plate that hangs above the sign of a hot spot */
+/** A red enamel plate that hangs above the sign of a hot spot */
 function pill(name: string, _fill: string, _ink: string, glyph?: keyof typeof GLYPH) {
   const c = document.createElement("canvas"), g = c.getContext("2d")!, f = `900 54px ${FONT}`; g.font = f; const pad = glyph ? 84 : 34, w = Math.ceil(g.measureText(name).width) + pad + 34; c.width = w + 8; c.height = 112; nine(g, SKIN.pink, 0, 0, w + 8, 112, 92, 50); g.font = f; g.textBaseline = "middle"; for (const [d, k] of [[3, "rgba(90,20,40,.55)"], [0, "#fff"]] as [number, string][]) { g.fillStyle = k; g.fillText(name, pad + 4, 56 + d); if (glyph) { g.save(); g.translate(28, 24 + d); g.scale(2.3, 2.3); g.fill(new Path2D(GLYPH[glyph]), "evenodd"); g.restore(); } } return nameTex(c);
 }
@@ -54,7 +54,7 @@ export class BoardView {
     stage.scene.add(this.group); stage.every((dt) => this.update(dt));
   }
   /** Writes all names again, after a change of language */
-  relabel() { const swap = (s: THREE.Sprite, p: { t: THREE.Texture; r: number }) => { s.material.map?.dispose(); s.material.map = p.t; s.material.needsUpdate = true; s.userData.r = p.r; }; for (const g of this.signs) { const p = BOARD[g.id].place!; swap(g.s, label(p.key, say(p.name))); } for (const x of this.hots.values()) swap(x.s, pill(say("HOT SPOT"), "#F2578A", "#ffffff", "hot")); }
+  relabel() { const swap = (s: THREE.Sprite, p: { t: THREE.Texture; r: number }) => { s.material.map?.dispose(); s.material.map = p.t; s.material.needsUpdate = true; s.userData.r = p.r; }; for (const g of this.signs) { const p = BOARD[g.id].place!; swap(g.s, label(p.key, say(p.name))); } for (const x of this.hots.values()) swap(x.s, pill(say("HOT SPOT"), "#e25346", "#ffffff", "hot")); }
   /** Large discs that lie on the globe: a rounded rim, a colour and an icon. Two draw calls for all of them: the icons are parts of one picture. */
   private rim!: THREE.InstancedMesh; private cap!: THREE.InstancedMesh; private cell!: THREE.InstancedBufferAttribute; private dip = new Map<number, number>(); private stale = true;
   private tiles() {
@@ -77,7 +77,7 @@ export class BoardView {
       const parts: THREE.BufferGeometry[] = [], rnd = seeded(id * 91 + 5), region = REGION_OF[id], town = new THREE.Group(), used: THREE.Vector3[] = [], want = CROWD[id] > 2 ? 0 : CROWD[id] > 0 ? 1 : 2; put(town, UP[id], 0); town.updateMatrixWorld(true); const inv = town.matrixWorld.clone().invert(), take = (o: THREE.Object3D) => { o.updateMatrixWorld(true); o.traverse((x) => { const m = x as THREE.Mesh; if (!m.isMesh) return; const g = m.geometry.clone(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)); parts.push(g); }); }; take(toy); this.stage.land.shade.add(L.at, 1.35 * UPSIZE * 0.72);
       for (let i = 0; i < 80 && used.length < want; i++) { const a = L.a + (rnd() < 0.5 ? -1 : 1) * (0.75 + rnd() * 1.1), d = 1.8 + rnd() * 1.4, u = beside(UP[id], a, d), r = 0.42; if (landAt(u) < 0.62 || u.angleTo(L.at) * R < 1.45 + r || used.some((q) => q.angleTo(u) * R < 1.6) || UP.some((q, j) => q.angleTo(u) * R < radius(j) + r + 0.15) || L.ways.some((w) => gapTo(w, a) * d < 0.75)) continue; const n = used.length, k = house(region, id + n * 2); used.push(u); const o = put(k, u, bearing(u, UP[id]) + (rnd() - 0.5) * 0.7), z = 0.98 + rnd() * 0.3; o.scale.set(z * (0.94 + rnd() * 0.12), z * (0.9 + rnd() * 0.22), z); take(o); this.stage.land.shade.add(u, 0.72); }
       const G = mergeGeometries(parts), gy = G.attributes.position, gc = G.attributes.color; for (let i = 0; i < gy.count; i++) { const y = gy.getY(i) - 0.1, d = Math.hypot(gy.getX(i), gy.getZ(i)), k = 0.76 + 0.24 * Math.min(1, Math.max(0, y / 0.55)); if (d < 9) gc.setXYZ(i, gc.getX(i) * k, gc.getY(i) * k, gc.getZ(i) * (k * 0.98)); } const all = new THREE.Mesh(G, PAINT); all.castShadow = all.receiveShadow = true; all.frustumCulled = false; town.add(all); this.group.add(town); this.signs.push({ id, s, at: L.at.clone().multiplyScalar(R + 0.12 + (toy.userData.top as number) * UPSIZE + 0.06), town });
-      if (p.kind === "country") { const g = new THREE.Group(), ring = new THREE.Mesh(new THREE.TorusGeometry(1.13, 0.12, 8, 36).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#F2578A", toneMapped: false })), pole = new Kit(); for (const s of [-1, 1]) { pole.cyl(0.035, 0.045, 1.5, "#8B6248", s * 0.98, -0.1, 0, 8).ball(0.075, "#E5A34D", s * 0.98, 1.44, 0); for (let i = 0; i < 4; i++) pole.box(0.13, 0.34, 0.03, i % 2 ? "#F7F3EA" : "#F2578A", s * (0.9 - i * 0.13), 1.0, 0); } const flags = pole.mesh(); flags.frustumCulled = false; g.add(ring, flags); put(g, UP[id], L.a, TOP); g.visible = false; const hs = sprite(pill(say("HOT SPOT"), "#F2578A", "#ffffff", "hot")); hs.visible = false; hs.renderOrder = 11; this.group.add(g, hs); this.hots.set(p.key, { g, s: hs, k: 0, on: false }); }
+      if (p.kind === "country") { const g = new THREE.Group(), ring = new THREE.Mesh(new THREE.TorusGeometry(1.13, 0.12, 8, 36).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#D9372B", toneMapped: false })), pin = new THREE.Mesh(geo("x_pin"), PAINT); pin.scale.setScalar(1.75); pin.position.set(1.0, -0.1, -0.35); pin.rotation.set(-0.06, 0.4, -0.13); pin.frustumCulled = false; pin.castShadow = true; g.add(ring, pin); put(g, UP[id], L.a, TOP); g.visible = false; const hs = sprite(pill(say("HOT SPOT"), "#e25346", "#ffffff", "hot")); hs.visible = false; hs.renderOrder = 11; this.group.add(g, hs); this.hots.set(p.key, { g, s: hs, k: 0, on: false }); }
     }
   }
   /** The locals beside the disc, and people who stroll near the houses */
@@ -107,15 +107,15 @@ export class BoardView {
   ends(ids: number[], colors: string[] | string = "#ffffff") { this.ringIds = ids.slice(0, 64); this.rings.count = this.ringIds.length; const c = new THREE.Color(); this.ringIds.forEach((_, i) => this.rings.setColorAt(i, c.set(typeof colors === "string" ? colors : colors[i % colors.length]))); if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true; this.turnRings(); } private ringIds: number[] = [];
   private turnRings() { const o = new THREE.Object3D(); this.ringIds.forEach((id, i) => { put(o, UP[id], 0, TOP + 0.04); o.scale.setScalar(radius(id) * (1.07 + Math.sin(this.t * 5) * 0.05)); o.updateMatrix(); this.rings.setMatrixAt(i, o.matrix); }); this.rings.instanceMatrix.needsUpdate = true; }
   /** Glowing dots along every road that can be taken */
-  roadsTo(list: { ids: number[]; color: string }[]) { this.unmark(); for (const l of list) this.mark(dots(through(l.ids), l.color)); }
+  roadsTo(list: { ids: number[]; color: string }[]) { this.unmark(); for (const l of list) { this.mark(dots(through(l.ids), l.color)); const a = l.ids[0], b = l.ids.at(-1)!; if (l.ids.length > 2 && a !== b) this.mark(course(way(UP[a], UP[b], 0.5 + arc(UP[a], UP[b]) * 0.14, 0.3), l.color)); } }
   /** Air and sea lines, on the map of the globe */
   links(on: boolean) { if (on && !this.net.length) { for (const [K, m] of [[AIRPORTS, "plane"], [SEAPORTS, "ferry"]] as [string[], Mode][]) for (let i = 0; i < 3; i++) this.net.push(dots(way(UP[placeId(K[i])], UP[placeId(K[(i + 1) % 3])], 2.2), MODE[m].color, 0.13, 0.6)); this.group.add(...this.net); } for (const m of this.net) m.visible = on; } private net: THREE.Mesh[] = [];
-  rideTo(mode: Mode, from: number, to: string[]) { this.unmark(); for (const k of to) this.mark(dots(rideWay(mode, from, placeId(k)), MODE[mode].color, 0.13, 0.5)); }
+  rideTo(mode: Mode, from: number, to: string[]) { this.unmark(); for (const k of to) { const w = rideWay(mode, from, placeId(k)); this.mark(dots(w, MODE[mode].color, 0.13, 0.5)); this.mark(course(w, MODE[mode].color, 0.03)); } }
   unmark() { for (const o of this.marks) { this.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); } this.marks = []; }
   private mark(o: THREE.Mesh) { this.group.add(o); this.marks.push(o); }
   signsOn = true;
   private update(dt: number) {
-    if (this.stage.hidden()) { this.t += dt; return; } this.t += dt; const T = this.t, st = this.stage, D = st.dist; this.live(); this.turnCaps(); for (const o of [...this.marks, ...this.net]) (o.material as THREE.ShaderMaterial).uniforms.time.value = T; if (this.ringIds.length) this.turnRings();
+    if (this.stage.hidden()) { this.t += dt; return; } this.t += dt; const T = this.t, st = this.stage, D = st.dist; this.live(); this.turnCaps(); for (const o of [...this.marks, ...this.net]) { const u = (o.material as THREE.ShaderMaterial).uniforms; if (u) u.time.value = T; } if (this.ringIds.length) this.turnRings();
     for (const r of this.traffic) { const u = (T / r.sec + r.off * 2) % 2, back = u > 1, t = 0.03 + (back ? 2 - u : u) * 0.94, w: Way = back ? { len: r.w.len, at: (x, o) => r.w.at(1 - x, o) } : r.w; drive(r.o, w, back ? 1 - t : t); r.o.scale.setScalar(Math.max(0.001, r.big * Math.min(1, Math.min(t - 0.03, 0.97 - t) * 14))); r.o.visible = st.sees(r.o.position, 1); }
     // names keep a readable size and go down behind the horizon with their place
     const up = new THREE.Vector3().setFromMatrixColumn(st.camera.matrixWorld, 1), taken: number[][] = this.avoid(), small = innerWidth < 700, px = st.mapMode ? (small ? 30 : 40) : small ? 42 : 56, rank = (id: number) => (this.hots.get(BOARD[id].place!.key)?.on ? 0 : BOARD[id].kind === "start" ? 1 : BOARD[id].kind === "country" ? 3 : 2), list = this.signs.map((g) => { const on = st.sees(SPOT[g.id], 2.6); g.town.visible = on; const top = this.signsOn && st.sees(g.at, 0.2), d = st.camera.position.distanceTo(g.at); return { g, top, d }; }).sort((a, b) => rank(a.g.id) - rank(b.g.id) || a.d - b.d);

@@ -41,3 +41,8 @@ export function dots(w: Way, color: string, size = 0.12, gap = 0.42) {
   const n = Math.max(2, Math.round(w.len / gap)), m = new THREE.InstancedMesh(new THREE.SphereGeometry(size, 8, 6), new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(color) }, time: { value: 0 }, n: { value: n } }, vertexShader: "uniform float time,n;varying float k;void main(){float i=float(gl_InstanceID);float p=fract(time*.55)*(n+4.)-2.;k=exp(-pow((i-p)*.7,2.));gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position*(1.+k*.75),1.);}", fragmentShader: "uniform vec3 c;varying float k;void main(){gl_FragColor=vec4(mix(c,vec3(1.),k*.75),1.);\n#include <colorspace_fragment>\n}" }), n), o = new THREE.Object3D();
   for (let i = 0; i < n; i++) { w.at((i + 0.5) / n, o.position); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.frustumCulled = false; return m as unknown as THREE.Mesh;
 }
+
+/** The great circle between two places: the shortest course over the globe, drawn in the air like a wire, light over dark ink */
+export function course(w: Way, color: string, thick = 0.06) {
+  const P: THREE.Vector3[] = []; for (let i = 0; i <= 20; i++) P.push(w.at(i / 20)); const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), 36, thick, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).lerp(new THREE.Color("#FFF1C9"), 0.2), toneMapped: false, transparent: true, opacity: 0.9 })); m.frustumCulled = false; return m;
+}

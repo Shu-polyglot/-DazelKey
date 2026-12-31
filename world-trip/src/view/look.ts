@@ -2,15 +2,15 @@ import { t } from "../i18n.ts";
 import type { Mode, SpaceKind } from "../core/types.ts";
 
 /* The color code of the whole game, used by the board, the map lines and the buttons. See DESIGN_BRIEF.md */
-export const FONT = '"Mochiy Pop One","Noto Sans JP Variable",sans-serif', INK = "#17334D";
+export const FONT = '"Mochiy Pop One","Noto Sans JP Variable",sans-serif', INK = "#1B3439";
 export const KIND: Record<SpaceKind, { label: string; color: string; dark: string; ink: string; icon: Glyph }> = {
-  start: { label: "START", color: "#F0643C", dark: "#8f4f34", ink: "#ffffff", icon: "start" }, country: { label: "COUNTRY", color: "#FFC22E", dark: "#c98a00", ink: "#5b3a00", icon: "camera" },
-  airport: { label: "AIRPORT", color: "#E8453C", dark: "#9c1f1f", ink: "#ffffff", icon: "plane" }, seaport: { label: "SEAPORT", color: "#1C8FD6", dark: "#066069", ink: "#ffffff", icon: "ferry" },
-  job: { label: "ODD JOB", color: "#B9713A", dark: "#5d3f2c", ink: "#ffffff", icon: "coin" }, surprise: { label: "SURPRISE", color: "#8B5BD0", dark: "#5f34c4", ink: "#ffffff", icon: "chance" }, shop: { label: "SHOP", color: "#35A853", dark: "#3c613a", ink: "#ffffff", icon: "market" },
-  train: { label: "TRAIN", color: "#17334D", dark: "#10181c", ink: "#ffffff", icon: "train" }, duel: { label: "1 VS ALL", color: "#E03D78", dark: "#8f1a5c", ink: "#ffffff", icon: "ranks" },
+  start: { label: "START", color: "#C8553A", dark: "#8f4f34", ink: "#ffffff", icon: "start" }, country: { label: "COUNTRY", color: "#E3AC3C", dark: "#c98a00", ink: "#5b3a00", icon: "camera" },
+  airport: { label: "AIRPORT", color: "#C8372D", dark: "#9c1f1f", ink: "#ffffff", icon: "plane" }, seaport: { label: "SEAPORT", color: "#1E8890", dark: "#14545b", ink: "#ffffff", icon: "ferry" },
+  job: { label: "ODD JOB", color: "#B9713A", dark: "#5d3f2c", ink: "#ffffff", icon: "coin" }, surprise: { label: "SURPRISE", color: "#7257A6", dark: "#5f34c4", ink: "#ffffff", icon: "chance" }, shop: { label: "SHOP", color: "#548C43", dark: "#3c613a", ink: "#ffffff", icon: "market" },
+  train: { label: "TRAIN", color: "#1D3F47", dark: "#12191a", ink: "#ffffff", icon: "train" }, duel: { label: "1 VS ALL", color: "#A8324F", dark: "#79271f", ink: "#ffffff", icon: "ranks" },
 };
-export const MODE: Record<Mode, { color: string; dark: string }> = { bus: { color: "#FFB52E", dark: "#8f5f1c" }, train: { color: "#2F7FD0", dark: "#1f4f8a" }, ferry: { color: "#1E8FC4", dark: "#0f5b88" }, balloon: { color: "#F2577E", dark: "#7d3a48" }, plane: { color: "#E8453C", dark: "#73302a" }, taxi: { color: "#FFC22E", dark: "#7a4f18" }, heli: { color: "#3FA65A", dark: "#3c613a" } };
-export const BRANCH = ["#F2578A", "#1C8FD6", "#35A853", "#F58A1F", "#8B5BD0", "#B9713A"];
+export const MODE: Record<Mode, { color: string; dark: string }> = { bus: { color: "#FFB52E", dark: "#8f5f1c" }, train: { color: "#355F8C", dark: "#1D3A5A" }, ferry: { color: "#2d8791", dark: "#206e77" }, balloon: { color: "#e25346", dark: "#6c3d39" }, plane: { color: "#E8453C", dark: "#73302a" }, taxi: { color: "#FFC22E", dark: "#7a4f18" }, heli: { color: "#4e8a49", dark: "#3c613a" } };
+export const BRANCH = ["#D9402F", "#1F8F98", "#6A8F3C", "#E08A1E", "#7C5FB5", "#8A5530"];
 
 /** Icon paths in a 24x24 box. The same shapes are used on tiles (canvas) and in buttons (SVG). */
 export const GLYPH = {

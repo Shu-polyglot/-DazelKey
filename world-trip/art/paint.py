@@ -35,7 +35,7 @@ def outline(w, h, r, wob, seed, tails=0):
     for k in (3, 5, 8, 13, 21): f += np.c_[np.sin(t * k + q.uniform(0, 6)), np.cos(t * k + q.uniform(0, 6))] * wob * q.uniform(.3, 1) / k ** .35
     return D + f
 def mask(size, poly, dx=0, dy=0): im = Image.new("L", size, 0); ImageDraw.Draw(im).polygon([(x + dx, y + dy) for x, y in poly], fill=255); return np.asarray(im, np.float32) / 255
-def paper(name, w, h, box, r, face, side, thick=5, wob=1.6, seed=1, border=None, stripes=None, gloss=0, grain=.075, poly=None, extra=None):
+def paper(name, w, h, box, r, face, side, thick=5, wob=1.6, seed=1, border=None, stripes=None, gloss=0, grain=.075, poly=None, aged=0):
     W, H = w * K, h * K; x0, y0, x1, y1 = [v * K for v in box]; P = (outline(x1 - x0, y1 - y0, r * K, wob * K * .5, seed) + [x0, y0]) if poly is None else np.array(poly) * K; top = mask((W, H), P); body = np.zeros_like(top)
     for i in range(0, thick * K + 1): body = np.maximum(body, mask((W, H), P, 0, i))
     b = np.tile(B, (H // N + 1, W // N + 1))[:H, :W] - .5; b2 = np.tile(np.roll(B.T, 131), (H // N + 1, W // N + 1))[:H, :W] - .5; b = np.asarray(Image.fromarray(((b + .5) * 255).astype(np.uint8)).resize((W, H)), np.float32) / 255 - .5
@@ -46,12 +46,14 @@ def paper(name, w, h, box, r, face, side, thick=5, wob=1.6, seed=1, border=None,
         inset, bw, c = border; din = np.minimum(1, gaussian_filter(top, .1)); e1 = mask((W, H), (P - P.mean(0)) * [(x1 - x0 - 2 * inset * K) / (x1 - x0), (y1 - y0 - 2 * inset * K) / (y1 - y0)] + P.mean(0)); e2 = mask((W, H), (P - P.mean(0)) * [(x1 - x0 - 2 * (inset + bw) * K) / (x1 - x0), (y1 - y0 - 2 * (inset + bw) * K) / (y1 - y0)] + P.mean(0)); a = np.clip(e1 - e2, 0, 1) * np.clip(.86 + b * 1.1, 0, 1); col = col * (1 - a[..., None]) + hexc(c) * a[..., None]
     col *= (1 + b * grain * 2 + b2 * grain * .7)[..., None]
     blur = gaussian_filter(top, 2.2 * K); rim = np.clip(top - np.roll(np.roll(gaussian_filter(top, K * .8), int(1.6 * K), 0), int(.9 * K), 1), 0, 1); dark = np.clip(top - np.roll(np.roll(gaussian_filter(top, K), -int(2 * K), 0), -int(1 * K), 1), 0, 1); col = col + (255 - col) * (rim * .75)[..., None]; col *= (1 - dark * .16)[..., None]
+    if aged:  # old paper: brown toward the edge, faint stains, fibres
+        q = np.random.default_rng(seed + 50); m = gaussian_filter(top, 7 * K); e = np.clip((1 - m) * 1.9, 0, 1) * top; st = gaussian_filter(q.random((H, W)).astype(np.float32), 15 * K); st = (st - st.min()) / np.ptp(st); fi = gaussian_filter(q.random((H, W)).astype(np.float32), (.5 * K, 5 * K)); fi = (fi - fi.mean()) / fi.std(); k = np.clip(e * (.55 + st * .7) + np.clip(st - .62, 0, 1) * .5, 0, 1) * aged; col = col * (1 - k[..., None]) + hexc("#A9783A") * k[..., None]; col *= (1 + fi * .014 * aged)[..., None]
     if gloss: g = mask((W, H), (P - P.mean(0)) * [.9, .34] + P.mean(0) - [0, (y1 - y0) * .22]); col = col + (255 - col) * (gaussian_filter(g, 2 * K) * gloss * (.8 + b))[..., None]
     sd = np.ones_like(col) * hexc(side) * (1 + b * .3)[..., None]; low = np.clip(body - np.roll(body, -int(2.2 * K), 0), 0, 1); sd *= (1 - low * .3)[..., None]
     out = sd * (1 - top[..., None]) + col * top[..., None]; im = Image.fromarray(np.dstack([np.clip(out, 0, 255), body * 255]).astype(np.uint8), "RGBA"); im.resize((w, h), Image.LANCZOS).save(OUT + f"ui-{name}.webp", quality=88, alpha_quality=92)
-sq = dict(w=216, h=216, box=(6, 5, 210, 204), r=30)
-paper("paper", **sq, face="#FFFCF2", side="#D9C8A0", seed=1, grain=.045); paper("sun", **sq, face="#FFD24A", side="#C98A12", seed=2, thick=6); paper("pinkc", **sq, face="#F2578A", side="#A8285A", seed=3, thick=6); paper("ink", **sq, face="#2C5FA8", side="#173B74", seed=4)
-paper("tray", 216, 216, (6, 5, 210, 203), 32, "#FFFCF2", "#C9B68C", 8, 2.2, 5, border=(9, 6, "#2E9BE0")); paper("wood", 216, 216, (6, 5, 210, 202), 34, "#1F8FDD", "#0E558F", 9, 2.4, 6, border=(8, 3.4, "#EAF7FF")); paper("sign", 216, 216, (6, 5, 210, 202), 30, "#B9763F", "#7A4520", 8, 2.4, 7)
+sq = dict(w=216, h=216, box=(6, 5, 210, 204), r=22)
+paper("paper", **sq, face="#F8EBCB", side="#B8945A", seed=1, grain=.045, aged=.55); paper("sun", **sq, face="#E9BC55", side="#96691F", seed=2, thick=6, gloss=.1); paper("pinkc", **sq, face="#B9352B", side="#6E1A14", seed=3, thick=6, border=(6, 2, "#E9BC55")); paper("ink", **sq, face="#1C636B", side="#0B353B", seed=4)
+paper("tray", 216, 216, (6, 5, 210, 203), 24, "#F6E7C2", "#A57F45", 8, 2.6, 5, border=(9, 4, "#B07C2A"), aged=.8); paper("wood", 216, 216, (6, 5, 210, 202), 26, "#155F68", "#083038", 9, 2.4, 6, border=(8, 3, "#E2B04A")); paper("sign", 216, 216, (6, 5, 210, 202), 24, "#8A5530", "#4F2C14", 8, 2.4, 7)
 def notch():
     P = outline(294, 200, 20, 1, 8) + [6, 6]; q = []
     for x, y in P:
@@ -60,10 +62,10 @@ def notch():
         q.append((x, y))
     return q
 def dash(): a = np.zeros((216 * K, 306 * K), np.float32); [a.__setitem__((slice(y * K, (y + 7) * K), slice(52 * K, 55 * K)), .55) for y in range(22, 190, 15)]; return a
-paper("ticket", 306, 216, (6, 6, 300, 206), 20, "#FFFCF2", "#D9C8A0", 5, 1, 8, poly=notch(), stripes=[(dash(), "#E2C98E")])
+paper("ticket", 306, 216, (6, 6, 300, 206), 20, "#F8EBCB", "#B8945A", 5, 1, 8, poly=notch(), stripes=[(dash(), "#B07C2A")], aged=.5)
 pill = (270, 118, (6, 4, 264, 101), 47)
-paper("btn", *pill, "#E03D78", "#94204F", 12, 1.6, 9, gloss=.3); paper("btn2", *pill, "#FFFCF2", "#D3B987", 11, 1.6, 10); paper("btn3", *pill, "#1C82CF", "#0D4E86", 12, 1.6, 11, gloss=.25); paper("btn0", *pill, "#D5D0C4", "#A79F8D", 9, 1.6, 12)
+paper("btn", *pill, "#C8372D", "#771C15", 12, 1.6, 9, gloss=.3); paper("btn2", *pill, "#F6E7C2", "#A57F45", 11, 1.6, 10, aged=.45); paper("btn3", *pill, "#17707A", "#0A3C43", 12, 1.6, 11, gloss=.25); paper("btn0", *pill, "#CFC0A0", "#93805C", 9, 1.6, 12)
 def ribbon(name, c, d, seed):
     q = np.random.default_rng(seed); W, H = 480, 116; tail = lambda s: [(240 + s * x, y) for x, y in ((150, 26), (236, 24), (212, 62), (236, 101), (150, 99))]; paper(name + "_t", W, H, (0, 0, W, H), 1, d, d, 3, poly=tail(1)); a = Image.open(OUT + f"ui-{name}_t.webp"); paper(name + "_t", W, H, (0, 0, W, H), 1, d, d, 3, poly=tail(-1)); a = Image.alpha_composite(a.convert("RGBA"), Image.open(OUT + f"ui-{name}_t.webp").convert("RGBA")); xs = np.linspace(34, 446, 40); up = [(x, 11 - 5 * math.sin((x - 34) / 412 * math.pi) + q.normal(0, .35)) for x in xs]; lo = [(x, y + 74 + q.normal(0, .35)) for x, y in up[::-1]]; paper(name + "_t", W, H, (34, 6, 446, 85), 1, c, d, 5, poly=up + lo, gloss=.12); a = Image.alpha_composite(a, Image.open(OUT + f"ui-{name}_t.webp").convert("RGBA")); a.save(OUT + f"ui-{name}.webp", quality=88); os.remove(OUT + f"ui-{name}_t.webp")
-ribbon("ribbon", "#F2578A", "#B22F62", 1); ribbon("gold", "#FFCB3D", "#D08A10", 2); ribbon("blue", "#2E9BE0", "#14629E", 3)
+ribbon("ribbon", "#C23B30", "#7E211A", 1); ribbon("gold", "#E2B04A", "#96691F", 2); ribbon("blue", "#1F7F86", "#0C4A52", 3)
 if __name__ == "__main__": print({f: os.path.getsize(OUT + f) // 1024 for f in sorted(os.listdir(OUT)) if f.endswith("webp")})

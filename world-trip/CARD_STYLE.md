@@ -5,3 +5,4 @@
 - **Since round 13:** the ground is a strong colour (blue for walking, one colour per vehicle) instead of almost black, because black cards did not belong to the bright board. The rest of the style stays.
 - **Here:** one ground per vehicle, the vehicle as the only object before a pearly ring, label top left, range large at the bottom left, price as a small coin. Walking cards belong to the same family; their number stays hidden until the card turns.
 - **Motion (ours):** a sheen that follows the pointer or the tilt of the card, lift, and a real turn. All drawings and models are original; nothing was copied from the reel.
+- **Since round 14:** a sheet of aged parchment with a painted field and lines of bearing; the pearly rim became brass. Teal for walking, one map colour per vehicle.

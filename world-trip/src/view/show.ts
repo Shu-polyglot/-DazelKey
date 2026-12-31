@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { sfx } from "../audio.ts";
 import { limbs } from "./figure.ts";
 import { mix } from "./moves.ts";
-import { toy } from "./models.ts";
+import { geo, toy } from "./models.ts";
+import { brass } from "./frame.ts";
 import { painted } from "./paint.ts";
 import { skyDome } from "./sky.ts";
 import { FONT, GLYPH } from "./look.ts";
@@ -15,7 +16,7 @@ import type { Stage } from "./stage.ts";
 export interface Star { body: THREE.Object3D; color: string; name: string; rank: number; place: string; photos: number; coins: number }
 const HIGH = [1.5, 1.02, 0.66, 0.36], W = 1.16;
 /** The top of a green hill, and what stands on it behind the winners */
-const HILL = 46, hill = () => new THREE.Mesh(new THREE.SphereGeometry(HILL, 72, 36, 0, Math.PI * 2, 0, 0.62), painted(new THREE.MeshStandardMaterial({ color: "#6CC63A", roughness: 0.95 }), 1.5, 0.5));
+const HILL = 46, hill = () => new THREE.Mesh(new THREE.SphereGeometry(HILL, 72, 36, 0, Math.PI * 2, 0, 0.62), painted(new THREE.MeshStandardMaterial({ color: "#BFB265", roughness: 0.95 }), 1.5, 0.5));
 const VIEW: [string, number, number, number, number][] = [["lm_paris", -3.3, -7.5, 2.1, 0.3], ["lm_tokyo", 4.1, -8.5, 2.1, -0.5], ["n_round0", -5.6, -5.5, 2.6, 0], ["n_round1", 5.5, -5, 2.3, 1], ["n_round0", 1.4, -10, 2.4, 2], ["n_round1", -7.6, -9, 3, 0], ["n_pine0", 8, -9, 3, 0], ["n_pine1", -1.2, -11, 2.8, 0], ["b_europe_0", -6.6, -7.4, 1.9, 0.6], ["b_easia_1", 6.6, -7.2, 1.9, -0.6]];
 /** The front of a step: a ribbon with the place, the name, photos and coins, printed again while the coins are counted */
 function sign(p: Star, h: number) {
@@ -26,13 +27,14 @@ function sign(p: Star, h: number) {
 }
 export function openShow(stage: Stage, people: Star[]) {
   const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 120), sun = new THREE.DirectionalLight("#ffeccb", 3.3), wall = hill(), sky = skyDome(), n = people.length, order = people.map((_, i) => i).sort((a, b) => people[a].rank - people[b].rank), X = [0, -1.24, 1.24, 2.48], off = n === 2 ? 0.62 : n === 4 ? -0.62 : 0, trash: { dispose(): void }[] = []; wall.position.y = -HILL; wall.receiveShadow = true;
-  for (const [k, x, z, z1, a] of VIEW) { const m = toy(k, z1); m.position.set(x, Math.sqrt(HILL * HILL - x * x - z * z) - HILL - 0.03, z); m.rotation.y = a; s.add(m); trash.push(m.geometry); } s.environment = stage.scene.environment; s.environmentIntensity = 0.38; sun.position.set(-5, 9, 8); sun.castShadow = true; sun.shadow.mapSize.setScalar(stage.lite ? 1024 : 1536); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4; Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -6, near: 1, far: 30 }); s.add(sky, wall, sun, new THREE.HemisphereLight("#d6ebff", "#cbd98a", 1.05));
+  for (const [k, x, z, z1, a] of VIEW) { const m = toy(k, z1); m.position.set(x, Math.sqrt(HILL * HILL - x * x - z * z) - HILL - 0.03, z); m.rotation.y = a; s.add(m); trash.push(m.geometry); } s.environment = stage.scene.environment; s.environmentIntensity = 0.38; sun.position.set(-5, 9, 8); sun.castShadow = true; sun.shadow.mapSize.setScalar(stage.lite ? 1024 : 1536); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4; Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -6, near: 1, far: 30 }); s.add(sky, wall, sun, new THREE.HemisphereLight("#f2ead1", "#cbd98a", 1.05));
   const steps = people.map((p, i) => { const k = order.indexOf(i), h = HIGH[p.rank - 1], x = X[k] + off, b = plate(W, h, 0.06, 1, 0.05, M(p.color, 0.6)), sg = sign(p, h), f = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.06, h - 0.06), new THREE.MeshStandardMaterial({ map: sg.t, roughness: 0.75 })); b.position.set(x, h / 2, -0.6); f.position.set(x, h / 2, 0.462); b.castShadow = b.receiveShadow = f.receiveShadow = true; const g = p.body; g.position.set(x, h + 0.02, 0); g.scale.setScalar(1.3); g.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = m.receiveShadow = true; }); s.add(b, f, g); trash.push(sg.t, b.geometry, f.geometry); return { p, k, h, x, g, sg, shown: -1 }; });
-  const base = plate(n * 1.24 + 0.4, 0.14, 0.06, 1.5, 0.04, M("#1C82CF", 0.8)); base.position.set(0, -0.0, -0.9); base.receiveShadow = true; s.add(base);
+  const env = stage.scene.environment, arch = new THREE.Mesh(geo("x_ring"), brass(env, true)); arch.scale.setScalar(3.1); arch.position.set(0, 1.75, -2.6); s.add(arch); for (const [x, z, r] of [[-3.2, -1.6, -0.14], [3.3, -1.9, 0.12]]) { const pin = toy("x_pin", 0.95); pin.position.set(x, -0.15, z); pin.rotation.z = r; s.add(pin); }
+  const base = plate(n * 1.24 + 0.4, 0.14, 0.06, 1.5, 0.04, M("#2d8e99", 0.8)); base.position.set(0, -0.0, -0.9); base.receiveShadow = true; s.add(base);
   // the cup is held up by the winner; on a shared first place it stands in front
   const win = steps.find((q) => q.k === 0)!, cup = model("trophy"); cup.scale.setScalar(0.62); cup.traverse((m) => { m.castShadow = true; }); s.add(cup);
   const cone = new THREE.Mesh(new THREE.ConeGeometry(1.5, 7, 40, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: "varying vec2 q;varying vec3 n,v;void main(){q=uv;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(p.xyz);gl_Position=projectionMatrix*p;}", fragmentShader: "varying vec2 q;varying vec3 n,v;void main(){float e=pow(abs(dot(n,v)),2.);gl_FragColor=vec4(1.,.93,.72,e*.34*smoothstep(0.,.3,q.y)*(1.-q.y*.35));}" })); cone.position.set(win.x, 4.6, 0); s.add(cone);
-  const o = new THREE.Object3D(), N = stage.lite ? 90 : 170, conf = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.11, 0.17), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.5 }), N), P = Array.from({ length: N }, () => ({ x: (Math.random() - 0.5) * 8, y: Math.random() * 8, z: -1.6 + Math.random() * 3.4, a: Math.random() * 6, v: 0.55 + Math.random() * 0.6 })), hue = ["#D8647C", "#EDB23F", "#4C97B8", "#6DB764", "#F7F3EA"]; P.forEach((_, i) => conf.setColorAt(i, new THREE.Color(hue[i % 5]))); conf.frustumCulled = false; s.add(conf);
+  const o = new THREE.Object3D(), N = stage.lite ? 90 : 170, conf = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.11, 0.17), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.5 }), N), P = Array.from({ length: N }, () => ({ x: (Math.random() - 0.5) * 8, y: Math.random() * 8, z: -1.6 + Math.random() * 3.4, a: Math.random() * 6, v: 0.55 + Math.random() * 0.6 })), hue = ["#c85e55", "#EDB23F", "#4b888f", "#7ba163", "#F7F3EA"]; P.forEach((_, i) => conf.setColorAt(i, new THREE.Color(hue[i % 5]))); conf.frustumCulled = false; s.add(conf);
   const per = 9, coins = new THREE.InstancedMesh(coinShape(), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.3, envMapIntensity: 1.5 }), per * n); coins.frustumCulled = false; coins.castShadow = true; s.add(coins); trash.push(conf.geometry, coins.geometry, cone.geometry, wall.geometry, base.geometry);
   let t = 0, last = 0; const COUNT = 3.2, FROM = 1.4, ease = (x: number) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
   const act = (q: (typeof steps)[number]) => {
