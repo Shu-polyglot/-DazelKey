@@ -6,7 +6,7 @@ export { limbs, makeTraveler, type Limbs } from "./figure.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BODY, limbs as parts, type Limbs as Parts } from "./figure.ts";
 /** A thin dark line around a person, so the silhouette stays clear in front of any town. Drawn as a slightly larger shape seen from behind. */
-const LINE = new THREE.MeshBasicMaterial({ color: "#2a1f2b", side: THREE.BackSide, toneMapped: false }); LINE.customProgramCacheKey = () => "line"; LINE.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = position + normalize(normal) * .0085;"); };
+export const LINE = new THREE.MeshBasicMaterial({ color: "#2a1f2b", side: THREE.BackSide, toneMapped: false }); LINE.customProgramCacheKey = () => "line"; LINE.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = position + normalize(normal) * .0085;"); };
 /** One person as a single still mesh, for everybody who only stands around */
 export function statue(g: THREE.Group): THREE.Mesh {
   const all: THREE.BufferGeometry[] = [], m4 = new THREE.Matrix4(); g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(), lids = parts(g).lids; g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || m === lids) return; let q = m.geometry.clone().applyMatrix4(m4.multiplyMatrices(inv, m.matrixWorld)); if (q.index) q = q.toNonIndexed(); all.push(q); });

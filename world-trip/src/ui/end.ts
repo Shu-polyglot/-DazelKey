@@ -11,7 +11,7 @@ import { photoOf } from "../core/world.ts";
 import { souvenirName } from "./hud.ts";
 import { heads } from "./table.ts";
 
-export const SOURCE: Record<Source, string> = { start: "At the start", mini: "Mini-game prizes", duel: "1 vs 3", job: "Odd jobs", surprise: "Surprises", photo: "Souvenir photos", port: "Ports", shop: "Shops" };
+export const SOURCE: Record<Source, string> = { start: "At the start", mini: "Mini-game prizes", duel: "One against all", job: "Odd jobs", surprise: "Surprises", photo: "Souvenir photos", port: "Ports", shop: "Shops" };
 const sign = (n: number) => (n > 0 ? "+" + n : n < 0 ? "−" + -n : "0");
 
 /** Who won and with which photos, and where every coin came from. All totals are sums of the lines above them. */

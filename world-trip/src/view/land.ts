@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { geoEquirectangular, geoPath } from "d3-geo";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { feature } from "topojson-client";
 import landTopo from "world-atlas/land-110m.json";
 import { BOARD } from "../core/board.ts";
@@ -25,47 +24,56 @@ const RANGES: [number, number, number, number, number][] = [[82, 32, 13, 4, 14],
 const inside = (Z: Zone[], lon: number, lat: number) => Math.max(0, ...Z.map(([a, b, p, q]) => 1.25 - ((lon - a) / p) ** 2 - ((lat - b) / q) ** 2));
 
 /** The map of the world as a small flat picture, for the corner of the screen */
-export const flatMap = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d")!; g.fillStyle = "#78B7C9"; g.fillRect(0, 0, w, h); const l = document.createElement("canvas"); l.width = MW; l.height = MH; const q = l.getContext("2d")!, im = q.createImageData(MW, MH); for (let i = 0; i < mask.length; i++) if (mask[i] > 122) im.data.set([139, 174, 120, 255], i * 4); q.putImageData(im, 0, 0); g.drawImage(l, 0, 0, w, h); return c; };
+export const flatMap = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d")!; g.fillStyle = "#4DAFDD"; g.fillRect(0, 0, w, h); const l = document.createElement("canvas"); l.width = MW; l.height = MH; const q = l.getContext("2d")!, im = q.createImageData(MW, MH); for (let i = 0; i < mask.length; i++) if (mask[i] > 122) im.data.set([150, 199, 104, 255], i * 4); q.putImageData(im, 0, 0); g.drawImage(l, 0, 0, w, h); return c; };
 
 /** Soft colours of the ground: green, ochre where it is dry, white in the far north */
 function paint() {
-  const c = document.createElement("canvas"); c.width = 512; c.height = 256; const g = c.getContext("2d")!, im = g.createImageData(512, 256), k = (h: string) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * Math.max(0, Math.min(1, t))), G = k("#8BAE78"), D = k("#D9C294"), J = k("#6F9A68"), S = k("#F2EEE4"), T = k("#A9B27E");
+  const c = document.createElement("canvas"); c.width = 512; c.height = 256; const g = c.getContext("2d")!, im = g.createImageData(512, 256), k = (h: string) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * Math.max(0, Math.min(1, t))), G = k("#8FC45C"), D = k("#EFC776"), J = k("#5DA653"), S = k("#FBF8EF"), T = k("#B9D274");
   for (let y = 0; y < 256; y++) for (let x = 0; x < 512; x++) { const lon = ((x + 0.5) / 512) * 360 - 180, lat = 90 - ((y + 0.5) / 256) * 180, n = Math.sin(lon * 0.21 + lat * 0.13) * Math.cos(lat * 0.27 - lon * 0.09); let q = mix(G, T, n * 0.9 + 0.2); q = mix(q, J, inside(JUNGLES, lon, lat) * 2); q = mix(q, D, inside(DESERTS, lon, lat) * 2 + n * 0.1); q = mix(q, S, (lat - 67 + n * 3) / 5); q = mix(q, S, (-lat - 60) / 5); im.data.set([...q, 255], (y * 512 + x) * 4); }
   g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
 }
 
 /** The ball itself: sea, coast and land in one mesh. The coast is worked out for every pixel, so it stays sharp close up. */
 export class Land {
-  group = new THREE.Group(); private time = { value: 0 }; private puffs: THREE.InstancedMesh;
+  group = new THREE.Group(); private time = { value: 0 };
   constructor(lite: boolean) {
     const m = new THREE.CanvasTexture(canvas); m.wrapS = THREE.RepeatWrapping; m.anisotropy = 8; m.generateMipmaps = true; const mat = new THREE.MeshStandardMaterial({ map: paint(), roughness: 0.95, envMapIntensity: 0.5 });
     mat.onBeforeCompile = (s) => {
       s.uniforms.mask = { value: m }; s.uniforms.time = this.time; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 gp;").replace("#include <begin_vertex>", "#include <begin_vertex>\ngp=normalize(position);");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D mask;uniform float time;varying vec3 gp;float dry;").replace("#include <map_fragment>", `
         float L=texture2D(mask,vMapUv).r;float w=max(fwidth(L),.012);dry=smoothstep(.5-w,.5+w,L);vec3 ground=texture2D(map,vMapUv).rgb;
-        float shore=smoothstep(.5,.66,L);ground=mix(vec3(.807,.658,.392),ground,shore);ground*=mix(.93,1.,smoothstep(.62,.9,L));
+        float shore=smoothstep(.5,.66,L);ground=mix(vec3(.93,.76,.45),ground,shore);ground*=mix(.93,1.,smoothstep(.62,.9,L));
         float near=smoothstep(.0,.5,L);float r1=sin(gp.x*46.+time*.7+sin(gp.z*31.+time*.5)*1.6)*sin(gp.y*52.-time*.6+sin(gp.x*27.)*1.8);float glint=smoothstep(.9,.99,r1)*.05;
-        vec3 sea=mix(vec3(.063,.212,.314),vec3(.12,.34,.45),near);sea=mix(sea,vec3(.188,.474,.584),smoothstep(.12,.42,L));sea+=glint*.5;float foam=smoothstep(.41,.45,L)*(1.-smoothstep(.485,.5,L))*(.5+.5*sin(time*.9+L*30.));sea=mix(sea,vec3(.93,.9,.82),foam*.6+smoothstep(.47,.5,L)*.75);
-        diffuseColor.rgb=mix(sea,ground,dry);`).replace("#include <roughnessmap_fragment>", "float roughnessFactor=mix(.55,.96,dry);");
+        vec3 sea=mix(vec3(.010,.150,.400),vec3(.022,.270,.560),near);sea=mix(sea,vec3(.130,.560,.680),smoothstep(.12,.42,L));sea+=glint*.5;float foam=smoothstep(.41,.45,L)*(1.-smoothstep(.485,.5,L))*(.5+.5*sin(time*.9+L*30.));sea=mix(sea,vec3(.95,.97,.96),foam*.6+smoothstep(.47,.5,L)*.75);
+        diffuseColor.rgb=mix(sea,ground,dry);`).replace("#include <roughnessmap_fragment>", "float roughnessFactor=mix(.62,.96,dry);");
     };
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 80), mat); ball.receiveShadow = true; this.group.add(ball);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(R * 1.045, 64, 48), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, vertexShader: "varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(p.xyz);gl_Position=projectionMatrix*p;}", fragmentShader: "varying vec3 n,v;void main(){float k=pow(clamp(dot(n,v)*3.1,0.,1.),1.6);gl_FragColor=vec4(.86,.9,.86,k*.55);}" })); this.group.add(glow);
-    this.nature(lite); this.puffs = this.clouds(lite); this.group.add(this.puffs);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 60), mat); ball.receiveShadow = true; this.group.add(ball);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(R * 1.045, 48, 28), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, vertexShader: "varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(p.xyz);gl_Position=projectionMatrix*p;}", fragmentShader: "varying vec3 n,v;void main(){float k=pow(clamp(dot(n,v)*3.1,0.,1.),1.6);gl_FragColor=vec4(.82,.95,1.,k*.6);}" })); this.group.add(glow);
+    this.nature(lite); this.group.add(this.shade.mesh);
   }
   /** Trees by climate, palms, cactus and mountains. One draw call for each kind. */
   private nature(lite: boolean) {
-    const rnd = seeded(77), o = new THREE.Object3D(), tree = (f: (k: Kit) => void) => { const k = new Kit(); f(k); const m = k.mesh(); return m; }, free = (u: THREE.Vector3, d: number) => !UP.some((p, i) => p.angleTo(u) * R < d + (BOARD[i].place ? 3.4 : 1)) && !this.near(u, d);
-    const round = tree((k) => k.cyl(0.05, 0.07, 0.26, "#9a6a42", 0, 0, 0, 6).ball(0.27, "#35a24a", 0, 0.47, 0).ball(0.2, "#5cc257", 0.1, 0.62, 0.08)), pine = tree((k) => { k.cyl(0.04, 0.06, 0.16, "#7d5638", 0, 0, 0, 6); for (let i = 0; i < 3; i++) k.cone(0.27 - i * 0.065, 0.32, ["#1f8450", "#279a5a", "#3bb068"][i], 0, 0.12 + i * 0.19, 0, 8); }), palm = tree((k) => { k.bar([0, 0, 0], [0.08, 0.6, 0], 0.045, "#b88452", 0.03, 6); for (let j = 0; j < 7; j++) { const a = (j * Math.PI * 2) / 7; k.add(new THREE.ConeGeometry(0.075, 0.42, 4).scale(1, 1, 0.35).rotateZ(-1.95).translate(0.17, 0, 0), j % 2 ? "#2fae57" : "#45c465", 0.08, 0.6, 0, 0, a); } }), cactus = tree((k) => k.add(new THREE.CapsuleGeometry(0.075, 0.34, 4, 8), "#3f9c55", 0, 0.24, 0).add(new THREE.CapsuleGeometry(0.05, 0.13, 4, 8), "#4bae60", 0.14, 0.32, 0).box(0.12, 0.05, 0.05, "#4bae60", 0.09, 0.24, 0)), peak = tree((k) => k.cone(0.72, 1.05, "#a98d70", 0, -0.05, 0, 7).cone(0.31, 0.46, "#ffffff", 0, 0.56, 0, 7).cone(0.45, 0.62, "#bd9f7d", 0.5, -0.05, 0.16, 6));
+    const rnd = seeded(77), o = new THREE.Object3D(), tree = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.mesh(true); }, free = (u: THREE.Vector3, d: number) => !UP.some((p, i) => p.angleTo(u) * R < d + (BOARD[i].place ? 3.4 : 1)) && !this.near(u, d);
+    const round = tree((k) => k.cyl(0.05, 0.07, 0.26, "#9a6a42", 0, 0, 0, 6).ball(0.27, "#4f9e45", 0, 0.47, 0).ball(0.2, "#86c255", 0.09, 0.6, 0.08)), pine = tree((k) => { k.cyl(0.04, 0.06, 0.16, "#7d5638", 0, 0, 0, 6); for (let i = 0; i < 3; i++) k.cone(0.27 - i * 0.065, 0.32, ["#2f7d4c", "#3f945a", "#5bad6c"][i], 0, 0.12 + i * 0.19, 0, 8); }), palm = tree((k) => { k.bar([0, 0, 0], [0.08, 0.6, 0], 0.045, "#b88452", 0.03, 6); for (let j = 0; j < 7; j++) { const a = (j * Math.PI * 2) / 7; k.add(new THREE.ConeGeometry(0.075, 0.42, 4).scale(1, 1, 0.35).rotateZ(-1.95).translate(0.17, 0, 0), j % 2 ? "#2fae57" : "#45c465", 0.08, 0.6, 0, 0, a); } }), cactus = tree((k) => k.add(new THREE.CapsuleGeometry(0.075, 0.34, 4, 8), "#3f9c55", 0, 0.24, 0).add(new THREE.CapsuleGeometry(0.05, 0.13, 4, 8), "#4bae60", 0.14, 0.32, 0).box(0.12, 0.05, 0.05, "#4bae60", 0.09, 0.24, 0)), peak = tree((k) => k.cone(0.72, 1.05, "#B79A78", 0, -0.05, 0, 7).cone(0.31, 0.46, "#ffffff", 0, 0.56, 0, 7).cone(0.45, 0.62, "#bd9f7d", 0.5, -0.05, 0.16, 6));
     const list: [THREE.Mesh, THREE.Matrix4[]][] = [round, pine, palm, cactus, peak].map((m) => [m, []]), add = (k: number, u: THREE.Vector3, s: number) => { put(o, u, rnd() * 6.3, -0.02); o.scale.setScalar(s); o.updateMatrix(); list[k][1].push(o.matrix.clone()); };
     for (const [a, b, w, d, n] of RANGES) for (let i = 0; i < n; i++) { const u = dirOf(a + (rnd() - 0.5) * 2 * w, b + (rnd() - 0.5) * 2 * d); if (landAt(u) > 0.75 && free(u, 1)) { add(4, u, 0.75 + rnd() * 0.65); this.taken.push(u); } }
-    const want = lite ? 240 : 360; for (let i = 0; i < 9000 && list.slice(0, 4).reduce((n, l) => n + l[1].length, 0) < want; i++) { const lat = (Math.asin(rnd() * 2 - 1) * 180) / Math.PI, lon = rnd() * 360 - 180; if (lat < -56 || lat > 76) continue; const u = dirOf(lon, lat); if (landAt(u) < 0.72 || !free(u, 0.35)) continue; const dry = inside(DESERTS, lon, lat), wet = inside(JUNGLES, lon, lat); if (dry > 0.2 && rnd() > 0.24) continue; const clump = Math.sin(lon * 0.35) * Math.cos(lat * 0.4) > -0.15 || wet > 0; if (!clump && rnd() > 0.2) continue; const k = dry > 0.2 ? 3 : lat > 48 ? 1 : wet > 0 ? (rnd() < 0.5 ? 2 : 0) : Math.abs(lat) < 24 ? (rnd() < 0.45 ? 2 : 0) : rnd() < 0.25 ? 1 : 0; add(k, u, 0.85 + rnd() * 0.6); }
-    for (const [m, M] of list) { const I = new THREE.InstancedMesh(m.geometry, m.material, M.length); M.forEach((x, i) => I.setMatrixAt(i, x)); I.castShadow = I.receiveShadow = true; I.frustumCulled = false; this.group.add(I); }
+    const want = lite ? 170 : 250; for (let i = 0; i < 9000 && list.slice(0, 4).reduce((n, l) => n + l[1].length, 0) < want; i++) { const lat = (Math.asin(rnd() * 2 - 1) * 180) / Math.PI, lon = rnd() * 360 - 180; if (lat < -56 || lat > 76) continue; const u = dirOf(lon, lat); if (landAt(u) < 0.72 || !free(u, 0.35)) continue; const dry = inside(DESERTS, lon, lat), wet = inside(JUNGLES, lon, lat); if (dry > 0.2 && rnd() > 0.24) continue; const clump = Math.sin(lon * 0.35) * Math.cos(lat * 0.4) > -0.15 || wet > 0; if (!clump && rnd() > 0.2) continue; const k = dry > 0.2 ? 3 : lat > 48 ? 1 : wet > 0 ? (rnd() < 0.5 ? 2 : 0) : Math.abs(lat) < 24 ? (rnd() < 0.45 ? 2 : 0) : rnd() < 0.25 ? 1 : 0; add(k, u, 0.85 + rnd() * 0.6); }
+    for (const [m, M] of list) { const I = new THREE.InstancedMesh(m.geometry, m.material, Math.max(1, M.length)); I.receiveShadow = true; I.frustumCulled = false; this.group.add(I); this.kinds.push({ I, M, P: M.map((x) => new THREE.Vector3().setFromMatrixPosition(x)) }); for (const x of M) this.shade.add(new THREE.Vector3().setFromMatrixPosition(x).normalize(), (m === peak ? 1.05 : 0.42) * x.getMaxScaleOnAxis()); }
   }
   private taken: THREE.Vector3[] = []; private near(u: THREE.Vector3, d: number) { return this.taken.some((p) => p.angleTo(u) * R < d + 0.5); }
-  /** Little clouds that drift round the globe, always away from the spaces */
-  private clouds(lite: boolean) {
-    const g = mergeGeometries([[0, 0, 0, 0.5], [0.5, -0.06, 0.05, 0.36], [-0.48, -0.08, 0, 0.38], [0.16, 0.2, 0.08, 0.36]].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 3).scale(1, 0.72, 0.85).translate(x, y, z)))!, m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: "#F7F3EA", roughness: 1, emissive: "#E9E4D6", emissiveIntensity: 0.3 }), 60), o = new THREE.Object3D(), r = seeded(9); let n = 0; for (let i = 0; i < 1500 && n < (lite ? 9 : 13); i++) { const u = dirOf(r() * 360 - 180, (r() - 0.5) * 130); if (UP.some((p) => p.angleTo(u) * R < 2.9) || this.taken.some((p) => p === u)) continue; if (this.sky.some((p) => p.angleTo(u) * R < 5)) continue; this.sky.push(u); put(o, u, r() * 6, 1.5 + r() * 0.8); o.scale.setScalar(0.8 + r() * 0.8); o.updateMatrix(); m.setMatrixAt(n++, o.matrix); } m.count = n; m.frustumCulled = false; return m;
+  /** soft dark spots where things touch the ground */
+  shade = new Shade(); private kinds: { I: THREE.InstancedMesh; M: THREE.Matrix4[]; P: THREE.Vector3[] }[] = []; private eye = new THREE.Vector3(); private wait = 0;
+  /** Only what the camera can see is drawn: the list is made again whenever the camera has moved */
+  update(dt: number, st: { camera: THREE.Camera; sees: (p: THREE.Vector3, r: number) => boolean }) {
+    this.time.value += dt; if ((this.wait -= dt) > 0 || st.camera.position.distanceToSquared(this.eye) < 0.002) return; this.wait = 0.07; this.eye.copy(st.camera.position);
+    for (const { I, M, P } of this.kinds) { let n = 0; for (let i = 0; i < M.length; i++) if (st.sees(P[i], 1.3)) I.setMatrixAt(n++, M[i]); I.count = n; I.visible = n > 0; I.instanceMatrix.needsUpdate = true; } this.shade.cull((p, r) => st.sees(p, r));
   }
-  private sky: THREE.Vector3[] = [];
-  update(dt: number) { this.time.value += dt; }
+}
+
+/** Contact shadows: one draw call for all of them */
+export class Shade {
+  mesh: THREE.InstancedMesh; private M: THREE.Matrix4[] = []; private P: THREE.Vector3[] = [];
+  constructor(max = 720, opacity = 0.42) { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d")!, q = g.createRadialGradient(32, 32, 3, 32, 32, 31); q.addColorStop(0, "rgba(255,255,255,1)"); q.addColorStop(0.55, "rgba(255,255,255,.62)"); q.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = q; g.fillRect(0, 0, 64, 64); this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: "#26392f", transparent: true, opacity, depthWrite: false, toneMapped: false }), max); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; }
+  add(u: THREE.Vector3, r: number, h = 0.03, rz = r) { const o = put(new THREE.Object3D(), u, 0, h); o.scale.set(r, 1, rz); o.updateMatrix(); this.M.push(o.matrix.clone()); this.P.push(o.position.clone()); }
+  cull(sees: (p: THREE.Vector3, r: number) => boolean) { let n = 0; for (let i = 0; i < this.M.length; i++) if (sees(this.P[i], 1.3)) this.mesh.setMatrixAt(n++, this.M[i]); this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true; }
 }

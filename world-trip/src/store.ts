@@ -1,6 +1,7 @@
 import { dailyPlace, dayNumber } from "./core/daily.ts";
 import { PLACES } from "./core/world.ts";
 import { fromConfig, toConfig, type Look } from "./avatar.ts";
+import { modern } from "./core/game.ts";
 import type { GameState } from "./core/types.ts";
 
 /* Everything that is kept on this device. Nothing is ever sent. If the browser refuses to save, it lives until the page is closed. */
@@ -29,7 +30,9 @@ export const setProfile = (seat: number, p: Partial<Profile>) => { const n = { .
 /** The trip that is going on. Saved after every action, so it survives a reload. Anything that does not look like a trip is ignored. */
 export const trip = {
   save: (s: GameState) => write("trip", s), clear: () => write("trip", null),
-  load: () => read<GameState | null>("trip", null, (x) => { const s = x as GameState; return isObj(x) && s.v === 2 && s.phase !== "over" && isList(s.players) && s.players.length > 0 && s.players.every((p) => isObj(p) && isList(p.hand) && isList(p.photos) && isObj(p.ledger) && p.pos >= 0) && isList(s.hot) && isList(s.order) && isList(s.bag) && s.order.length === s.players.length; }),
+  /** A trip of an earlier version with too many computer travelers goes on in the sizes of today */
+  load: () => { const s = trip.raw(); return s && modern(s); }, changed: () => { const s = trip.raw(); return !!s && modern(s) !== s; },
+  raw: () => read<GameState | null>("trip", null, (x) => { const s = x as GameState; return isObj(x) && s.v === 2 && s.phase !== "over" && isList(s.players) && s.players.length > 0 && s.players.every((p) => isObj(p) && isList(p.hand) && isList(p.photos) && isObj(p.ledger) && p.pos >= 0) && isList(s.hot) && isList(s.order) && isList(s.bag) && s.order.length === s.players.length; }),
 };
 
 export interface Visit { n: number; first: string }

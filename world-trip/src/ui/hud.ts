@@ -11,9 +11,9 @@ import { flagImg, hasFlag } from "../view/flags.ts";
 import { flatMap } from "../view/land.ts";
 import { BRANCH, KIND, type Glyph } from "../view/look.ts";
 import { CHARA } from "../view/travelers.ts";
-import { soundOn, toggle } from "../audio.ts";
+import { sfx, soundOn, toggle } from "../audio.ts";
 import type { Look } from "../avatar.ts";
-import { CARD_ICON, cardBack, cardName, cardPic, cardStyle, vehicleFace } from "./cards.ts";
+import { CARD_ICON, cardBack, cardFace, cardName, cardPic, cardStyle } from "./cards.ts";
 import { h, ic, icon, type Child } from "./dom.ts";
 import { chip, help } from "./guide.ts";
 import { miniList } from "./minigame.ts";
@@ -24,7 +24,7 @@ import { whereIs } from "./where.ts";
 
 /** What has been replayed on screen so far, not the live game state */
 export interface Shown { coins: number; photos: string[]; hand: Card[]; ticket: boolean; wins: number; pos: number }
-export interface Pictures { faces: string[]; sight: (key: string) => string; goods: (id: string) => string; snap: (chara: number, id: string, look?: Look) => string; portrait: (look: Look) => string }
+export interface Pictures { faces: string[]; sight: (key: string) => string; goods: (id: string) => string; podium: (who: { chara: number; look?: Look }[], ranks: number[]) => string; snap: (chara: number, id: string, look?: Look) => string; portrait: (look: Look) => string }
 /** What the buttons can ask the 3D view to do */
 export interface Wish { hurry: () => void; ends: (n: number[] | null) => void; ride: (mode: Mode, to: string[] | null) => void; look: (key: string | number | null) => void; map: (on: boolean) => void; speed: () => boolean; quit: () => void }
 type Send = (a: Action) => void;
@@ -79,7 +79,7 @@ export class Hud {
   /** The spaces that are left on this walk, huge */
   steps(n: number | null) { this.count.replaceChildren(...(n ? [h("b", {}, String(n)), h("small", {}, t("to go"))] : [])); this.count.classList.toggle("on", !!n); if (n) this.kick(this.count); }
   /** The card that is played: a face-down card turns over first */
-  played(c: Card | null) { this.field.querySelector(".playedc")?.remove(); if (c !== null) this.field.append(h("div", { class: "playedc" + (isVehicle(c) ? "" : " flip"), role: "status", "aria-label": cardName(c) }, h("div", { class: "turner" }, isVehicle(c) ? null : cardBack("big"), cardPic(c, "big")), h("b", {}, cardName(c)))); }
+  played(c: Card | null) { const old = this.field.querySelector(".playedc"); if (old) { old.classList.add("gone"); setTimeout(() => old.remove(), 520); } if (c !== null) this.field.append(h("div", { class: "playedc" + (isVehicle(c) ? "" : " flip"), role: "status", "aria-label": cardName(c) }, h("div", { class: "turner" }, h("i", { class: "turnin" }, ...(isVehicle(c) ? [] : [cardBack("big")]), ...[-4, -2, 0, 2].map((z) => h("i", { class: "edge", style: `transform:translateZ(${z}px)` })), cardPic(c, "big"))), h("b", {}, cardName(c)))); }
   /** Coins that come and go, huge, in the middle of the picture */
   pops(list: { p: number; d: number }[]) { this.field.querySelector(".pops")?.remove(); const one = list.length === 1; if (list.length) this.field.append(h("div", { class: "pops" + (one ? " one" : ""), role: "status" }, ...list.map(({ p, d }) => h("div", { class: "popc " + (d > 0 ? "up" : "down") }, this.img(p), h("strong", {}, (d > 0 ? "+" : "−") + Math.abs(d)), ic("coin"), one ? h("small", {}, `${nameOf(this.players[p])}: ${this.shown[p].coins - d} → ${this.shown[p].coins}`) : null)))); }
   /** Only the picture of the world, for the flight at the start */
@@ -88,7 +88,7 @@ export class Hud {
   /* ---- dock ---- */
   private set(cls: string, ...kids: Child[]) { this.clearArrows(); this.dock.className = "dock " + cls; const K = kids.filter((x): x is HTMLElement => !!x), top = K[0]?.classList.contains("bubble") ? K.shift()! : null; this.dock.replaceChildren(...(top ? [top] : []), ...(K.length ? [h("div", { class: "body" }, ...K)] : [])); this.dock.scrollTop = 0; }
   /** The speech bubble: one sentence that says what to do */
-  private bubble(title: string, text: string | null, ...right: Child[]) { return h("header", { class: "bubble" }, h("div", {}, h("h2", {}, title), text ? h("p", { class: "next" }, text) : null), right.some(Boolean) ? h("span", { class: "right" }, ...right) : null); }
+  private bubble(title: string, text: string | null, ...right: Child[]) { return h("header", { class: "bubble" }, h("i", { class: "host", "aria-hidden": "true" }), h("div", {}, h("h2", {}, title), text ? h("p", { class: "next" }, text) : null), right.some(Boolean) ? h("span", { class: "right" }, ...right) : null); }
   /** While the game is moving: who, and what they do. For the computer the button makes this turn go faster. */
   busy(p: Player, text: string) { const cpu = !this.seats.includes(p.id); this.show(() => this.set("idle", h("header", { class: "bubble" }, h("div", {}, h("p", { class: "doing" }, h("b", {}, nameOf(p)), text))), cpu ? h("div", { class: "act" }, btn("second hurry", () => this.wish.hurry(), [ic("turn"), t("Faster")])) : null)); }
   private show(f: () => void) { this.keep = f; if (!this.mapOn) f(); }
@@ -96,9 +96,9 @@ export class Hud {
   /** One card per turn: pick it, see where it can lead, then go. Walking cards show only their back. */
   move(s: GameState, send: Send) { this.show(() => this.drawMove(s, send)); }
   private drawMove(s: GameState, send: Send) {
-    const p = s.players[s.turn], shoot = canPhoto(s), hand = h("div", { class: "hand", role: "group", "aria-label": t("Your cards") }), sub = h("div", { class: "sub" }), main = btn("main", () => { if (a) { this.wish.ends(null); send(a); } }, []) as HTMLButtonElement; let sel = -1, a: Action | null = null; this.wish.ends([]);
+    const p = s.players[s.turn], shoot = canPhoto(s), hand = h("div", { class: "hand deal", role: "group", "aria-label": t("Your cards") }), sub = h("div", { class: "sub" }), main = btn("main", () => { if (a) { this.wish.ends(null); send(a); } }, []) as HTMLButtonElement; let sel = -1, a: Action | null = null; const bar = h("div", { class: "act" }, main); this.wish.ends([]);
     const draw = (n?: number, to?: string) => {
-      hand.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === sel))); a = null; sub.replaceChildren(); if (sel < 0) { main.disabled = true; main.replaceChildren(t("Choose a card")); return; } const c = p.hand[sel]; let label = "";
+      hand.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === sel))); a = null; sub.replaceChildren(); bar.hidden = sel < 0; if (sel < 0) return; const c = p.hand[sel]; let label = "";
       if (!isVehicle(c)) { a = { type: "card", i: sel }; label = t("Turn it over and go"); this.wish.ends([1, 2, 3]); }
       else { const V = VEHICLE[c]; sub.append(h("p", { class: "note" }, h("b", {}, t(V.name)), " ", t(V.note)));
         if (c === "plane" || c === "coach") { const T = targets(s, c); sub.append(h("div", { class: "dests" }, ...T.map((k) => btn("dest" + (s.hot.includes(k) ? " hotd" : ""), () => draw(undefined, k), [hasFlag(k) ? flagImg(k) : null, placeName(k)], { "aria-pressed": String(k === to), "data-to": k })))); if (to) { a = { type: "card", i: sel, to }; label = t("Go to {n}", { n: placeName(to) }); this.wish.ride(c === "plane" ? "plane" : "bus", [to]); } else { label = t("Choose where to go"); this.wish.ride(c === "plane" ? "plane" : "bus", T); } }
@@ -106,8 +106,8 @@ export class Hud {
         else { a = { type: "card", i: sel }; label = V.steps ? t("Move {n}", { n: V.steps[0] }) : t("Set off"); this.wish.ends(V.steps ?? Array.from({ length: V.lot![1] - V.lot![0] + 1 }, (_, i) => V.lot![0] + i)); } }
       main.disabled = !a; main.replaceChildren(label);
     };
-    hand.append(...p.hand.map((c, i) => btn("card" + (isVehicle(c) ? " veh" : " back"), () => { sel = sel === i ? -1 : i; if (sel < 0) this.wish.ends([]); draw(); }, isVehicle(c) ? vehicleFace(c) : [h("i", {}, ic("walk"))], { style: cardStyle(c), "aria-label": isVehicle(c) ? cardName(c) : t("Face-down card: 1, 2 or 3 steps"), "data-card": isVehicle(c) ? c : "back", "aria-pressed": "false" })));
-    this.set("move", this.bubble(t("Which card?"), shoot ? null : t("Face-down cards move you 1, 2 or 3.")), shoot ? btn("photo", () => { this.wish.ends(null); send({ type: "photo", yes: true }); }, [ic("camera"), h("span", {}, h("b", {}, t("Take the photo first")), h("small", {}, t("You still play a card after it."))), this.fee(p)]) : null, hand, sub, h("div", { class: "act" }, main)); draw();
+    hand.append(...p.hand.map((c, i) => btn("card" + (isVehicle(c) ? " veh" : " back"), () => { if (sel === i && a) { main.click(); return; } if (sel !== i) { sel = i; sfx.lift(); draw(); } }, [h("i", { class: "k3", style: cardFace(isVehicle(c) ? c : null) })], { style: `--i:${i - (p.hand.length - 1) / 2};--n:${i}`, "aria-label": isVehicle(c) ? cardName(c) : t("Face-down card: 1, 2 or 3 steps"), "data-card": isVehicle(c) ? c : "back", "aria-pressed": "false" })));
+    this.set("move", this.bubble(t("Which card?"), shoot ? null : t("Tap to see where it leads. Tap again to play it.")), shoot ? btn("photo", () => { this.wish.ends(null); send({ type: "photo", yes: true }); }, [ic("camera"), h("span", {}, h("b", {}, t("Take the photo first")), h("small", {}, t("You still play a card after it."))), this.fee(p)]) : null, hand, sub, bar); draw();
   }
   private fee(p: Player) { return p.ticket ? chip("camera", t("Free"), "go") : chip("coin", "−" + PHOTO_COST, "pay"); }
   /** At a hot spot */
@@ -119,7 +119,7 @@ export class Hud {
       this.set("offer port", this.bubble(t(air ? "Take a plane?" : "Take a ship?"), t("Jump to another port for {n} coins, or stay here.", { n: JUMP_COST }), chip("coin", "−" + JUMP_COST, "pay")), list, h("div", { class: "act" }, btn("second", () => send({ type: "jump", to: null }), [t("Stay here")]), main)); draw(); this.wish.ride(L0[0].mode, L0.map((l) => l.to)); });
   }
   shop(s: GameState, send: Send) {
-    this.show(() => { const p = s.players[s.turn]; this.set("offer shop", this.bubble(t("Buy 1 vehicle card?"), null, chip("coin", String(p.coins), "gold")), h("div", { class: "goods" }, ...s.goods.map((g, i) => { const V = VEHICLE[g]; return btn("answer it", () => send({ type: "buy", i }), [cardPic(g), h("span", { class: "l" }, h("b", {}, t(V.name)), h("small", {}, t(V.note))), chip("coin", "−" + V.price, V.price > p.coins ? "bad" : "pay")], { disabled: V.price > p.coins, "data-good": g }); })), h("div", { class: "act" }, btn("second", () => send({ type: "buy", i: null }), [t("Buy nothing")]))); });
+    this.show(() => { const p = s.players[s.turn]; this.set("offer shop", this.bubble(t("Buy 1 vehicle card?"), null, chip("coin", String(p.coins), "gold")), h("div", { class: "goods" }, ...s.goods.map((g, i) => { const V = VEHICLE[g]; return btn("answer it", () => send({ type: "buy", i }), [cardPic(g), h("span", { class: "l" }, h("b", {}, t(V.name)), h("small", {}, t(V.note))), chip("coin", "−" + V.price, V.price > p.coins ? "bad" : "pay")], { "aria-disabled": V.price > p.coins ? "true" : undefined, disabled: V.price > p.coins, "data-good": g }); })), h("div", { class: "act" }, btn("second", () => send({ type: "buy", i: null }), [t("Buy nothing")]))); });
   }
   /** From round 8 on, last place picks the mini-game */
   pick(s: GameState, send: Send) {
@@ -162,7 +162,7 @@ export class Hud {
   }
 
   /* ---- reactions ---- */
-  private reactions() { const m = modal(this.root, t("Send a reaction"), "", h("h2", {}, t("Send a reaction")), h("p", {}, t("Just for fun. The computer travelers react too.")), h("div", { class: "emoji" }, ...EMOJI.map((e) => btn("", () => { m.remove(); this.react(this.me, e); const C = this.players.filter((p) => p.kind === "cpu"); if (C.length) setTimeout(() => this.react(C[Math.floor(Math.random() * C.length)].id, EMOJI[Math.floor(Math.random() * EMOJI.length)]), 700); }, [e], { "aria-label": e }))), btn("link", () => m.remove(), [t("Close")], { "data-close": true })); }
+  private reactions() { const m = modal(this.root, t("Send a reaction"), "", h("h2", {}, t("Send a reaction")), h("p", {}, this.players.some((q) => q.kind === "cpu") ? t("Just for fun. The computer travelers react too.") : t("Just for fun.")), h("div", { class: "emoji" }, ...EMOJI.map((e) => btn("", () => { m.remove(); this.react(this.me, e); const C = this.players.filter((p) => p.kind === "cpu"); if (C.length) setTimeout(() => this.react(C[Math.floor(Math.random() * C.length)].id, EMOJI[Math.floor(Math.random() * EMOJI.length)]), 700); }, [e], { "aria-label": e }))), btn("link", () => m.remove(), [t("Close")], { "data-close": true })); }
   react(p: number, e: string) { const c = this.cards[p]; if (!c?.isConnected) return; c.querySelector(".bub")?.remove(); const b = h("span", { class: "bub", role: "status", "aria-label": `${nameOf(this.players[p])}: ${e}` }, e); c.append(b); setTimeout(() => b.remove(), 2400); }
 
   photoPic(p: number, id: string) { return h("div", { class: "print" }, h("img", { class: "polaroid", src: this.pic.snap(this.players[p].chara, id, lookOf(this.players[p])), alt: souvenirName(id) }), h("span", {}, flagImg(photoOf(id).key), souvenirName(id))); }

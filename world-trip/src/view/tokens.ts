@@ -7,6 +7,7 @@ import { between, dots, flat, northAt, radius, SPOT, UP, upright } from "./globe
 import { damp, ease, SHOT, type Stage } from "./stage.ts";
 import { CHARA, limbs, makeTraveler, outline, type Limbs } from "./travelers.ts";
 import { MODE } from "./look.ts";
+import { strike } from "./souvenir.ts";
 import { SEAT, vehicle } from "./vehicles.ts";
 
 /** Size on the globe: about as tall as a house, so the travelers are the first thing to see */
@@ -65,6 +66,9 @@ export class Tokens {
     const b = g.position.clone(), c = this.spot(p), m = UP[to]; this.dir[p] = new THREE.Vector3(0, 0, 1).applyQuaternion(v.quaternion); await this.stage.tween(0.5, (t) => { v.scale.setScalar(Math.max(0.01, big * (1 - ease.out(t)))); g.position.copy(b).lerp(c, t).addScaledVector(m, Math.sin(t * Math.PI) * 0.7); g.scale.setScalar(S * (0.65 + 0.35 * t)); }); this.stage.scene.remove(v, line); line.geometry.dispose(); (line.material as THREE.Material).dispose(); (v.children[0] as THREE.Mesh).geometry.dispose(); this.busy = -1; this.layout();
   }
   async cheer(p: number, sec = 1) { const g = this.list[p], y = limbs(g).inner; this.busy = p; await this.stage.tween(sec, (t) => { const h = Math.abs(Math.sin(t * Math.PI * 3)), in_ = Math.min(1, t * 6, (1 - t) * 5); this.pose(g, in_ * (0.62 + h * 0.38)); y.position.y = h * 0.16 * in_; }); this.pose(g, 0); this.busy = -1; }
+  /** Holds the pose for the photo */
+  async strike(p: number, theme: number) { const g = this.list[p]; this.busy = p; await this.stage.tween(0.5, (t) => strike(g, theme, ease.out(t))); await this.stage.wait(0.7); }
+  free() { this.busy = -1; }
   async slump(p: number) { const l = limbs(this.list[p]); this.busy = p; await this.stage.tween(0.8, (t) => { const k = Math.sin(t * Math.PI); l.head.rotation.x = k * 0.55; l.chest.rotation.x = k * 0.2; l.arms.forEach((a) => (a.rotation.x = -k * 0.22)); l.knees.forEach((a) => (a.rotation.x = k * 0.28)); l.legs.forEach((a) => (a.rotation.x = -k * 0.14)); l.inner.position.y = -k * 0.012; }); this.busy = -1; }
   /** Blinking (every 2.5 to 5.5 seconds) and small looks around. Everybody has their own rhythm, from the seed of the avatar. */
   private live(l: Limbs, _dt: number) {

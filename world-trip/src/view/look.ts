@@ -7,7 +7,7 @@ export const KIND: Record<SpaceKind, { label: string; color: string; dark: strin
   start: { label: "START", color: "#C97955", dark: "#8f4f34", ink: "#ffffff", icon: "start" }, country: { label: "COUNTRY", color: "#E5A34D", dark: "#c98a00", ink: "#5b3a00", icon: "camera" },
   airport: { label: "AIRPORT", color: "#B94F45", dark: "#9c1f1f", ink: "#ffffff", icon: "plane" }, seaport: { label: "SEAPORT", color: "#477F98", dark: "#066069", ink: "#ffffff", icon: "ferry" },
   job: { label: "ODD JOB", color: "#8B6248", dark: "#5d3f2c", ink: "#ffffff", icon: "coin" }, surprise: { label: "SURPRISE", color: "#8674A6", dark: "#5f34c4", ink: "#ffffff", icon: "chance" }, shop: { label: "SHOP", color: "#5E8F5A", dark: "#3c613a", ink: "#ffffff", icon: "market" },
-  train: { label: "TRAIN", color: "#28343A", dark: "#10181c", ink: "#ffffff", icon: "train" }, duel: { label: "1 VS 3", color: "#B4566B", dark: "#8f1a5c", ink: "#ffffff", icon: "ranks" },
+  train: { label: "TRAIN", color: "#28343A", dark: "#10181c", ink: "#ffffff", icon: "train" }, duel: { label: "1 VS ALL", color: "#B4566B", dark: "#8f1a5c", ink: "#ffffff", icon: "ranks" },
 };
 export const MODE: Record<Mode, { color: string; dark: string }> = { bus: { color: "#E5A34D", dark: "#8f5f1c" }, train: { color: "#4B6A86", dark: "#2c4257" }, ferry: { color: "#477F98", dark: "#2b5264" }, balloon: { color: "#C96F7E", dark: "#7d3a48" }, plane: { color: "#B94F45", dark: "#73302a" }, taxi: { color: "#C98A3A", dark: "#7a4f18" }, heli: { color: "#5E8F5A", dark: "#3c613a" } };
 export const BRANCH = ["#D4687C", "#477F98", "#5E8F5A", "#C97F2E", "#8674A6", "#8B6248"];
@@ -62,12 +62,12 @@ export const GLYPH = {
 } as const;
 export type Glyph = keyof typeof GLYPH;
 
-/** "1 vs 3" in numbers */
-const versus = (g: CanvasRenderingContext2D, y: number, px: number) => { g.textAlign = "center"; g.textBaseline = "middle"; g.font = `900 ${px * 1.25}px ${FONT}`; g.fillText("1", 72, y); g.fillText("3", 184, y); g.font = `900 ${px * 0.6}px ${FONT}`; g.fillText("vs", 128, y + 4); };
+/** One against all the others */
+const versus = (g: CanvasRenderingContext2D, y: number, px: number) => { g.textAlign = "center"; g.textBaseline = "middle"; g.font = `900 ${px * 1.15}px ${FONT}`; g.fillText("VS", 128, y); };
 /** The top of a space: its icon on its own colour, with a white rim, to be read from far away */
 export function drawStep(kind: SpaceKind, size = 128, c = document.createElement("canvas")) {
   c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind]; g.scale(size / 256, size / 256); g.fillStyle = "#F7F3EA"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 106, 0, 7); g.fill();
-  g.fillStyle = k.ink; if (kind === "duel") { versus(g, 134, 82); return c; } g.translate(128, 128); g.scale(6.2, 6.2); g.translate(-12, -12); g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); return c;
+  g.fillStyle = k.ink; if (kind === "duel") { versus(g, 134, 82); return c; } g.translate(128, 128); g.scale(7.2, 7.2); g.translate(-12, -12); g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); return c;
 }
 
 /** The same with one word, for the guide */

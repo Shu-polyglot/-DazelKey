@@ -11,10 +11,16 @@ import { COUNTRIES, photoId, THEMES } from "./world.ts";
 export const ROUNDS = 10, EXTRA = 10, HAND = 5, HOTS = 3, PHOTO_COST = 10, JUMP_COST = 5, START_COINS = 10, /** from this round on the last-placed traveler picks the mini-game */ PICK_ROUND = 8, PICK_OF = 3, GOODS = 3;
 /** walking cards at the start, shuffled and face down */
 export const FIRST_HAND: Num[] = [1, 1, 2, 2, 3];
-/** 1st, 2nd, 3rd, 4th in the mini-game */
+/** 1st, 2nd, 3rd, 4th in the mini-game. With fewer travelers the last prizes are left out: 10/5/3 for three, 10/5 for two. */
 export const MINI_PAY = [10, 5, 3, 1];
-/** One against three: the one has to beat at least this many of the others; coins for the one, or for each of the three */
-export const DUEL = { need: 2, one: 10, three: 3 };
+/** Travelers in one game: people and computer together */
+export const SEATS = { min: 2, max: 4 };
+/** How many computer travelers may join: one person always plays against exactly one, more people may add some up to four seats */
+export const cpuRange = (people: number): [number, number] => (people <= 1 ? [1, 1] : [0, SEATS.max - people]);
+/** One against the rest, by seats: how many of the others have to be beaten; coins for the one, or for each of the others */
+export const duelOf = (seats: number) => ({ need: Math.min(2, seats - 1), one: 10, rest: seats === 2 ? 5 : 3 });
+/** What each of the others pays on a birthday, or gets when the snacks are on you. Fewer others pay more each. */
+export const giftOf = (seats: number) => (seats === 2 ? 4 : seats === 3 ? 3 : 2);
 export const SOURCES: Source[] = ["start", "mini", "duel", "job", "surprise", "photo", "port", "shop"];
 
 function next(s: GameState) { s.rng = (s.rng + 0x6d2b79f5) | 0; let t = Math.imul(s.rng ^ (s.rng >>> 15), 1 | s.rng); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -24,6 +30,7 @@ const num = (s: GameState): Num => (1 + Math.floor(next(s) * 3)) as Num;
 function shuffle<T>(s: GameState, a: readonly T[]) { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(next(s) * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
 
 export function createGame(setup: PlayerSetup[], seed: number, recent: string[] = []): Result {
+  if (setup.length < SEATS.min || setup.length > SEATS.max) throw new RangeError("2 to 4 travelers");
   const s: GameState = { v: 2, rng: seed | 0, seq: 0, round: 0, players: [], order: setup.map((_, i) => i), at: 0, turn: 0, phase: "mini", mini: null, offer: [], bag: [], walk: null, hot: [], theme: -1, past: [], final: false, goods: [] }, ev: GameEvent[] = [];
   s.players = setup.map((p, id) => ({ ...p, id, pos: START, coins: START_COINS, hand: shuffle(s, FIRST_HAND), photos: [], from: null, ticket: false, wins: 0, ledger: { start: START_COINS, mini: 0, duel: 0, job: 0, surprise: 0, photo: 0, port: 0, shop: 0 } }));
   s.bag = miniOrder(() => next(s), recent); newHots(s, "start", ev); newRound(s, ev); return { state: s, events: ev };
@@ -115,8 +122,8 @@ function surprise(s: GameState, id: SurpriseId, ev: GameEvent[]) {
     case "wallet": coins(p, 5, "surprise", ev); break;
     case "show": coins(p, 8, "surprise", ev); break;
     case "parade": for (const q of s.players) coins(q, 3, "surprise", ev); break;
-    case "treat": { let n = 0; for (const q of others) n -= coins(q, -2, "surprise", ev); coins(p, n, "surprise", ev); break; }
-    case "round": for (const q of others) { const n = -coins(p, -2, "surprise", ev); coins(q, n, "surprise", ev); } break;
+    case "treat": { let n = 0; for (const q of others) n -= coins(q, -giftOf(s.players.length), "surprise", ev); coins(p, n, "surprise", ev); break; }
+    case "round": for (const q of others) { const n = -coins(p, -giftOf(s.players.length), "surprise", ev); coins(q, n, "surprise", ev); } break;
     case "rain": coins(p, -3, "surprise", ev); break;
     case "repair": coins(p, -5, "surprise", ev); break;
     case "parcel": gain(p, pick(s, VEHICLES), ev); break;
@@ -172,11 +179,24 @@ function playMini(s: GameState, raw: (number | null)[], ev: GameEvent[]) {
   s.order = s.players.map((p) => p.id).sort((a, b) => ranks[a] - ranks[b] || lot[a] - lot[b]); ev.push({ t: "minigame", p: s.order[0], id: g.id, round: s.round, scores, auto, ranks, pay, order: [...s.order] });
   s.players.forEach((p, i) => { p.coins += pay[i]; p.ledger.mini += pay[i]; if (ranks[i] === 1) p.wins++; }); s.mini = null; s.at = 0; startTurn(s, ev);
 }
-/** One against three: the traveler on the space has to beat at least two of the others. A tie does not beat anybody. */
+/** One against the rest: the traveler on the space has to beat enough of the others. A tie does not beat anybody. */
 function playDuel(s: GameState, raw: (number | null)[], ev: GameEvent[]) {
-  const { g, auto, scores, sign } = score(s, raw), me = s.turn, need = Math.min(DUEL.need, s.players.length - 1), beaten = scores.filter((y, i) => i !== me && (y - scores[me]) * sign > 0).length, won = beaten >= need, pay = s.players.map((_, i) => (i === me ? (won ? DUEL.one : 0) : won ? 0 : DUEL.three));
+  const { g, auto, scores, sign } = score(s, raw), me = s.turn, D = duelOf(s.players.length), need = D.need, beaten = scores.filter((y, i) => i !== me && (y - scores[me]) * sign > 0).length, won = beaten >= need, pay = s.players.map((_, i) => (i === me ? (won ? D.one : 0) : won ? 0 : D.rest));
   ev.push({ t: "duel", p: me, id: g.id, scores, auto, beaten, need, won, pay }); s.players.forEach((p, i) => { p.coins += pay[i]; p.ledger.duel += pay[i]; }); s.mini = null; endTurn(s, ev);
 }
 
 /** Every space the active traveler can end on after exactly n steps, whatever roads they pick */
 export function reachable(s: GameState, n: number): number[] { const p = s.players[s.turn], out = new Set<number>(), go = (at: number, from: number | null, left: number) => { if (!left) { out.add(at); return; } for (const to of NEXT[at]) if (to !== from) go(to, at, left - 1); }; go(p.pos, p.from, n); return [...out]; }
+
+/** Earlier versions filled every game up to four seats. A saved trip of one person with three computer travelers goes on with the best placed one only.
+    Everything the two have stays as it is. Any other mix that is still allowed is not touched; null = this cannot go on. */
+export function modern(old: GameState): GameState | null {
+  const people = old.players.filter((p) => p.kind === "human"), cpus = old.players.filter((p) => p.kind === "cpu"), [lo, hi] = cpuRange(people.length); if (!people.length || cpus.length < lo || old.players.length < SEATS.min || old.players.length > SEATS.max) return null; if (cpus.length <= hi) return old;
+  const s = structuredClone(old), R = standing(s.players), keep = [...people, ...cpus.sort((a, b) => R[a.id] - R[b.id] || a.id - b.id).slice(0, hi)].map((p) => p.id).sort((a, b) => a - b), at = old.order.indexOf(old.turn), later = old.order.slice(Math.max(0, at)).filter((i) => keep.includes(i)), stays = keep.includes(old.turn), id = (i: number) => keep.indexOf(i);
+  s.players = keep.map((i, n) => ({ ...s.players[i], id: n })); s.order = old.order.filter((i) => keep.includes(i)).map(id);
+  if (s.phase === "mini") { s.turn = firstHuman(s); return s; } if (s.phase === "pick") { s.turn = lastPlaced(s); return s; }
+  if (stays) { s.turn = id(old.turn); s.at = s.order.indexOf(s.turn); return s; }
+  // it was the turn of somebody who is gone: the next one plays
+  s.walk = null; s.goods = []; s.mini = null; if (later.length) { s.turn = id(later[0]); s.at = s.order.indexOf(s.turn); s.players[s.turn].from = null; s.phase = "move"; return s; }
+  s.at = s.order.length - 1; s.turn = s.order[s.at]; endTurn(s, []); return (s.phase as string) === "over" ? null : s;
+}

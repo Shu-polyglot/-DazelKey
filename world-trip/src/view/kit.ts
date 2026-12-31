@@ -10,15 +10,17 @@ export const PAINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughn
 
 /** Builds a toy from simple shapes and merges it into a single mesh */
 export class Kit {
+  /** fine = for portraits and postcards; the world on the globe uses fewer points */
+  static fine = false;
   private parts: THREE.BufferGeometry[] = [];
   add(g: THREE.BufferGeometry, c: string, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
     const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute("uv"); q.rotateX(rx); q.rotateY(ry); q.rotateZ(rz); q.translate(x, y, z);
     const k = new THREE.Color(c), n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); q.setAttribute("color", new THREE.BufferAttribute(a, 3)); this.parts.push(q); return this;
   }
   box(w: number, h: number, d: number, c: string, x = 0, y = 0, z = 0, ry = 0) { return this.add(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), c, x, y, z, 0, ry); }
-  cyl(a: number, b: number, h: number, c: string, x = 0, y = 0, z = 0, seg = 18) { return this.add(new THREE.CylinderGeometry(a, b, h, seg).translate(0, h / 2, 0), c, x, y, z); }
-  cone(r: number, h: number, c: string, x = 0, y = 0, z = 0, seg = 16, ry = 0) { return this.add(new THREE.ConeGeometry(r, h, seg).translate(0, h / 2, 0), c, x, y, z, 0, ry); }
-  ball(r: number, c: string, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) { return this.add(new THREE.SphereGeometry(r, r < 0.05 ? 8 : 16, r < 0.05 ? 6 : 12).scale(sx, sy, sz), c, x, y, z); }
+  cyl(a: number, b: number, h: number, c: string, x = 0, y = 0, z = 0, seg = Kit.fine ? 18 : 12) { return this.add(new THREE.CylinderGeometry(a, b, h, seg).translate(0, h / 2, 0), c, x, y, z); }
+  cone(r: number, h: number, c: string, x = 0, y = 0, z = 0, seg = Kit.fine ? 16 : 10, ry = 0) { return this.add(new THREE.ConeGeometry(r, h, seg).translate(0, h / 2, 0), c, x, y, z, 0, ry); }
+  ball(r: number, c: string, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) { return this.add(new THREE.SphereGeometry(r, ...((r < 0.05 ? (Kit.fine ? [8, 6] : [6, 4]) : Kit.fine ? [16, 12] : [10, 7]) as [number, number])).scale(sx, sy, sz), c, x, y, z); }
   /** a round bar from a to b */
   bar(a: number[], b: number[], r: number, c: string, r2 = r, seg = 8) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r2, r, d.length(), seg); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); A.add(B).multiplyScalar(0.5); return this.add(g, c, A.x, A.y, A.z); }
   /** Tints the part added last, point by point: f gives a color and how much of it */

@@ -1,6 +1,6 @@
 # HOT SPOT HUNT
 
-A world-trip party board game on a globe, for 1 to 4 people on one device; the computer plays the empty seats. Take the most souvenir photos in 10 rounds.
+A world-trip party board game on a globe, for 2 to 4 travelers on one device: one person plays against one computer traveler; two to four people may add computer travelers up to four in all. Take the most souvenir photos in 10 rounds.
 
 - Everybody starts in Japan with 10 coins and five cards: 1, 1, 2, 2, 3, face down
 - Each round opens with a mini-game ([list of all 50](MINIGAMES.md)): 10, 5, 3, 1 coins, and the places are the order of play
