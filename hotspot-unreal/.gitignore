@@ -1,0 +1,8 @@
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+Content/Gen/
+Content/Toys/
+*.sln

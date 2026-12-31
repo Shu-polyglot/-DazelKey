@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.6",
+	"Category": "Games",
+	"Description": "HOT SPOT HUNT: a party board game around the world",
+	"Modules": [{ "Name": "HotSpotHunt", "Type": "Runtime", "LoadingPhase": "Default" }],
+	"Plugins": [
+		{ "Name": "ProceduralMeshComponent", "Enabled": true },
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": ["Editor"] },
+		{ "Name": "PixelStreaming2", "Enabled": true, "Optional": true, "PlatformAllowList": ["Win64", "Linux"] }
+	]
+}
