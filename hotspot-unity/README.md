@@ -1,11 +1,11 @@
 # HOT SPOT HUNT in Unity (WebGL, C#)
 
-**State: ready to build, never built.** No Unity editor and no Unity license were available where this was written. Nobody has opened it in Unity yet, so expect some corrections at the first build. The live game (https://gurutto-world.vercel.app) is still the web version in `world-trip/`.
+**State: ready to build, never built.** On 2026-12-31 the official Linux editor 6000.3.31f1 and its WebGL module were installed in the cloud session where this was written. All C# code compiles against that editor's own libraries. The build itself stopped before opening the project: `No valid Unity Editor license found. Please activate your license.` So the shaders, the import of the files, the player and the size are unchecked; expect some corrections at the first build. The live game (https://gurutto-world.vercel.app) is still the web version in `world-trip/`.
 
 ## Build it
 You need a Windows PC, Mac or Linux computer. No gaming graphics card is needed.
 1. Install Unity Hub (https://unity.com/download), sign in with your own Unity account and accept the free Personal license if you qualify for it.
-2. In Unity Hub, install a **6000.3 LTS** editor (newest patch) with **Web Build Support**.
+2. In Unity Hub, install the editor **6000.3.31f1** (LTS) with **Web Build Support**.
 3. Add this folder as a project and open it. If Unity asks about a slightly different 6000.3 version, accept.
 4. Menu **Hot Spot Hunt > Build for the web**. The result is in `Build/web`; the console shows the size of the first download. Without opening the editor: `UNITY=/path/to/Unity Tools/build.sh`.
 5. `python3 Tools/serve.py`, then open http://localhost:8080. Do not open `index.html` by double click; the compressed files need the headers this small server sends.
@@ -35,10 +35,11 @@ Choices for a light start: built-in render pipeline instead of URP (less code to
 ## Checks that run without Unity (needs .NET 8, Python 3, glslang)
 - `Tests/run.sh`: compares the rules with 210 games recorded from the live game, runs all 50 mini-games to the end, checks card physics and saving.
 - `cd Tests/Standins && dotnet run -c Release -- ../..`: compiles the Unity code against hand-written stand-ins and plays seven whole trips with one simulated finger (taps, drags, flicks, buttons, save and continue; phone upright and sideways, tablet, computer).
+- `cd Tests/RealUnity && dotnet build -p:Editor=/path/to/Editor/Data -p:Extra=UNITY_WEBGL`: compiles the code against the libraries of an installed editor; needs no license.
 - `python3 Tests/shaders.py`: compiles the shaders with stand-in Unity helpers.
 - `Tests/Standins/preview.cjs`: draws single frames of those trips in a browser. This shows framing and shapes only. **It is not Unity and must not be shown or published as the Unity game.**
 
-They cannot tell whether Unity's own compiler, importer, text and web player behave as expected, nor size, speed, sound or touch on a real phone.
+They cannot tell whether Unity's own shader compiler, importer, text and web player behave as expected, nor size, speed, sound or touch on a real phone.
 
 ## Different from the live game
 Rules, scoring, player setup and pace are the same. Mini-games use words, colored blocks and drawings instead of the live game's pictures. Not here: avatar editing, the passport and the help screen.

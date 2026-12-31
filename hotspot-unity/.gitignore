@@ -9,6 +9,7 @@ UserSettings/
 *.sln
 !Tests/*.csproj
 !Tests/Standins/*.csproj
+!Tests/RealUnity/*.csproj
 *.ulf
 *.alf
 __pycache__/

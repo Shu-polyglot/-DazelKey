@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compiles the game against the libraries of an installed editor, no license needed. usage: dotnet build -p:Editor=/path/to/Editor/Data [-p:Extra=UNITY_WEBGL] -->
+  <PropertyGroup><TargetFramework>netstandard2.1</TargetFramework><LangVersion>9.0</LangVersion><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems><NoWarn>CS0649;MSB3277</NoWarn><DefineConstants>$(DefineConstants);$(Extra)</DefineConstants></PropertyGroup>
+  <ItemGroup><Compile Include="../../Assets/Scripts/**/*.cs;../../Assets/Editor/*.cs" /><Reference Include="$(Editor)/Managed/UnityEngine/*.dll" /></ItemGroup>
+</Project>
