@@ -42,14 +42,14 @@ function bush(seed: number) { const r = seeded(seed), s = new Shape(), n = 5; fo
 function ferns(seed: number) { const r = seeded(seed), s = new Shape(); for (let i = 0; i < 7; i++) { const a = i * 0.898 + r() * 0.3, u = 0.75 + r() * 0.4; s.card(FROND, V(0, -0.01, 0), V(Math.cos(a), u, Math.sin(a)).normalize(), V(-Math.sin(a), 0, Math.cos(a)), 0.25 + r() * 0.08, 0.1, 0.75, V(0, 0, 0), 0.4, 1, 2); } return s.make(); }
 function bloom() { const s = new Shape(); for (const a of [0.4, 1.97]) s.card(BLOOM, V(0, -0.01, 0), V(0, 1, 0), V(Math.cos(a), 0, Math.sin(a)), 0.2, 0.2, 0, V(0, -0.1, 0), 0.7, 1); return s.make(); }
 
-export interface Eye { sees: (x: number, y: number, z: number, r: number) => boolean; focus: THREE.Vector3; dist: number; mapMode: boolean; pitch: number }
+export interface Eye { sees: (x: number, y: number, z: number, r: number) => boolean; focus: THREE.Vector3; dist: number; mapMode: boolean; pitch: number; tier: number }
 /** Many copies of one shape, sorted into squares of land. Only the squares in view are sent to the graphics chip. */
 export class Herd {
-  mesh: THREE.InstancedMesh; private M: Float32Array; private C: Float32Array; private cells: { x: number; z: number; a: number; n: number }[] = []; private shown = ""; private reach: number; private tall: number;
+  mesh: THREE.InstancedMesh; shade = true; private M: Float32Array; private C: Float32Array; private cells: { x: number; z: number; a: number; n: number }[] = []; private shown = ""; private reach: number; private tall: number;
   constructor(g: THREE.BufferGeometry, m: THREE.Material, list: { m: THREE.Matrix4; c: THREE.Color }[], o: { reach?: number; tall?: number; size?: number; shadow?: boolean } = {}) {
     const S = o.size ?? 4, at = (q: THREE.Matrix4) => Math.floor(q.elements[12] / S) + "," + Math.floor(q.elements[14] / S), by = new Map<string, typeof list>(); for (const l of list) { const k = at(l.m); if (!by.has(k)) by.set(k, []); by.get(k)!.push(l); } this.reach = o.reach ?? 7; this.tall = o.tall ?? 0.5; this.M = new Float32Array(list.length * 16); this.C = new Float32Array(list.length * 3); let i = 0;
     for (const [k, L] of by) { const [x, z] = k.split(",").map((v) => (Number(v) + 0.5) * S); this.cells.push({ x, z, a: i, n: L.length }); for (const l of L) { l.m.toArray(this.M, i * 16); l.c.toArray(this.C, i * 3); i++; } }
-    this.r = S * 0.72; this.mesh = new THREE.InstancedMesh(g, m, Math.max(1, list.length)); this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, list.length) * 3), 3); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = o.shadow ?? true; this.mesh.receiveShadow = true;
+    this.r = S * 0.72; this.mesh = new THREE.InstancedMesh(g, m, Math.max(1, list.length)); this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, list.length) * 3), 3); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = this.shade = o.shadow ?? true; this.mesh.receiveShadow = true;
   }
   private r: number;
   /** thin = share of the copies that is drawn far away */
