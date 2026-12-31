@@ -48,8 +48,8 @@ const B: Record<string, (k: Kit) => void> = {
     k.box(0.46, 0.15, 0.2, c, -0.32, 0, 0.55).box(0.24, 0.07, 0.07, c, -0.04, 0, 0.48).box(0.24, 0.07, 0.07, c, -0.04, 0, 0.62).box(0.14, 0.2, 0.15, c, -0.15, 0.14, 0.55).ball(0.082, "#e8b768", -0.13, 0.4, 0.55).box(0.12, 0.15, 0.22, "#3f8fb0", -0.18, 0.3, 0.55).cone(0.035, 0.07, "#ffd34d", -0.18, 0.45, 0.55, 6); for (const x of [0.24, 0.32]) k.cyl(0.015, 0.022, 0.26, "#a9764a", x, 0, 0.6, 6).ball(0.08, "#3aa85c", x, 0.29, 0.6, 1.2, 0.45, 1.2);
   },
   start: (k) => { // festival gate, stage and lanterns
-    const c = ["#ff6b57", "#14b3a4", "#8a5cf0", "#ffc72e"]; k.box(1.0, 0.16, 0.5, "#8a5a3c", 0, 0, -0.32).box(0.94, 0.03, 0.46, "#c98f5a", 0, 0.16, -0.32).box(0.96, 0.72, 0.05, "#3a2f6e", 0, 0.18, -0.55); for (let i = 0; i < 12; i++) k.ball(0.03, "#ffe08a", Math.cos((i * Math.PI) / 6) * 0.26, 0.55 + Math.sin((i * Math.PI) / 6) * 0.26, -0.52); k.ball(0.15, "#a8543c", 0, 0.55, -0.52, 1, 1, 0.3);
-    for (const s of [-1, 1]) { k.cyl(0.04, 0.05, 1.3, "#a8543c", s * 0.62, 0, 0.3, 10).ball(0.075, "#ffd34d", s * 0.62, 1.36, 0.3).cyl(0.09, 0.09, 0.2, c[s + 1], s * 0.34, 0.19, -0.3, 14).ball(0.06, "#fff4e2", s * 0.34, 0.4, -0.3, 1, 0.3, 1); } k.box(1.2, 0.26, 0.06, "#a8543c", 0, 1.0, 0.3).box(1.12, 0.18, 0.07, "#fff6e9", 0, 1.04, 0.3); for (let i = 0; i < 9; i++) k.add(new THREE.ConeGeometry(0.055, 0.14, 3).scale(1, 1, 0.2).rotateX(Math.PI), c[i % 4], -0.52 + i * 0.13, 0.93, 0.3);
+    const c = ["#ff6b57", "#14b3a4", "#8a5cf0", "#ffc72e"]; k.box(1.0, 0.16, 0.5, "#8a5a3c", 0, 0, -0.32).box(0.94, 0.03, 0.46, "#c98f5a", 0, 0.16, -0.32).box(0.96, 0.72, 0.05, "#3a2f6e", 0, 0.18, -0.55); for (let i = 0; i < 12; i++) k.ball(0.03, "#ffe08a", Math.cos((i * Math.PI) / 6) * 0.26, 0.55 + Math.sin((i * Math.PI) / 6) * 0.26, -0.52); k.ball(0.15, "#ff5f8f", 0, 0.55, -0.52, 1, 1, 0.3);
+    for (const s of [-1, 1]) { k.cyl(0.04, 0.05, 1.3, "#ff5f8f", s * 0.62, 0, 0.3, 10).ball(0.075, "#ffd34d", s * 0.62, 1.36, 0.3).cyl(0.09, 0.09, 0.2, c[s + 1], s * 0.34, 0.19, -0.3, 14).ball(0.06, "#fff4e2", s * 0.34, 0.4, -0.3, 1, 0.3, 1); } k.box(1.2, 0.26, 0.06, "#ff5f8f", 0, 1.0, 0.3).box(1.12, 0.18, 0.07, "#fff6e9", 0, 1.04, 0.3); for (let i = 0; i < 9; i++) k.add(new THREE.ConeGeometry(0.055, 0.14, 3).scale(1, 1, 0.2).rotateX(Math.PI), c[i % 4], -0.52 + i * 0.13, 0.93, 0.3);
   },
   madrid: (k) => { // guitar in a plaza
     const w = "#d9823b"; k.box(0.5, 0.1, 0.36, "#e9d6b4", 0, 0, 0); for (const [y, r] of [[0.4, 0.27], [0.74, 0.21]]) k.add(new THREE.CylinderGeometry(r, r, 0.13, 26).rotateX(Math.PI / 2), w, 0, y, 0); k.add(new THREE.CylinderGeometry(0.085, 0.085, 0.14, 18).rotateX(Math.PI / 2), "#4a2b20", 0, 0.62, 0).box(0.2, 0.04, 0.16, "#4a2b20", 0, 0.33, 0).box(0.075, 0.62, 0.07, "#6b3f28", 0, 0.9, 0.02).box(0.14, 0.17, 0.07, "#4a2b20", 0, 1.5, 0.02); for (const x of [-0.02, 0.02]) k.bar([x, 0.36, 0.085], [x, 1.55, 0.065], 0.005, "#fff4d0"); for (const s of [-1, 1]) for (const y of [1.53, 1.6]) k.ball(0.02, "#ffd34d", s * 0.09, y, 0.02);
@@ -154,8 +154,7 @@ const B: Record<string, (k: Kit) => void> = {
 const SAND = new Set(["cairo", "dakar", "dubai", "perth", "mexico", "losangeles", "honolulu", "mumbai"]), SNOW = new Set(["reykjavik", "moscow", "baikal", "anchorage"]), ROSE = "#ffd9c9";
 const BASE: Record<string, string> = { newyork: "#c3ccd6", sydney: "#5cc5de", start: ROSE, havana: "#f3ddb8", buenosaires: "#f3ddb8", madrid: "#f7dfae" };
 /** The toy for a place on its round base (radius 0.92). Places without a model get a signpost, so new places always work. */
-export function sight(key: string) {
-  const k = new Kit(); k.calm = 0.52; (B[key] ?? ((q: Kit) => q.cyl(0.05, 0.05, 1, "#8a5a3c").box(0.7, 0.24, 0.05, "#ffc72e", 0.12, 0.7)))(k); const top = k.top() + 0.02; k.lift(0.02);
-  k.cyl(0.84, 0.92, 0.12, "#8f8a7c", 0, -0.12, 0, 32).cyl(0.8, 0.8, 0.03, BASE[key] ?? (SAND.has(key) ? "#f0cf8b" : SNOW.has(key) ? "#eef5fa" : "#a9dc7c"), 0, -0.01, 0, 32); return { k, top };
+export function landmark(key: string) {
+  const g = new THREE.Group(), k = new Kit(); (B[key] ?? ((q: Kit) => q.cyl(0.05, 0.05, 1, "#8a5a3c").box(0.7, 0.24, 0.05, "#ffc72e", 0.12, 0.7)))(k); g.userData.top = k.top() + 0.02; k.lift(0.02);
+  k.cyl(0.84, 0.92, 0.12, "#ffffff", 0, -0.12, 0, 32).cyl(0.8, 0.8, 0.03, BASE[key] ?? (SAND.has(key) ? "#f0cf8b" : SNOW.has(key) ? "#eef5fa" : "#a9dc7c"), 0, -0.01, 0, 32); g.add(k.mesh()); return g;
 }
-export function landmark(key: string) { const g = new THREE.Group(), s = sight(key); g.userData.top = s.top; g.add(s.k.mesh()); return g; }

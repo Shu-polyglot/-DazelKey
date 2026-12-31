@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import type { Mode } from "../core/types.ts";
 import { Kit } from "./kit.ts";
-import { LOD, thin } from "./matter.ts";
 import { MODE } from "./look.ts";
 import { makePlane } from "./travelers.ts";
 
@@ -16,5 +15,5 @@ const M: Record<Exclude<Mode, "plane">, (k: Kit, c: string, d: string) => void> 
   balloon: (k, c) => { for (let i = 0; i < 12; i++) k.add(new THREE.SphereGeometry(0.62, 4, 16, (i * Math.PI) / 6, Math.PI / 6, 0, Math.PI * 0.84).scale(1, 1.1, 1), ["#ffffff", c, "#ffc72e"][i % 3], 0, 1.78, 0); k.box(0.4, 0.28, 0.4, "#b07a48", 0, 0, 0).box(0.45, 0.05, 0.45, "#7a4b2c", 0, 0.27, 0); for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) k.bar([x * 0.19, 0.3, z * 0.19], [x * 0.26, 1.26, z * 0.26], 0.01, "#6b4630", 0.01, 4); },
 };
 /** Faces +z. seat = where the traveler stands inside. */
-export function vehicle(mode: Mode) { let g: THREE.Group; if (mode === "plane") { g = makePlane(MODE[mode].color); g.children[0].scale.setScalar(1.35); g.children[0].position.y = 0.2; } else { LOD.k = 0.6; const k = new Kit(); M[mode](k, MODE[mode].color, MODE[mode].dark); g = new THREE.Group(); g.add(thin(k.mesh())); LOD.k = 1; } (g.children[0] as THREE.Mesh).frustumCulled = false; return g; }
+export function vehicle(mode: Mode) { let g: THREE.Group; if (mode === "plane") { g = makePlane(MODE[mode].color); g.children[0].scale.setScalar(1.35); g.children[0].position.y = 0.2; } else { const k = new Kit(); M[mode](k, MODE[mode].color, MODE[mode].dark); g = new THREE.Group(); g.add(k.mesh()); } (g.children[0] as THREE.Mesh).frustumCulled = false; return g; }
 export const SEAT: Record<Mode, [number, number]> = { bus: [0.22, 0.02], train: [0.24, -0.42], ferry: [0.24, 0.2], balloon: [0.06, 0], plane: [0.28, 0.05] };

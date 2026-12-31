@@ -40,7 +40,5 @@ export function plan(): Plan {
   for (const b of BOARD) { if (b.place) continue; const [X, Z] = xz(b.lon, b.lat); let best = -9, F: [number, number] | null = null; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, x = X + Math.sin(a) * 1, z = Z - Math.cos(a) * 1; if (at(x, z) < 0.2 || !free(x, z, 0.24, 0)) continue; const v = Math.cos(a); if (v > best) { best = v; F = [x, z]; } } if (F) { props.push({ x: F[0], z: F[1], id: b.id }); put(F[0], F[1], 0.32); } }
   // farms and cottages along the way
   for (let i = 0, n = 0; i < 9000 && n < 190; i++) { const [px, pz] = road[Math.floor(rnd() * road.length)], a = rnd() * Math.PI * 2, d = 1 + rnd() * 1.7, x = px + Math.sin(a) * d, z = pz + Math.cos(a) * d, w = rnd(), kind: Build = w < 0.62 ? "house" : w < 0.93 ? "field" : "mill", r = kind === "field" ? 0.46 : 0.42, h = kind === "field" ? 0.2 : kind === "mill" ? 1.9 : 1.1 + rnd() * 0.25; if (!free(x, z, r, 0.06) || !dry(x, z, r) || at(x, z) > 0.62 || !open(x, z, r, h)) continue; const home = BOARD.reduce((p, q) => { const [A, B] = xz(q.lon, q.lat); return Math.hypot(A - x, B - z) < p.d ? { d: Math.hypot(A - x, B - z), id: q.id } : p; }, { d: 99, id: 0 }).id; lots.push({ x, z, r, h, ry: Math.max(-1.3, Math.min(1.3, Math.atan2(px - x, pz - z))) * 0.8, kind, region: REGION_OF[home], town: -1, seed: Math.floor(rnd() * 1e6) }); put(x, z, r); n++; }
-  // the villages lie in the wood: only the first houses of a town and a lonely cottage here and there stay
-  const few = lots.filter((l) => (l.town >= 0 && (l.kind === "stall" || l.kind === "shop")) || l.seed % 100 >= (l.town < 0 ? 90 : l.kind === "field" ? 75 : 66));
-  return (made = { lots: few, piers, folk, walks, props });
+  return (made = { lots, piers, folk, walks, props });
 }

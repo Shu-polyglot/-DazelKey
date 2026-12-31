@@ -17,8 +17,8 @@ test("avatars: older and damaged data", () => {
   const c = toConfig(PRESETS[2]) as any; c.hair.style = 99; c.face.skin = -1; c.asymmetry = { eye: 7, brow: "a", mouth: -9 }; c.animation = null; const x = fromConfig(c)!; assert.equal(x.hair, PRESETS[0].hair); assert.equal(x.skin, PRESETS[0].skin); assert.equal(x.face, PRESETS[2].face); assert.equal(x.quirk.eye, ASYM[1]); assert.equal(x.quirk.mouth, -ASYM[1]);
   const l: Look = { ...PRESETS[0], wear: 5 }; assert.equal(wearable(l, 0).wear, 0); assert.equal(wearable(l, xpFor(GEAR[5].level)).wear, 5);
 });
-test("avatars: every part and many mixes can be built, stylized: 2.7 to 3.3 heads tall", () => {
-  assert.ok(1 / HEAD >= 2.7 && 1 / HEAD <= 3.3); const all = PARTS.flatMap((k) => Array.from({ length: 12 }, (_, i) => fromConfig({ ...PRESETS[0], [k]: i })!)), mixes = Array.from({ length: 40 }, () => randomLook());
+test("avatars: every part and many mixes can be built, chibi: 2.2 to 2.8 heads tall", () => {
+  assert.ok(1 / HEAD >= 2.2 && 1 / HEAD <= 2.8); const all = PARTS.flatMap((k) => Array.from({ length: 12 }, (_, i) => fromConfig({ ...PRESETS[0], [k]: i })!)), mixes = Array.from({ length: 40 }, () => randomLook());
   for (const l of [...all, ...mixes]) { const g = makeTraveler(0, l), b = limbs(g); assert.equal(b.arms.length + b.legs.length + b.knees.length + b.elbows.length, 8); g.traverse((o) => { const q = (o as THREE.Mesh).geometry; if (q) for (const v of q.attributes.position.array) assert.ok(Number.isFinite(v)); }); }
   const g = makeTraveler(0, { ...PRESETS[0], hair: 10, body: 1 }), box = new THREE.Box3().setFromObject(g), h = box.max.y - box.min.y; assert.ok(h > 0.92 && h < 1.05, String(h)); assert.ok(box.min.y > -0.02 && box.min.y < 0.02, String(box.min.y));
 });

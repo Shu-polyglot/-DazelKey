@@ -45,12 +45,3 @@ npm run build
 ```
 
 Font: Grandstander (SIL Open Font License). Land shapes: world-atlas / Natural Earth.
-
-## Look, pace and signals (current)
-
-- **Pace:** every scene change is one full-screen curtain (`src/ui/curtain.ts`). All durations live in `src/pace.ts`; `tests/pace.test.ts` guards the minimums. Own results wait for Next.
-- **Signals:** `src/core/signal.ts` is a discovery layer for people only. It gives no coins, steps or chances and the rules in `core/game.ts` do not know it. Cyan (`#00e5ff`) is used for signals only. Saved as `hotspothunt.signal.N`.
-- **Lens:** `src/view/lens.ts` draws the scene once with depth, then adds bloom, depth of field, light shafts, mist, a filmic curve, teal shadows, amber lights, vignette, grain and letterbox. Slow devices lose resolution first, then blur and shafts.
-- **Forest:** `src/view/grove.ts` is the title scene. One still picture of it lies behind all curtains. Leaves, ferns, bark and fog are painted on canvases at start (`src/view/foliage.ts`); there are no image files.
-- **World:** back light from the upper right, low mist, ancient trees, ruins, grass (`src/view/land.ts`), painted sky (`src/view/sky.ts`). Whatever stands between the camera and the traveler fades (`src/view/bend.ts`).
-- **Sound:** wind, slow chords and birds, made with WebAudio. It starts after the first tap and follows the sound switch.

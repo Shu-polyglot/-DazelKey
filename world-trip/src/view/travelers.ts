@@ -3,16 +3,20 @@ import { Kit } from "./kit.ts";
 
 /* Four original travelers. Each has their own hair, build, outfit and luggage, so they read as different people even as silhouettes. The figures are built in figure.ts. */
 export { limbs, makeTraveler, type Limbs } from "./figure.ts";
-import { BODY, limbs as parts, plain, rig, type Limbs as Parts } from "./figure.ts";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { BODY, limbs as parts, type Limbs as Parts } from "./figure.ts";
+/** A thin dark line around a person, so the silhouette stays clear in front of any town. Drawn as a slightly larger shape seen from behind. */
+const LINE = new THREE.MeshBasicMaterial({ color: "#2a1f2b", side: THREE.BackSide, toneMapped: false }); LINE.customProgramCacheKey = () => "line"; LINE.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = position + normalize(normal) * .0085;"); };
 /** One person as a single still mesh, for everybody who only stands around */
 export function statue(g: THREE.Group): THREE.Mesh {
-  g.updateMatrixWorld(true); const s = g.children.find((o) => (o as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh, q = s.geometry.clone(), inv = g.matrixWorld.clone().invert(), B = s.skeleton.bones.map((b) => inv.clone().multiply(b.matrixWorld)), N = B.map((m) => new THREE.Matrix3().getNormalMatrix(m)), p = q.attributes.position, n = q.attributes.normal, k = q.attributes.skinIndex, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { const b = k.getX(i); v.fromBufferAttribute(p, i).applyMatrix4(B[b]); p.setXYZ(i, v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyNormalMatrix(N[b]); n.setXYZ(i, v.x, v.y, v.z); }
-  q.deleteAttribute("skinIndex"); q.deleteAttribute("skinWeight"); const m = new THREE.Mesh(q, BODY); q.userData = s.geometry.userData; plain(m); m.castShadow = m.receiveShadow = true; return m;
+  const all: THREE.BufferGeometry[] = [], m4 = new THREE.Matrix4(); g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(), lids = parts(g).lids; g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || m === lids) return; let q = m.geometry.clone().applyMatrix4(m4.multiplyMatrices(inv, m.matrixWorld)); if (q.index) q = q.toNonIndexed(); all.push(q); });
+  const m = new THREE.Mesh(mergeGeometries(all), BODY); m.castShadow = m.receiveShadow = true; return m;
 }
+export function outline(g: THREE.Object3D) { const all: THREE.Mesh[] = []; g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.castShadow && m.geometry.attributes.position.count > 420) all.push(m); }); for (const m of all) { const o = new THREE.Mesh(m.geometry, LINE); o.frustumCulled = false; o.castShadow = false; m.add(o); } }
 /** A second person who shares all shapes with the first one but moves alone */
 export function twin(g: THREE.Group): THREE.Group {
   const l = parts(g), keep = g.userData; g.userData = {}; const c = g.clone(); g.userData = keep; const to = new Map<THREE.Object3D, THREE.Object3D>(), pair = (a: THREE.Object3D, b: THREE.Object3D) => { to.set(a, b); a.children.forEach((x, i) => pair(x, b.children[i])); }; pair(g, c); const of = (o: THREE.Object3D) => to.get(o) as THREE.Group;
-  { const a = g.children.find((o) => (o as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh; const nb = of(a) as unknown as THREE.SkinnedMesh; plain(nb); rig(nb, a.skeleton.bones.map(of)); } c.userData.limbs = { ...l, inner: of(l.inner), chest: of(l.chest), head: of(l.head), eyes: of(l.eyes), lids: of(l.lids), arms: l.arms.map(of), elbows: l.elbows.map(of), legs: l.legs.map(of), knees: l.knees.map(of) } as Parts; return c;
+  c.userData.limbs = { ...l, inner: of(l.inner), chest: of(l.chest), head: of(l.head), eyes: of(l.eyes), lids: of(l.lids), arms: l.arms.map(of), elbows: l.elbows.map(of), legs: l.legs.map(of), knees: l.knees.map(of) } as Parts; return c;
 }
 export const CHARA = [
   { name: "Rosa", color: "#ff6b57", dark: "#d8432f", skin: "#8d5636", hair: "#2f1c18" },
