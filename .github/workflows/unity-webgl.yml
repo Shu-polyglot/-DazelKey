@@ -1,4 +1,4 @@
-# Builds hotspot-unity/ for the web on GitHub's machines. Never deploys anything: the result is a file to download.
+# Builds hotspot-unity/ for the web on GitHub's machines and puts the result on the branch unity-release for a preview. Never touches main or the live game.
 # Needs three repository secrets that only the owner enters: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD (see hotspot-unity/README.md). Without them only the checks run.
 # The build uses GameCI, a community project that is not made by Unity.
 name: Unity WebGL
@@ -76,3 +76,21 @@ jobs:
           path: hotspot-unity/Build/web
           if-no-files-found: error
           retention-days: 14
+  preview:
+    # Only this job may write: it puts the finished build on the branch unity-release. Vercel makes a preview of that branch. main is never touched.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: hotspot-unity-web
+          path: hotspot-unity/Build/web
+      - name: Put it on unity-release
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          hotspot-unity/Tools/release.sh

@@ -14,7 +14,7 @@ You need a Windows PC, Mac or Linux computer. No gaming graphics card is needed.
 `Tools/mac.sh all` checks the Mac, installs the pinned editor with Web Build Support through Unity Hub, and builds. It keeps the Mac awake only while building and can be run again after a stop. Unity Hub and the license have to be there already. See `MORNING.md` for the order.
 
 ### On GitHub's machines instead
-`.github/workflows/unity-webgl.yml` builds on every push to the branch `unity`. It uses GameCI (a community project, not Unity's own) and never deploys anything; the result is the artifact `hotspot-unity-web`. The project is pinned to 6000.3.28f1 because GameCI has no image for .29 to .31 (checked 2026-12-31). Until the three secrets exist, only the checks run and the Unity build is skipped. **The Unity build itself has never run.**
+`.github/workflows/unity-webgl.yml` builds on every push to the branch `unity`. It uses GameCI (a community project, not Unity's own) and never touches `main` or the live game; the result is the artifact `hotspot-unity-web` and a preview from the branch `unity-release` (same as `Tools/release.sh`). The project is pinned to 6000.3.28f1 because GameCI has no image for .29 to .31 (checked 2026-12-31). Until the three secrets exist, only the checks run and the Unity build is skipped. **The Unity build itself has never run.**
 
 Only the owner can add the secrets, at https://github.com/Shu-polyglot/-DazelKey/settings/secrets/actions/new (three times: name, value, "Add secret"). Never put them in a chat or in the repository:
 
