@@ -1,6 +1,6 @@
 import { BODIES, BROWS, CLOTH, EXTRAS, EYES, FACES, GEAR, HAIR, HAIRS, IRIS, MOUTHS, OUTFITS, PRESETS, randomLook, sameLook, SKIN, type Look, type Part } from "../avatar.ts";
 import { t } from "../i18n.ts";
-import { profile, setProfile } from "../store.ts";
+import { NAME_MAX, profile, setProfile } from "../store.ts";
 import { CHARA } from "../view/travelers.ts";
 import { h, ic } from "./dom.ts";
 import { btn, sheet, toast } from "./modal.ts";
@@ -38,6 +38,7 @@ export function avatarSheet(root: HTMLElement, seat: number, chara: number, shoo
     };
     const act = (g: "dice" | "turn" | "undo", name: string, f: () => void) => btn("", f, [ic(g), name], { "data-act": g });
     const save = () => { const ok = setProfile(seat, { look: sameLook(look, first) ? undefined : look }); run++; close(); done(); toast(root, ok ? t("Avatar saved") : t("This device has no room to save. The setting is kept until you close the page.")); };
-    b.append(h("div", { class: "stand", style: `--c:${CHARA[chara].color}` }, h("div", { class: "view" }, img, h("div", { class: "acts" }, act("dice", t("Random"), () => set(randomLook())), act("turn", t("Turn"), () => { angle = (angle + 1) % ANGLES.length; show(); }), act("undo", t("Reset"), () => set({ ...first })))), tabs), body, h("div", { class: "save" }, btn("main", save, [t("Save")]))); show(); fill();
+    const name = h("input", { class: "myname", type: "text", maxlength: NAME_MAX, value: profile(seat).name, placeholder: `P${seat + 1}`, "aria-label": t("Name of player {n}", { n: seat + 1 }), autocomplete: "off", enterkeyhint: "done" }) as HTMLInputElement; name.addEventListener("input", () => { setProfile(seat, { name: name.value }); done(); }); name.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Enter") name.blur(); });
+    b.append(name, h("div", { class: "stand", style: `--c:${CHARA[chara].color}` }, h("div", { class: "view" }, img, h("div", { class: "acts" }, act("dice", t("Random"), () => set(randomLook())), act("turn", t("Turn"), () => { angle = (angle + 1) % ANGLES.length; show(); }), act("undo", t("Reset"), () => set({ ...first })))), tabs), body, h("div", { class: "save" }, btn("main", save, [t("Save")]))); show(); fill();
   });
 }

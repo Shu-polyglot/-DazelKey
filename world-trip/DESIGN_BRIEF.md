@@ -38,3 +38,8 @@ One question at a time: the bubble asks it, the sheet holds the only answers tha
 - **UI:** the same wooden frame with the same shadow on everything. Now paper cut by hand with uneven edges.
 - **Was it the tool?** Mostly not. Perfectly smooth surfaces, one shape repeated, even light and one frame for all came from how the tools were used. The real limit is that shapes put together in code cannot be sculpted; Blender takes that part now.
 - **Used:** Blender (models, skeleton, Cycles pictures), glTF with meshopt, own shaders (surface, sea, sky, roofs, rim light), painted textures, recorded instruments. **Not used:** Unity and Godot (not available in the build environment, a runtime of several MB, a full rewrite), Spine (paid licence, and flat figures would clash), outside model packs (mixed styles).
+
+## Round 15: fewer words, a bright title
+- Sentences became pictures and numbers on every page. The full sentence is kept for screen readers and behind the "?".
+- **Title:** blue morning sky, large globe in the middle, four travelers side by side, two counters, one big button. The brass ring stays as the bridge; when the trip starts, sky and sea turn slowly to the teal of the board.
+- The arrangement follows the brief of the owner. The original title was not seen while building; no picture, word or figure of it is used.

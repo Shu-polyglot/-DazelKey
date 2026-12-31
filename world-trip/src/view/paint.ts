@@ -5,6 +5,8 @@ import * as THREE from "three";
 export const SURFACE = (() => { const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; })();
 /** The kinds of surface that Blender wrote into the texture coordinates: 0 paint, 1 wood, 2 stone, 3 leaves, 4 roof, 5 brass */
 /** The slow night of the globe: way = toward the day, here = the place that is looked at, on = only while the globe itself is drawn */
+/** 1 = the bright morning of the title, 0 = the expedition colours of the board; Stage moves it slowly from one to the other */
+export const SUNNY = { value: 0 };
 export const NIGHT = { way: { value: new THREE.Vector3(0, 1, 0) }, here: { value: new THREE.Vector3(0, 1, 0) }, on: { value: 0 } };
 /** 0 = day, 1 = deep night. Around the place where the game is, the light always stays on. */
 export const DUSK = "float dusk(vec3 n){return smoothstep(.10,-.34,dot(n,dayWay))*(1.-smoothstep(.80,.93,dot(n,here)))*nightOn;}";

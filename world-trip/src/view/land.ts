@@ -6,7 +6,7 @@ import { BOARD } from "../core/board.ts";
 import { dirOf, put, R, UP } from "./globe.ts";
 import { PAINT } from "./kit.ts";
 import { geo } from "./models.ts";
-import { DUSK, NIGHT, SURFACE } from "./paint.ts";
+import { DUSK, NIGHT, SUNNY, SURFACE } from "./paint.ts";
 
 export const seeded = (n: number) => () => { n = (n * 48271) % 2147483647; return n / 2147483647; };
 const MW = 2048, MH = 1024, land = feature(landTopo as any, (landTopo as any).objects.land) as any;
@@ -41,8 +41,8 @@ export class Land {
   constructor(lite: boolean) {
     const m = new THREE.CanvasTexture(canvas); m.wrapS = THREE.RepeatWrapping; m.anisotropy = 8; m.generateMipmaps = true; const mat = new THREE.MeshStandardMaterial({ map: paint(), roughness: 0.95, envMapIntensity: 0.5 });
     mat.onBeforeCompile = (s) => {
-      s.uniforms.mask = { value: m }; s.uniforms.surface = { value: SURFACE }; s.uniforms.time = this.time; s.uniforms.way = this.way; s.uniforms.ray = this.ray; s.uniforms.dayWay = NIGHT.way; s.uniforms.here = NIGHT.here; s.uniforms.nightOn = NIGHT.on; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 gp;").replace("#include <begin_vertex>", "#include <begin_vertex>\ngp=normalize(position);");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D mask,surface;uniform float time;uniform vec3 way,ray,dayWay,here;uniform float nightOn;varying vec3 gp;float dry;${DUSK}
+      s.uniforms.mask = { value: m }; s.uniforms.surface = { value: SURFACE }; s.uniforms.time = this.time; s.uniforms.way = this.way; s.uniforms.ray = this.ray; s.uniforms.dayWay = NIGHT.way; s.uniforms.sunny = SUNNY; s.uniforms.here = NIGHT.here; s.uniforms.nightOn = NIGHT.on; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 gp;").replace("#include <begin_vertex>", "#include <begin_vertex>\ngp=normalize(position);");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D mask,surface;uniform float time;uniform vec3 way,ray,dayWay,here;uniform float nightOn,sunny;varying vec3 gp;float dry;${DUSK}
         float at(vec3 p){p=normalize(p);return textureLod(mask,vec2(atan(-p.z,p.x)/6.2831853+.5,asin(clamp(p.y,-1.,1.))/3.1415927+.5),0.).r;}
         float hs(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.55);}
         float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x),f.y),mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -52,7 +52,7 @@ export class Land {
         vec3 T1=brush(gp*3.1),T2=brush(gp*9.+vec3(time*.004,0.,time*.003));float stroke=(T1.r-.5)*.55+(T2.r-.5)*.45;
         float shore=smoothstep(.5,.62,L);ground=mix(vec3(.90,.74,.45),ground,shore);ground*=1.+stroke*.34;ground+=stroke*vec3(.05,.035,-.01);
         float fibre=vn(gp*vec3(16.,130.,16.)+T1.g)-.5;ground*=1.+fibre*.10;ground=mix(ground,ground*vec3(.86,.72,.50),(1.-smoothstep(.5,.80,L))*.55);
-        float near=smoothstep(.0,.5,L);vec3 sea=mix(vec3(.008,.115,.135),vec3(.014,.185,.205),near);sea=mix(sea,vec3(.055,.33,.33),smoothstep(.12,.45,L));
+        float near=smoothstep(.0,.5,L);vec3 sea=mix(vec3(.008,.115,.135),vec3(.014,.185,.205),near);sea=mix(sea,vec3(.055,.33,.33),smoothstep(.12,.45,L));sea=mix(sea,mix(vec3(.012,.20,.42),vec3(.06,.50,.62),smoothstep(.05,.45,L)),sunny*.85);
         float swell=sin(gp.x*46.+time*.7+sin(gp.z*31.+time*.5)*1.6)*sin(gp.y*52.-time*.6+sin(gp.x*27.)*1.8);sea*=1.+stroke*.55+swell*.05;sea+=smoothstep(.76,.95,T2.r+swell*.12)*vec3(.05,.10,.09);
         // lines of an engraver: the grid of the globe, and the ripples that follow every coast
         float lo=atan(-gp.z,gp.x)*3.8197186,la=asin(clamp(gp.y,-1.,1.))*3.8197186,wa=fwidth(la)*1.1+.006,wo=min(.5,length(vec2(dFdx(gp.x),dFdy(gp.x)))+length(vec2(dFdx(gp.z),dFdy(gp.z))))*3.2/max(.08,sqrt(1.-gp.y*gp.y))+.006;

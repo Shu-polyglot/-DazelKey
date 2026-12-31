@@ -4,7 +4,7 @@ import { flat, R } from "./globe.ts";
 import { skyDome } from "./sky.ts";
 import { Land } from "./land.ts";
 import { Frame } from "./frame.ts";
-import { NIGHT } from "./paint.ts";
+import { NIGHT, SUNNY } from "./paint.ts";
 
 export const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
 /** cubic-bezier(.22, 1, .36, 1): sets off at once and arrives softly */
@@ -56,6 +56,7 @@ export class Stage {
   /** The whole globe, north up; closing it returns to where the game is */
   map(on: boolean, at?: THREE.Vector3) { if (on) { if (!this.mapMode) this.saved = { target: this.target, to: this.to, ahead: this.ahead }; this.mapMode = true; this.target = (at ?? this.u).clone(); this.to = full(at ? { view: 9, pitch: 1.2, sink: 0.2 } : SHOT.map); this.ahead = new THREE.Vector3(0, 40, 0); this.recenter(); } else if (this.mapMode) { this.mapMode = false; const s = this.saved!; this.target = s.target; this.to = s.to; this.ahead = s.ahead; this.recenter(); } }
   /** slow flight round the globe: behind the title, and before a trip */
+  /** the bright morning of the title */ sunny = false;
   cruise(s: Shot = { view: 11.5, pitch: 0.72, sink: 0.5 }, pace = 0.07) { this.day.set(0, 0, 0); this.mapMode = false; this.drift = pace; this.since = this.t; this.to = full(s); this.ahead = new THREE.Vector3(0, 60, 0); this.recenter(); }
   every(f: (dt: number) => void) { this.jobs.add(f); return () => this.jobs.delete(f); }
   tween(sec: number, f: (t: number) => void) { return new Promise<void>((ok) => { let t = 0; const off = this.every((dt) => { t = Math.min(1, t + (dt * this.speed) / sec); f(t); if (t >= 1) { off(); ok(); } }); }); }
@@ -67,7 +68,7 @@ export class Stage {
     // slow device: lower the resolution step by step, never the frame rate
     if (raw < 0.5) { this.slow = damp(this.slow, raw > 0.027 ? 1 : 0, 0.5, dt); if (this.slow > 0.85 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.25); this.renderer.setPixelRatio(this.ratio); this.slow = 0; } else if (this.slow > 0.85 && this.skip < 4) { this.skip++; this.slow = 0; } }
     if (!(this.tick++ % this.skip)) this.renderer.shadowMap.needsUpdate = true;
-    for (const f of [...this.jobs]) f(dt); if (this.stand) { this.stand.update(dt, innerWidth, innerHeight); if (!this.hidden()) this.renderer.render(this.stand.scene, this.stand.camera); return; } this.place(dt); this.land.update(dt, this); if (this.hidden()) return; this.instrument.update(this); this.sunset(dt); NIGHT.on.value = 1; this.renderer.render(this.scene, this.camera); NIGHT.on.value = 0;
+    for (const f of [...this.jobs]) f(dt); if (this.stand) { this.stand.update(dt, innerWidth, innerHeight); if (!this.hidden()) this.renderer.render(this.stand.scene, this.stand.camera); return; } this.place(dt); this.land.update(dt, this); if (this.hidden()) return; this.instrument.update(this); this.sunset(dt); SUNNY.value += ((this.sunny ? 1 : 0) - SUNNY.value) * (1 - Math.exp(-1.3 * dt)); NIGHT.on.value = 1 - SUNNY.value; this.renderer.render(this.scene, this.camera); NIGHT.on.value = 0;
   }
   /** Night comes in slowly from the side away from the sun, and swings back. It never reaches the place where the game is. */
   private sunset(dt: number) { const a = this.t * 0.03, x = new THREE.Vector3().crossVectors(this.u, this.f), v = this.u.clone().multiplyScalar(0.42 + 0.16 * Math.sin(a * 0.7)).addScaledVector(x, 0.9).addScaledVector(this.f, 0.55 * Math.sin(a)).normalize(); if (this.day.lengthSq() < 0.1) this.day.copy(v); this.day.lerp(v, 1 - Math.exp(-0.7 * dt)).normalize(); NIGHT.way.value.copy(this.day); NIGHT.here.value.copy(this.now.sink > 0.6 ? UPWARD : this.u); }
