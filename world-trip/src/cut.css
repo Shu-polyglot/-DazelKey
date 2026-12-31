@@ -90,3 +90,9 @@ h1,h2,.word,.main,.second,.banner,.plank,.count b,.popc strong,.round b,.plate b
 @media (max-height:520px){.dock .dest.ph{width:58px}.pc-l{font-size:11px}.sight3,.snap3{width:22vh}}
 @media (prefers-reduced-motion:reduce){.fly{will-change:auto}}
 .spots .spot.near{background:linear-gradient(90deg,rgba(255,226,140,.97) 30%,rgba(255,226,140,.74) 62%,rgba(255,226,140,.35)),var(--ph,none) 50% 42%/cover!important}
+/* walking cards are as large as the vehicle cards: an older rule for a small compass (.card.back>i) shrank them */
+.hand button.card.back .fly,.hand button.card.back .k3{width:100%!important;height:100%!important;border-radius:0;display:block}
+/* place names never break inside a word */
+.dock .dest.ph{width:min(27vw,112px)}.dock .dests.ph{gap:10px}.dock .dest.ph .pc-l{font-size:12.5px;word-break:keep-all;overflow-wrap:normal;padding-left:1%;padding-right:1%}
+/* the map lists places and travelers: a second row instead of running out of the screen */
+.dock .dests.ph:has(.dest:not(.ph)){flex-wrap:wrap}
