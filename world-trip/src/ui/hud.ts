@@ -123,7 +123,7 @@ export class Hud {
   }
   /** From round 8 on, last place picks the mini-game */
   pick(s: GameState, send: Send) {
-    this.show(() => { const p = s.players[s.turn]; this.set("offer pick", this.bubble(t("Pick the mini-game"), t("{n} is in last place and may choose.", { n: nameOf(p) })), h("div", { class: "goods" }, ...s.offer.map((id, i) => { const g = miniOf(id); return btn("answer it", () => send({ type: "pick", i }), [h("i", { class: "g" }, ic("game")), h("span", { class: "l" }, h("b", {}, L(g.name)), h("small", {}, L(CAT[g.cat])))], { "data-mini": id }); }))); });
+    this.show(() => { const p = s.players[s.turn]; this.set("offer pick", this.bubble(t("Pick the mini-game"), t("Last place chooses: {n}", { n: nameOf(p) })), h("div", { class: "goods" }, ...s.offer.map((id, i) => { const g = miniOf(id); return btn("answer it", () => send({ type: "pick", i }), [h("i", { class: "g" }, ic("game")), h("span", { class: "l" }, h("b", {}, L(g.name)), h("small", {}, L(CAT[g.cat])))], { "data-mini": id }); }))); });
   }
   /** One button per road. The dots on the globe, the button on the next space and the one in the list have the same color. */
   fork(s: GameState, send: Send) {

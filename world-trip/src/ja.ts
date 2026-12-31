@@ -316,7 +316,7 @@ export const JA: Record<string, string> = {
   "Shop": "ショップ",
   "Buy nothing": "買わない",
   "Pick the mini-game": "ミニゲームを選ぼう",
-  "{n} is in last place and may choose.": "最下位の{n}が選べます。",
+  "Last place chooses: {n}": "最下位の{n}が選べます。",
   "Back to the game": "ゲームに戻る",
   "No photos yet. Stop at a hot spot and take one for {n} coins.": "まだ写真がありません。ホットスポットで止まり、{n}コインで撮ろう。",
   "Leave the game": "ゲームを離れる",
