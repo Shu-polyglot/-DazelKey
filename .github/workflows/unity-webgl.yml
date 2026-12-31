@@ -1,0 +1,78 @@
+# Builds hotspot-unity/ for the web on GitHub's machines. Never deploys anything: the result is a file to download.
+# Needs three repository secrets that only the owner enters: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD (see hotspot-unity/README.md). Without them only the checks run.
+# The build uses GameCI, a community project that is not made by Unity.
+name: Unity WebGL
+on:
+  push:
+    branches: [unity]
+    paths: ["hotspot-unity/**", ".github/workflows/unity-webgl.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: unity-webgl
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      ready: ${{ steps.secrets.outputs.ready }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Rules, mini-games, cards, saving
+        run: hotspot-unity/Tests/run.sh
+      - name: Seven whole trips on the stand-in engine
+        working-directory: hotspot-unity/Tests/Standins
+        run: dotnet run -c Release -- ../..
+      - name: Are the secrets there?
+        id: secrets
+        env:
+          L: ${{ secrets.UNITY_LICENSE != '' }}
+          E: ${{ secrets.UNITY_EMAIL != '' }}
+          P: ${{ secrets.UNITY_PASSWORD != '' }}
+        run: |
+          echo "UNITY_LICENSE: $L, UNITY_EMAIL: $E, UNITY_PASSWORD: $P"
+          if [ "$L$E$P" = truetruetrue ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Unity build skipped. Present: UNITY_LICENSE=$L UNITY_EMAIL=$E UNITY_PASSWORD=$P"
+          fi
+  build:
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Make room for the Unity image
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: hotspot-unity/Library
+          key: unity-webgl-${{ hashFiles('hotspot-unity/ProjectSettings/ProjectVersion.txt') }}-${{ hashFiles('hotspot-unity/Assets/**', 'hotspot-unity/Packages/**') }}
+          restore-keys: unity-webgl-${{ hashFiles('hotspot-unity/ProjectSettings/ProjectVersion.txt') }}-
+      - uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: hotspot-unity
+          unityVersion: auto
+          targetPlatform: WebGL
+          buildMethod: HotSpot.EditorTools.Build.Web
+          versioning: None
+          allowDirtyBuild: true
+      - name: Sizes
+        run: ls -l hotspot-unity/Build/web hotspot-unity/Build/web/Build && test -f hotspot-unity/Build/web/index.html
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hotspot-unity-web
+          path: hotspot-unity/Build/web
+          if-no-files-found: error
+          retention-days: 14

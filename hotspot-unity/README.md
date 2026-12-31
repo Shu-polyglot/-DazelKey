@@ -5,16 +5,23 @@
 ## Build it
 You need a Windows PC, Mac or Linux computer. No gaming graphics card is needed.
 1. Install Unity Hub (https://unity.com/download), sign in with your own Unity account and accept the free Personal license if you qualify for it.
-2. In Unity Hub, install the editor **6000.3.31f1** (LTS) with **Web Build Support**.
+2. In Unity Hub, install the editor **6000.3.28f1** (LTS) with **Web Build Support**.
 3. Add this folder as a project and open it. If Unity asks about a slightly different 6000.3 version, accept.
 4. Menu **Hot Spot Hunt > Build for the web**. The result is in `Build/web`; the console shows the size of the first download. Without opening the editor: `UNITY=/path/to/Unity Tools/build.sh`.
 5. `python3 Tools/serve.py`, then open http://localhost:8080. Do not open `index.html` by double click; the compressed files need the headers this small server sends.
 
-### Without a computer that can run Unity all day
-`ci/unity-webgl.yml` builds on GitHub's machines. It is **untested**, uses GameCI (a community project, not Unity's own) and is not active where it lies. After signing in to Unity Hub once on any computer:
-1. Find the license file Unity Hub wrote: Windows `C:\ProgramData\Unity\Unity_lic.ulf`, Mac `/Library/Application Support/Unity/Unity_lic.ulf`.
-2. On GitHub, under Settings > Secrets and variables > Actions, add `UNITY_LICENSE` (the text of that file), `UNITY_EMAIL` and `UNITY_PASSWORD` yourself. Never put them in a chat or in the repository.
-3. Copy the file to `.github/workflows/` on the default branch and start "Unity WebGL" by hand. It produces a file to download and puts nothing online.
+### On GitHub's machines instead
+`.github/workflows/unity-webgl.yml` builds on every push to the branch `unity`. It uses GameCI (a community project, not Unity's own) and never deploys anything; the result is the artifact `hotspot-unity-web`. The project is pinned to 6000.3.28f1 because GameCI has no image for .29 to .31 (checked 2026-12-31). Until the three secrets exist, only the checks run and the Unity build is skipped. **The Unity build itself has never run.**
+
+Only the owner can add the secrets, at https://github.com/Shu-polyglot/-DazelKey/settings/secrets/actions/new (three times: name, value, "Add secret"). Never put them in a chat or in the repository:
+
+| Name | Value |
+|---|---|
+| `UNITY_LICENSE` | the whole text of `Unity_lic.ulf`. Mac: `/Library/Application Support/Unity/Unity_lic.ulf`, Windows: `C:\ProgramData\Unity\Unity_lic.ulf`. Unity Hub writes it after Settings > Licenses > Add > Get a free personal license; GameCI says that newer Hubs do not always write it. |
+| `UNITY_EMAIL` | the e-mail address of the Unity account |
+| `UNITY_PASSWORD` | the password of the Unity account. An account that only uses "Sign in with Google" needs a Unity password first. |
+
+A `.alf` file is not needed. Steps: https://game.ci/docs/github/activation
 
 Unity's manual activation page (`.alf` to `.ulf`) does not serve Personal licenses: https://docs.unity3d.com/6000.2/Documentation/Manual/ManualActivationGuide.html
 
