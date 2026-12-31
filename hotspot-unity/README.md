@@ -10,6 +10,9 @@ You need a Windows PC, Mac or Linux computer. No gaming graphics card is needed.
 4. Menu **Hot Spot Hunt > Build for the web**. The result is in `Build/web`; the console shows the size of the first download. Without opening the editor: `UNITY=/path/to/Unity Tools/build.sh`.
 5. `python3 Tools/serve.py`, then open http://localhost:8080. Do not open `index.html` by double click; the compressed files need the headers this small server sends.
 
+### On a Mac without opening the editor
+`Tools/mac.sh all` checks the Mac, installs the pinned editor with Web Build Support through Unity Hub, and builds. It keeps the Mac awake only while building and can be run again after a stop. Unity Hub and the license have to be there already. See `MORNING.md` for the order.
+
 ### On GitHub's machines instead
 `.github/workflows/unity-webgl.yml` builds on every push to the branch `unity`. It uses GameCI (a community project, not Unity's own) and never deploys anything; the result is the artifact `hotspot-unity-web`. The project is pinned to 6000.3.28f1 because GameCI has no image for .29 to .31 (checked 2026-12-31). Until the three secrets exist, only the checks run and the Unity build is skipped. **The Unity build itself has never run.**
 
@@ -26,7 +29,13 @@ A `.alf` file is not needed. Steps: https://game.ci/docs/github/activation
 Unity's manual activation page (`.alf` to `.ulf`) does not serve Personal licenses: https://docs.unity3d.com/6000.2/Documentation/Manual/ManualActivationGuide.html
 
 ## Put it online
-First try `Build/web` on a phone. Then make it what the existing Vercel project `gurutto-world` serves; `vercel.json` (copied into the build) sets the headers for the Brotli files. Keep the current production deployment for a rollback. Pushing to `main` puts the web version online, so do not merge this branch before the build is checked.
+1. `python3 Tools/serve.py` and, in a second terminal, `node Tools/check.cjs`: starts the build at phone and computer size; stops at errors, a wide page or a game that does not start. Then play one trip by hand, also on a real phone.
+2. `Tools/release.sh` puts `Build/web` on the branch `unity-release` (made from `main`, only `world-trip/vercel.json` and `world-trip/unity-web/` differ). Vercel makes a preview. It never touches `main`.
+3. Check the preview with `node Tools/check.cjs <preview address>`.
+4. Go live, once: `git push origin unity-release:main` (after `git fetch`). Vercel deploys `main` to https://gurutto-world.vercel.app.
+5. Back to the web version: in Vercel, promote `dpl_7vmhL5js1YJaHGpZJ3EnpbQgnhWB` (commit 9cfbeb5) again, and revert the commit on `main`.
+
+The branches `unity` and `web-photo-cards` must not be merged into `main` before that.
 
 ## What is where
 | | |
