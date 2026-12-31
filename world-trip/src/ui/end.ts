@@ -1,26 +1,29 @@
 import { sfx } from "../audio.ts";
 import { SOURCES } from "../core/game.ts";
 import type { GameEvent, GameState, Source } from "../core/types.ts";
-import { num, t } from "../i18n.ts";
-import { addRecords } from "../store.ts";
+import { photoOf, PLACES } from "../core/world.ts";
+import { nth, num, t } from "../i18n.ts";
+import { addRecords, passport } from "../store.ts";
 import { CHARA } from "../view/travelers.ts";
-import { h, ic } from "./dom.ts";
-import { btn, modal } from "./modal.ts";
-import { isYou, lookOf, nameOf, placeName } from "./names.ts";
-import { photoOf } from "../core/world.ts";
+import { h } from "./dom.ts";
+import { flipBook } from "./book.ts";
 import { souvenirName } from "./hud.ts";
+import { btn, sheet } from "./modal.ts";
+import { lookOf, nameOf, placeName } from "./names.ts";
+import { prop } from "./prop.ts";
 import { heads } from "./table.ts";
 
 export const SOURCE: Record<Source, string> = { start: "At the start", mini: "Mini-game prizes", duel: "One against all", job: "Odd jobs", surprise: "Surprises", photo: "Souvenir photos", port: "Ports", shop: "Shops" };
 const sign = (n: number) => (n > 0 ? "+" + n : n < 0 ? "−" + -n : "0");
 
-/** Who won and with which photos, and where every coin came from. All totals are sums of the lines above them. */
+/** Under the winners' steps (view/show.ts): the photo album to leaf through, and the receipt for every coin. All totals are sums of the lines above them. */
 export function endScreen(root: HTMLElement, s: GameState, e: Extract<GameEvent, { t: "win" }>, o: { face: (p: number) => string; snap: (p: number, k: string) => string; news: number; again: () => void; title: () => void }) {
-  root.querySelector(".toast")?.remove(); const P = e.ranking.map((i) => s.players[i]), w = P[0], tie = e.ranks.filter((r) => r === 1).length > 1, used = SOURCES.filter((k) => P.some((p) => p.ledger[k])), head = heads(P.map((p) => ({ face: o.face(p.id), name: nameOf(p), color: CHARA[p.chara].color })));
+  root.querySelector(".toast")?.remove(); const P = e.ranking.map((i) => s.players[i]), used = SOURCES.filter((k) => P.some((p) => p.ledger[k])); let who = P[0].id;
   addRecords(P.flatMap((p) => (p.kind === "human" ? [{ name: p.name, you: !!p.you, chara: p.chara, rank: e.ranks[p.id], photos: p.photos.length, coins: p.coins, rounds: s.round, players: P.length, at: new Date().toISOString(), look: lookOf(p) }] : [])));
-  const leave = (f: () => void) => () => { sfx.tap(); m.remove(); f(); }, m = modal(root, t("Results"), "end", h("div", { class: "top3" }, h("img", { class: "champ", src: o.face(w.id), alt: "", style: `--c:${CHARA[w.chara].color}` }), h("h2", {}, tie ? t("A shared first place!") : isYou(w) ? t("You win Hot Spot Hunt!") : t("{n} wins Hot Spot Hunt!", { n: nameOf(w) })), h("p", {}, num(s.round, "round"))),
-    h("ol", {}, ...P.map((p) => h("li", { style: `--c:${CHARA[p.chara].color}`, "data-seat": p.id }, h("b", {}, String(e.ranks[p.id])), h("img", { src: o.face(p.id), alt: "" }), h("span", {}, nameOf(p)), h("i", { class: "pn" }, ic("camera"), String(p.photos.length)), h("i", {}, ic("coin"), String(p.coins))))), h("p", { class: "note" }, t("Most souvenir photos win. Equal photos: more coins.")),
-    w.photos.length ? h("div", { class: "pics endpics" }, ...w.photos.map((k, i) => h("figure", {}, h("img", { src: o.snap(w.id, k), alt: "" }), h("figcaption", {}, h("b", {}, placeName(photoOf(k).key)), h("small", {}, souvenirName(k)), e.early && i === w.photos.length - 1 && w.photos.at(-2) === k ? h("small", {}, t("Bonus photo")) : null)))) : null,
-    h("details", {}, h("summary", {}, t("Where the coins came from")), h("div", { class: "scroll" }, h("table", { class: "ledger", "data-table": "coins" }, head(t("Reward")), h("tbody", {}, ...used.map((k) => h("tr", { "data-row": k }, h("th", { scope: "row" }, t(SOURCE[k])), ...P.map((p) => h("td", { class: p.ledger[k] < 0 ? "neg" : "" }, sign(p.ledger[k])))))), h("tfoot", {}, h("tr", {}, h("th", { scope: "row" }, t("Coins in total")), ...P.map((p) => h("td", {}, String(used.reduce((n, k) => n + p.ledger[k], 0))))))))),
-    o.news ? h("p", { class: "note luck" }, t("New passport stamps on this trip: {n}", { n: o.news })) : null, h("div", { class: "row" }, btn("second", leave(o.title), [t("To the title")]), btn("main", leave(o.again), [t("Rematch, same setup")]))); m.scrollTop = 0; return m;
+  // why to go again: only true numbers, taken from the final result and from the passport
+  const me = P.find((p) => p.kind === "human")!, top = P[0], behind = top.photos.length - me.photos.length, stamps = Object.keys(passport()).length, gap = e.ranks[me.id] === 1 ? (stamps < PLACES.length ? t("{n} places left to visit.", { n: PLACES.length - stamps }) : t("Every place visited!")) : behind > 0 ? t("{p}: {n} behind first place.", { p: nameOf(me), n: num(behind, "photo") }) : t("{p}: {n} behind first place.", { p: nameOf(me), n: num(top.coins - me.coins, "coin") });
+  const receipt = () => sheet(root, t("Where the coins came from"), "receipt", (b) => b.append(h("table", { class: "ledger", "data-table": "coins" }, heads(P.map((p) => ({ face: o.face(p.id), name: nameOf(p), color: CHARA[p.chara].color })))(t("Reward")), h("tbody", {}, ...used.map((k) => h("tr", { "data-row": k }, h("th", { scope: "row" }, t(SOURCE[k])), ...P.map((p) => h("td", { class: p.ledger[k] < 0 ? "neg" : "" }, sign(p.ledger[k])))))), h("tfoot", {}, h("tr", {}, h("th", { scope: "row" }, t("Coins in total")), ...P.map((p) => h("td", {}, String(used.reduce((n, k) => n + p.ledger[k], 0))))))), h("p", { class: "note" }, t("Most souvenir photos win. Equal photos: more coins."))));
+  const book = h("div", { class: "endbook" }), tabs = h("div", { class: "faces", role: "group", "aria-label": t("Photo album") }, ...P.map((p) => btn("fc", () => { who = p.id; draw(); }, [h("img", { src: o.face(p.id), alt: nameOf(p) })], { style: `--c:${CHARA[p.chara].color}`, "data-seat": p.id })));
+  const draw = () => { const p = s.players[who], n = p.photos.length; tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.seat === String(who)))); book.replaceChildren(n ? flipBook(p.photos.map((k, i) => () => h("figure", { class: "shot" }, h("img", { src: o.snap(p.id, k), alt: "" }), h("figcaption", {}, h("b", {}, placeName(photoOf(k).key)), h("small", {}, souvenirName(k)), e.early && who === e.ranking[0] && i === n - 1 && p.photos.at(-2) === k ? h("em", {}, t("Bonus photo")) : null)))) : h("p", { class: "nophoto" }, prop("camera"), t("No photos this time"))); };
+  const leave = (f: () => void) => () => { sfx.tap(); m.remove(); f(); }, m = h("section", { class: "end", role: "dialog", "aria-label": t("Results") }, h("p", { class: "sr", role: "status" }, P.map((p) => `${nth(e.ranks[p.id])} ${nameOf(p)}: ${num(p.photos.length, "photo")}, ${num(p.coins, "coin")}`).join(". ")), h("div", { class: "desk" }, tabs, book, h("p", { class: "newstamp" }, prop("passport"), h("span", {}, h("b", {}, `${t("Passport")} ${stamps}/${PLACES.length}` + (o.news ? ` (+${o.news})` : "")), h("small", {}, gap))), h("div", { class: "row" }, btn("second", receipt, [prop("coin"), t("Coin receipt")], { "data-link": "receipt" }), btn("second", leave(o.title), [t("To the title")])), btn("main", leave(o.again), [t("Rematch, same setup")]))); draw(); root.append(m); return m;
 }

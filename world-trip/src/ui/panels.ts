@@ -5,6 +5,8 @@ import { lang, num, t } from "../i18n.ts";
 import { clearRecords, daily, passport, records } from "../store.ts";
 import { CHARA } from "../view/travelers.ts";
 import { h, ic } from "./dom.ts";
+import { flipBook } from "./book.ts";
+import { needSkins, prop } from "./prop.ts";
 import { btn, modal, sheet } from "./modal.ts";
 
 type Sight = (key: string) => string;
@@ -12,9 +14,9 @@ const day = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? "" : 
 
 /* ---- passport: kept for good, also shows what is still missing ---- */
 export function passportSheet(root: HTMLElement, sight: Sight) {
-  return sheet(root, t("Passport"), "", (b) => {
-    const v = passport(), n = Object.keys(v).length; b.append(h("p", { class: "note" }, t("Places you have been to on this device. One stamp each, kept for good.")), h("div", { class: "meter", role: "img", "aria-label": t("{n} of {all} places", { n, all: PLACES.length }) }, h("i", { style: `width:${(n / PLACES.length) * 100}%` })), h("p", { class: "lab" }, t("{n} of {all} places", { n, all: PLACES.length })),
-      h("div", { class: "pics pass" }, ...[...PLACES].sort((a, b) => Number(b.key in v) - Number(a.key in v)).map((p) => { const x = v[p.key]; return h("figure", { class: x ? "" : "none", "data-place": p.key }, h("i", {}, h("img", { src: sight(p.key), alt: "" })), h("figcaption", {}, h("b", {}, t(p.name)), x ? h("small", {}, t("Visits: {n}", { n: x.n }), h("br"), t("First visit: {d}", { d: day(x.first) })) : h("small", {}, t("not visited yet")))); })));
+  needSkins(); return sheet(root, t("Passport"), "passbook", (b) => {
+    const v = passport(), n = Object.keys(v).length, all = [...PLACES].sort((a, b) => Number(b.key in v) - Number(a.key in v)), PER = 6, stamp = (p: (typeof PLACES)[number]) => { const x = v[p.key]; return h("figure", { class: "stamp3 " + (x ? "" : "none"), "data-place": p.key }, h("i", {}, h("img", { src: sight(p.key), alt: "" })), h("figcaption", {}, h("b", {}, t(p.name)), h("small", {}, x ? day(x.first) : t("not visited yet")))); };
+    b.append(h("p", { class: "count" }, prop("passport"), h("strong", {}, `${n} / ${PLACES.length}`), h("small", {}, t("One stamp for each place you visit, kept on this device."))), flipBook(Array.from({ length: Math.ceil(all.length / PER) }, (_, i) => () => h("div", { class: "stamps" }, ...all.slice(i * PER, i * PER + PER).map(stamp)))));
   });
 }
 

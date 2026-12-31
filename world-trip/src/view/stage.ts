@@ -21,11 +21,20 @@ export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(35, 1, 0.3, 400); land: Land; readonly lite: boolean;
   /** playback speed */
   speed = 1; maxStep = 0.05; private sun = new THREE.DirectionalLight("#ffe9c9", 2.9); private jobs = new Set<(dt: number) => void>(); private last = 0; private sky: THREE.Mesh;
-  u = new THREE.Vector3(0, 0, 1); f = new THREE.Vector3(0, 1, 0); focus = new THREE.Vector3(); private high = 0; private target: Target = new THREE.Vector3(0, 0, R); private ahead: THREE.Vector3 | null = null; private to: Full = full(SHOT.map); private now: Full = full(SHOT.map); private saved: { target: Target; to: Full; ahead: THREE.Vector3 | null } | null = null;
+  private since = 0; u = new THREE.Vector3(0, 0, 1); f = new THREE.Vector3(0, 1, 0); focus = new THREE.Vector3(); private high = 0; private target: Target = new THREE.Vector3(0, 0, R); private ahead: THREE.Vector3 | null = null; private to: Full = full(SHOT.map); private now: Full = full(SHOT.map); private saved: { target: Target; to: Full; ahead: THREE.Vector3 | null } | null = null;
   /** what the player changed by hand; the next camera move clears it */
   private look = { x: 0, y: 0, zoom: 1 }; private resetting = false; moved = () => {}; mapMode = false; private drift = 0; private t = 0;
   /** screen area left free by the panels */
   box = { l: 0, t: 0, r: 0, b: 0 }; cx = 0; cy = 0; private pr = 1; private first = true; private age = 9; private fog = new THREE.FogExp2("#C4E6F3", 0.004); private slow = 0; private tick = 0; private skip = 1; private ratio: number;
+  /** another set in front of the camera: then the globe is not drawn */
+  stand: { scene: THREE.Scene; camera: THREE.PerspectiveCamera; update: (dt: number, w: number, h: number) => void } | null = null;
+  private globe: THREE.Group | null = null; private wall: THREE.Texture | null = null;
+  /** The title: the globe as a toy on its stand, in a warm photo studio */
+  studio(on: boolean) {
+    this.sky.visible = !on; this.fog.color.set(on ? "#F0DDBC" : "#C4E6F3"); if (!on) { this.scene.background = null; if (this.globe) this.globe.visible = false; return; }
+    if (!this.wall) { const c = document.createElement("canvas"); c.width = 8; c.height = 512; const g = c.getContext("2d")!; const q = g.createLinearGradient(0, 0, 0, 512); for (const [a, k] of [[0, "#F3E3C6"], [0.55, "#EFDBB8"], [0.72, "#E7CEA5"], [0.8, "#E2C698"], [1, "#EBD5AF"]] as [number, string][]) q.addColorStop(a, k); g.fillStyle = q; g.fillRect(0, 0, 8, 512); this.wall = new THREE.CanvasTexture(c); this.wall.colorSpace = THREE.SRGBColorSpace; }
+    this.scene.background = this.wall; if (!this.globe) { const G = (this.globe = new THREE.Group()), brass = new THREE.MeshStandardMaterial({ color: "#E3AE48", metalness: 0.7, roughness: 0.32, envMapIntensity: 1.8 }), wood = new THREE.MeshStandardMaterial({ color: "#9A623C", roughness: 0.55 }), add = (g: THREE.BufferGeometry, m: THREE.Material, y = 0) => { const x = new THREE.Mesh(g, m); x.position.y = y; x.frustumCulled = false; G.add(x); return x; }, lathe = (p: number[][]) => new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 48); add(new THREE.TorusGeometry(R * 1.13, 0.42, 12, 72, Math.PI * 1.16).rotateZ(-Math.PI * 0.66), brass); add(lathe([[0, 2.6], [0.9, 2.6], [1.3, 1.9], [0.8, 0.9], [1.5, 0]]), brass, -R * 1.13 - 2.6); add(lathe([[0, 0], [5.4, 0], [6, -0.4], [6.3, -1], [7.3, -1.4], [7.6, -2.2], [7.4, -2.6], [0, -2.6]]), wood, -R * 1.13 - 2.6); const sh = add(new THREE.PlaneGeometry(30, 9).rotateX(-1.25), new THREE.MeshBasicMaterial({ map: this.land.shade.mesh.material instanceof THREE.MeshBasicMaterial ? this.land.shade.mesh.material.map : null, color: "#6b4a26", transparent: true, opacity: 0.5, depthWrite: false, fog: false }), -R * 1.13 - 5.2); sh.renderOrder = -5; this.scene.add(G); } this.globe.visible = true;
+  }
   constructor(host: HTMLElement) {
     this.lite = matchMedia("(pointer:coarse)").matches || innerWidth < 760; this.ratio = Math.min(devicePixelRatio, this.lite ? 1.4 : 1.6);
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" })); r.setPixelRatio(this.ratio); r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; this.skip = this.lite ? 2 : 1; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 0.94; host.append(r.domElement); r.domElement.setAttribute("aria-label", "3D globe. Drag to look around, pinch or scroll to zoom."); r.domElement.setAttribute("role", "img");
@@ -56,7 +65,7 @@ export class Stage {
   /** The whole globe, north up; closing it returns to where the game is */
   map(on: boolean, at?: THREE.Vector3) { if (on) { if (!this.mapMode) this.saved = { target: this.target, to: this.to, ahead: this.ahead }; this.mapMode = true; this.target = (at ?? this.u).clone(); this.to = full(at ? { view: 9, pitch: 1.2, sink: 0.2 } : SHOT.map); this.ahead = new THREE.Vector3(0, 40, 0); this.recenter(); } else if (this.mapMode) { this.mapMode = false; const s = this.saved!; this.target = s.target; this.to = s.to; this.ahead = s.ahead; this.recenter(); } }
   /** slow flight round the globe: behind the title, and before a trip */
-  cruise(s: Shot = { view: 11.5, pitch: 0.72, sink: 0.5 }, pace = 0.07) { this.mapMode = false; this.drift = pace; this.to = full(s); this.ahead = new THREE.Vector3(0, 60, 0); this.recenter(); }
+  cruise(s: Shot = { view: 11.5, pitch: 0.72, sink: 0.5 }, pace = 0.07) { this.mapMode = false; this.drift = pace; this.since = this.t; this.to = full(s); this.ahead = new THREE.Vector3(0, 60, 0); this.recenter(); }
   every(f: (dt: number) => void) { this.jobs.add(f); return () => this.jobs.delete(f); }
   tween(sec: number, f: (t: number) => void) { return new Promise<void>((ok) => { let t = 0; const off = this.every((dt) => { t = Math.min(1, t + (dt * this.speed) / sec); f(t); if (t >= 1) { off(); ok(); } }); }); }
   wait(sec: number) { return this.tween(sec, () => {}); }
@@ -67,7 +76,7 @@ export class Stage {
     // slow device: lower the resolution step by step, never the frame rate
     if (raw < 0.5) { this.slow = damp(this.slow, raw > 0.027 ? 1 : 0, 0.5, dt); if (this.slow > 0.85 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.25); this.renderer.setPixelRatio(this.ratio); this.slow = 0; } else if (this.slow > 0.85 && this.skip < 4) { this.skip++; this.slow = 0; } }
     if (!(this.tick++ % this.skip)) this.renderer.shadowMap.needsUpdate = true;
-    for (const f of [...this.jobs]) f(dt); this.place(dt); this.land.update(dt, this); if (!this.hidden()) this.renderer.render(this.scene, this.camera);
+    for (const f of [...this.jobs]) f(dt); if (this.stand) { this.stand.update(dt, innerWidth, innerHeight); if (!this.hidden()) this.renderer.render(this.stand.scene, this.stand.camera); return; } this.place(dt); if (this.globe?.visible) this.globe.quaternion.copy(this.camera.quaternion); this.land.update(dt, this); if (!this.hidden()) this.renderer.render(this.scene, this.camera);
   }
   /** nothing is drawn while a full page covers the window */
   hidden: () => boolean = () => false;
@@ -76,7 +85,7 @@ export class Stage {
   private turn = 0;
   private place(dt: number) {
     const b = this.box, n = this.now, l = this.look, fast = Math.sqrt(this.speed), e0 = glide(this.age / 2.1), e1 = glide((this.age += dt * fast) / 2.1), k = this.first ? 1 : Math.max(1 - Math.exp(-2.6 * fast * dt), e0 < 0.995 ? (e1 - e0) / (1 - e0) : 0), k2 = this.first ? 1 : 1 - Math.exp(-6 * dt); this.first = false; const u = this.u, f = this.f;
-    if (this.drift) { const a = this.t * this.drift + 2.2, y = 0.34 + Math.sin(a * 0.8) * 0.16; this.target = new THREE.Vector3(Math.cos(a) * Math.cos(y), Math.sin(y), Math.sin(a) * Math.cos(y)).multiplyScalar(R); }
+    if (this.drift) { const a = (this.t - this.since) * this.drift - 0.75, y = 0.34 + Math.sin(a * 0.8) * 0.16; this.target = new THREE.Vector3(Math.cos(a) * Math.cos(y), Math.sin(y), Math.sin(a) * Math.cos(y)).multiplyScalar(R); }
     if (this.resetting) { l.x -= l.x * k; l.y -= l.y * k; l.zoom += (1 - l.zoom) * k; if (Math.abs(l.x) + Math.abs(l.y) + Math.abs(l.zoom - 1) < 0.004) this.resetting = false; }
     const goal = (typeof this.target === "function" ? this.target() : this.target).clone(), h = goal.length() - R; goal.normalize(); const right = new THREE.Vector3().crossVectors(f, u).normalize(); if (l.x || l.y) goal.applyAxisAngle(u, 0).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(right, -l.y)).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(f, l.x)).normalize();
     // the direction travels along with the point, then turns toward the way ahead
@@ -87,7 +96,7 @@ export class Stage {
     const d = (n.view * this.focal) / this.pr, W = innerWidth, H = innerHeight, c = this.camera; this.focus.copy(u).multiplyScalar((R + this.high + 0.35) * (1 - n.sink)); c.position.copy(this.focus).addScaledVector(u, Math.sin(n.pitch) * d).addScaledVector(f, -Math.cos(n.pitch) * d); const low = R + 0.9, len = c.position.length(); if (len < low) c.position.multiplyScalar(low / len); c.up.copy(n.pitch > 1.2 ? f : u); c.near = Math.max(0.2, d * 0.06); c.far = 500; c.lookAt(this.focus); c.setViewOffset(W, H, W / 2 - this.cx, H / 2 - this.cy, W, H); c.updateMatrixWorld(); this.fog.density = 0.1 / d;
     const x = new THREE.Vector3().crossVectors(u, f); this.sky.position.copy(c.position); this.sky.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, u, f)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -this.turn + this.t * 0.004));
     const e = Math.max(7, Math.min(20, n.view * 1.9)), s = this.sun.shadow.camera, at = u.clone().multiplyScalar(R * (1 - n.sink * 0.6)); if (Math.abs(s.right - e) > e * 0.06) { s.left = s.bottom = -e; s.right = s.top = e; s.updateProjectionMatrix(); }
-    this.sun.target.position.copy(at); this.sun.position.copy(at).addScaledVector(u, 30).addScaledVector(x, 19).addScaledVector(f, -9); this.sun.target.updateMatrixWorld();
+    this.sun.target.position.copy(at); this.sun.position.copy(at).addScaledVector(u, 30).addScaledVector(x, 19 + Math.sin(this.t * 0.035) * 6).addScaledVector(f, -9 + Math.cos(this.t * 0.027) * 4); this.sun.target.updateMatrixWorld();
   }
   get dist() { return this.camera.position.distanceTo(this.focus); }
   /** Screen position of a point, in pixels */

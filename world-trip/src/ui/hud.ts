@@ -1,6 +1,6 @@
 import { AIRPORTS, BOARD, leadsTo, linksAt, NEXT, PATHS, placeId, SEAPORTS, walk } from "../core/board.ts";
 import { canPhoto, EXTRA, exits, JUMP_COST, PHOTO_COST, ROUNDS, standing, targets } from "../core/game.ts";
-import { CAT, miniOf } from "../core/mini.ts";
+import { miniOf } from "../core/mini.ts";
 import type { Action, Card, GameState, Mode, Player } from "../core/types.ts";
 import { isVehicle, VEHICLE } from "../core/vehicles.ts";
 import { photoOf, SOUVENIRS, THEMES } from "../core/world.ts";
@@ -9,7 +9,7 @@ import { L } from "../mini/engines.ts";
 import { minis } from "../store.ts";
 import { flagImg, hasFlag } from "../view/flags.ts";
 import { flatMap } from "../view/land.ts";
-import { BRANCH, KIND, type Glyph } from "../view/look.ts";
+import { BRANCH, KIND } from "../view/look.ts";
 import { CHARA } from "../view/travelers.ts";
 import { sfx, soundOn, toggle } from "../audio.ts";
 import type { Look } from "../avatar.ts";
@@ -17,6 +17,8 @@ import { CARD_ICON, cardBack, cardFace, cardName, cardPic, cardStyle } from "./c
 import { h, ic, icon, type Child } from "./dom.ts";
 import { chip, help } from "./guide.ts";
 import { miniList } from "./minigame.ts";
+import { flipBook } from "./book.ts";
+import { prop } from "./prop.ts";
 import { btn, modal, sheet } from "./modal.ts";
 import { lookOf, nameOf, placeName, turnOf } from "./names.ts";
 import { dailySheet, passportSheet } from "./panels.ts";
@@ -28,7 +30,8 @@ export interface Pictures { faces: string[]; sight: (key: string) => string; goo
 /** What the buttons can ask the 3D view to do */
 export interface Wish { hurry: () => void; ends: (n: number[] | null) => void; ride: (mode: Mode, to: string[] | null) => void; look: (key: string | number | null) => void; map: (on: boolean) => void; speed: () => boolean; quit: () => void }
 type Send = (a: Action) => void;
-export const EMOJI = ["👏", "😂", "😱", "😭", "🔥", "🙏"];
+/** Reactions are little models: what they show, and how they are read out */
+export const REACT: [string, string][] = [["clap", "Bravo!"], ["laugh", "Haha!"], ["shock", "Oh no!"], ["cry", "Sniff…"], ["fire", "On fire!"], ["please", "Please!"]];
 const tint = (p: Player) => CHARA[p.chara].color;
 /** What a souvenir photo shows */
 export const souvenirName = (id: string) => { const q = photoOf(id); return t(SOUVENIRS[q.key][q.theme]); };
@@ -119,11 +122,15 @@ export class Hud {
       this.set("offer port", this.bubble(t(air ? "Take a plane?" : "Take a ship?"), t("Jump to another port for {n} coins, or stay here.", { n: JUMP_COST }), chip("coin", "−" + JUMP_COST, "pay")), list, h("div", { class: "act" }, btn("second", () => send({ type: "jump", to: null }), [t("Stay here")]), main)); draw(); this.wish.ride(L0[0].mode, L0.map((l) => l.to)); });
   }
   shop(s: GameState, send: Send) {
-    this.show(() => { const p = s.players[s.turn]; this.set("offer shop", this.bubble(t("Buy 1 vehicle card?"), null, chip("coin", String(p.coins), "gold")), h("div", { class: "goods" }, ...s.goods.map((g, i) => { const V = VEHICLE[g]; return btn("answer it", () => send({ type: "buy", i }), [cardPic(g), h("span", { class: "l" }, h("b", {}, t(V.name)), h("small", {}, t(V.note))), chip("coin", "−" + V.price, V.price > p.coins ? "bad" : "pay")], { "aria-disabled": V.price > p.coins ? "true" : undefined, disabled: V.price > p.coins, "data-good": g }); })), h("div", { class: "act" }, btn("second", () => send({ type: "buy", i: null }), [t("Buy nothing")]))); });
+    const p = s.players[s.turn]; this.wares("offer shop", t("Buy 1 vehicle card?"), t("Tap a card to see what it does."), s.goods.map((g) => { const V = VEHICLE[g], no = V.price > p.coins; return { pic: h("i", { class: "k3", style: cardFace(g) }), name: t(V.name), note: t(V.note), tag: chip("coin", String(V.price), no ? "bad" : "pay"), off: no, more: { "data-good": g } }; }), (i) => t("Buy for {n}", { n: VEHICLE[s.goods[i]].price }), (i) => send({ type: "buy", i }), chip("coin", String(p.coins), "gold"), btn("second", () => send({ type: "buy", i: null }), [t("Buy nothing")]));
   }
   /** From round 8 on, last place picks the mini-game */
   pick(s: GameState, send: Send) {
-    this.show(() => { const p = s.players[s.turn]; this.set("offer pick", this.bubble(t("Pick the mini-game"), t("Last place chooses: {n}", { n: nameOf(p) })), h("div", { class: "goods" }, ...s.offer.map((id, i) => { const g = miniOf(id); return btn("answer it", () => send({ type: "pick", i }), [h("i", { class: "g" }, ic("game")), h("span", { class: "l" }, h("b", {}, L(g.name)), h("small", {}, L(CAT[g.cat])))], { "data-mini": id }); }))); });
+    const p = s.players[s.turn], P: Record<string, string> = { reflex: "bolt", memory: "brain", quiz: "ask", luck: "die5", social: "talk", drawing: "pencil", timing: "clock" }; this.wares("offer pick", t("Pick the mini-game"), t("Last place chooses: {n}", { n: nameOf(p) }), s.offer.map((id) => { const g = miniOf(id); return { pic: prop(P[g.cat]), name: L(g.name), note: L(g.rule), tag: null, off: false, more: { "data-mini": id } }; }), () => t("Play this one"), (i) => send({ type: "pick", i }), null, null);
+  }
+  /** Three things side by side: the first tap shows what one does, the second tap (or the button) takes it */
+  private wares(cls: string, title: string, hint: string, W: { pic: HTMLElement; name: string; note: string; tag: HTMLElement | null; off: boolean; more: Record<string, unknown> }[], label: (i: number) => string, take: (i: number) => void, right: HTMLElement | null, no: HTMLElement | null) {
+    this.show(() => { let sel = -1; const top = h("div", { class: "top" }), main = btn("main", () => take(sel), []), B = W.map((w, i) => btn("answer ware" + (w.off ? " poor" : ""), () => { if (sel === i && !w.off) { take(i); return; } sel = i; sfx.lift(); draw(); }, [w.pic, h("b", {}, w.name), w.tag], w.more)), draw = () => { B.forEach((b, i) => b.setAttribute("aria-pressed", String(i === sel))); top.replaceChildren(this.bubble(sel < 0 ? title : W[sel].name, sel < 0 ? hint : W[sel].off ? t("Not enough coins.") + " " + W[sel].note : W[sel].note, right)); main.hidden = sel < 0 || W[sel].off; if (sel >= 0) main.replaceChildren(label(sel)); }; draw(); this.set(cls, top, h("div", { class: "goods three" }, ...B), h("div", { class: "act" }, no, main)); });
   }
   /** One button per road. The dots on the globe, the button on the next space and the one in the list have the same color. */
   fork(s: GameState, send: Send) {
@@ -146,11 +153,11 @@ export class Hud {
   /* ---- album, menu ---- */
   private album(who: number) {
     this.root.querySelector(".modal")?.remove(); const v = this.shown[who], p = this.players[who], n = v.photos.length, m = modal(this.root, t("Photo album"), "album", h("header", {}, h("h2", {}, t("Photo album")), btn("back", () => m.remove(), [icon.close()], { "aria-label": t("Close album"), "data-close": true })), h("div", { class: "tabs" }, ...this.players.map((q) => btn("tab face", () => this.album(q.id), [this.img(q.id), h("b", {}, nameOf(q)), h("small", {}, ic("camera"), String(this.shown[q.id].photos.length))], { style: `--m:${tint(q)}`, "aria-pressed": String(q.id === who) }))),
-      n ? h("div", { class: "pics" }, ...v.photos.map((k) => { const q = photoOf(k); return h("figure", {}, h("img", { src: this.pic.snap(p.chara, k, lookOf(p)), alt: t("{name} at {place}", { name: nameOf(p), place: placeName(q.key) }) }), h("figcaption", {}, h("b", {}, placeName(q.key)), h("small", {}, souvenirName(k)))); })) : h("p", { class: "note" }, t("No photos yet. Stop at a hot spot and take one for {n} coins.", { n: PHOTO_COST })));
+      n ? flipBook(v.photos.map((k) => () => { const q = photoOf(k); return h("figure", { class: "shot" }, h("img", { src: this.pic.snap(p.chara, k, lookOf(p)), alt: t("{name} at {place}", { name: nameOf(p), place: placeName(q.key) }) }), h("figcaption", {}, h("b", {}, placeName(q.key)), h("small", {}, souvenirName(k)))); }), n - 1) : h("p", { class: "nophoto" }, prop("camera"), t("No photos yet. Stop at a hot spot and take one for {n} coins.", { n: PHOTO_COST })));
   }
   private menu() {
-    const snd = btn("item", () => { snd.lastChild!.textContent = t(toggle() ? "On" : "Off"); }, [t("Sound"), h("em", {}, t(soundOn() ? "On" : "Off"))]), mg = btn("item", () => { minis.setAuto(!minis.auto()); mg.lastChild!.textContent = t(minis.auto() ? "Auto" : "Play"); }, [t("Mini-games"), h("em", {}, t(minis.auto() ? "Auto" : "Play"))]), link = (id: string, name: string, g: Glyph, f: () => void) => btn("cell", () => { m.remove(); f(); }, [ic(g), t(name)], { "data-link": id }); const sp = btn("item", () => { this.fast = this.wish.speed(); sp.lastChild!.textContent = this.fast ? "×2" : "×1"; }, [t("Speed"), h("em", {}, this.fast ? "×2" : "×1")]);
-    const m = modal(this.root, t("Menu"), "menu", h("h2", {}, t("Menu")), h("div", { class: "cells" }, link("map", "Map", "chart", () => this.map(true)), link("ranks", "Standings", "ranks", () => this.ranks()), link("album", "Album", "camera", () => this.album(this.focus())), link("passport", "Passport", "pass", () => passportSheet(this.root, this.pic.sight)), link("daily", "Today's discovery", "star", () => dailySheet(this.root, this.pic.sight)), link("react", "React", "smile", () => this.reactions()), link("minis", "All mini-games", "game", () => miniList(this.root, this.seat(this.me))), link("help", "How to play", "chance", () => help(this.root))), btn("main", () => m.remove(), [t("Keep playing")], { "data-close": true }), h("details", {}, h("summary", {}, t("Settings")), snd, sp, mg), btn("item leave", () => { m.remove(); const q = modal(this.root, t("Leave the game"), "", h("h2", {}, t("Go back to the title?")), h("p", {}, t("This trip is saved on this device. You can continue it from the title.")), h("div", { class: "row" }, btn("second", () => q.remove(), [t("Keep playing")], { "data-close": true }), btn("main", () => this.wish.quit(), [t("To the title")]))); }, [t("Leave the game")]));
+    const snd = btn("item", () => { snd.lastChild!.textContent = t(toggle() ? "On" : "Off"); }, [t("Sound"), h("em", {}, t(soundOn() ? "On" : "Off"))]), mg = btn("item", () => { minis.setAuto(!minis.auto()); mg.lastChild!.textContent = t(minis.auto() ? "Auto" : "Play"); }, [t("Mini-games"), h("em", {}, t(minis.auto() ? "Auto" : "Play"))]), link = (id: string, name: string, g: string, f: () => void) => btn("cell", () => { m.remove(); f(); }, [prop(g), h("span", {}, t(name))], { "data-link": id }); const sp = btn("item", () => { this.fast = this.wish.speed(); sp.lastChild!.textContent = this.fast ? "×2" : "×1"; }, [t("Speed"), h("em", {}, this.fast ? "×2" : "×1")]);
+    const m = modal(this.root, t("Menu"), "menu", h("h2", {}, t("Menu")), h("div", { class: "cells" }, link("map", "Map", "globe", () => this.map(true)), link("ranks", "Standings", "podium", () => this.ranks()), link("album", "Album", "album", () => this.album(this.focus())), link("passport", "Passport", "passport", () => passportSheet(this.root, this.pic.sight)), link("daily", "Today's discovery", "star", () => dailySheet(this.root, this.pic.sight)), link("react", "React", "laugh", () => this.reactions()), link("minis", "All mini-games", "die5", () => miniList(this.root, this.seat(this.me))), link("help", "How to play", "ask", () => help(this.root))), btn("main", () => m.remove(), [t("Keep playing")], { "data-close": true }), h("details", {}, h("summary", {}, t("Settings")), snd, sp, mg), btn("item leave", () => { m.remove(); const q = modal(this.root, t("Leave the game"), "", h("h2", {}, t("Go back to the title?")), h("p", {}, t("This trip is saved on this device. You can continue it from the title.")), h("div", { class: "row" }, btn("second", () => q.remove(), [t("Keep playing")], { "data-close": true }), btn("main", () => this.wish.quit(), [t("To the title")]))); }, [t("Leave the game")]));
   }
   seat(p: number) { return { name: nameOf(this.players[p]), face: this.face(p), color: tint(this.players[p]) }; }
 
@@ -162,8 +169,8 @@ export class Hud {
   }
 
   /* ---- reactions ---- */
-  private reactions() { const m = modal(this.root, t("Send a reaction"), "", h("h2", {}, t("Send a reaction")), h("p", {}, this.players.some((q) => q.kind === "cpu") ? t("Just for fun. The computer travelers react too.") : t("Just for fun.")), h("div", { class: "emoji" }, ...EMOJI.map((e) => btn("", () => { m.remove(); this.react(this.me, e); const C = this.players.filter((p) => p.kind === "cpu"); if (C.length) setTimeout(() => this.react(C[Math.floor(Math.random() * C.length)].id, EMOJI[Math.floor(Math.random() * EMOJI.length)]), 700); }, [e], { "aria-label": e }))), btn("link", () => m.remove(), [t("Close")], { "data-close": true })); }
-  react(p: number, e: string) { const c = this.cards[p]; if (!c?.isConnected) return; c.querySelector(".bub")?.remove(); const b = h("span", { class: "bub", role: "status", "aria-label": `${nameOf(this.players[p])}: ${e}` }, e); c.append(b); setTimeout(() => b.remove(), 2400); }
+  private reactions() { const m = modal(this.root, t("Send a reaction"), "", h("h2", {}, t("Send a reaction")), h("p", {}, this.players.some((q) => q.kind === "cpu") ? t("Just for fun. The computer travelers react too.") : t("Just for fun.")), h("div", { class: "emoji" }, ...REACT.map(([e, name]) => btn("", () => { m.remove(); this.react(this.me, e); const C = this.players.filter((p) => p.kind === "cpu"); if (C.length) setTimeout(() => this.react(C[Math.floor(Math.random() * C.length)].id, REACT[Math.floor(Math.random() * REACT.length)][0]), 700); }, [prop(e), t(name)]))), btn("link", () => m.remove(), [t("Close")], { "data-close": true })); }
+  react(p: number, e: string) { const c = this.cards[p]; if (!c?.isConnected) return; c.querySelector(".bub")?.remove(); const b = h("span", { class: "bub", role: "status", "aria-label": `${nameOf(this.players[p])}: ${t(REACT.find((x) => x[0] === e)?.[1] ?? e)}` }, prop(e)); c.append(b); setTimeout(() => b.remove(), 2400); }
 
   photoPic(p: number, id: string) { return h("div", { class: "print" }, h("img", { class: "polaroid", src: this.pic.snap(this.players[p].chara, id, lookOf(this.players[p])), alt: souvenirName(id) }), h("span", {}, flagImg(photoOf(id).key), souvenirName(id))); }
   sightPic(k: string) { return h("img", { class: "sight", src: this.pic.sight(k), alt: "" }); }

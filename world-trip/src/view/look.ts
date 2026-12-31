@@ -67,6 +67,8 @@ const versus = (g: CanvasRenderingContext2D, y: number, px: number) => { g.textA
 /** The top of a space: its icon on its own colour, with a white rim, to be read from far away */
 export function drawStep(kind: SpaceKind, size = 128, c = document.createElement("canvas")) {
   c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind]; g.scale(size / 256, size / 256); g.fillStyle = "#F7F3EA"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 106, 0, 7); g.fill();
+  // pressed into the disc: a dark upper edge, a bright lower one, a soft light on top
+  for (const [w, s, a, b] of [[9, "rgba(40,20,10,.34)", Math.PI * 0.95, Math.PI * 2.05], [7, "rgba(255,255,255,.55)", 0.05, Math.PI * 0.95]] as [number, string, number, number][]) { g.lineWidth = w; g.strokeStyle = s; g.beginPath(); g.arc(128, 128, 103, a, b); g.stroke(); } const lit = g.createRadialGradient(92, 82, 6, 110, 110, 120); lit.addColorStop(0, "rgba(255,255,255,.34)"); lit.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = lit; g.beginPath(); g.arc(128, 128, 100, 0, 7); g.fill(); if (kind !== "duel") { g.save(); g.translate(130, 135); g.scale(7.2, 7.2); g.translate(-12, -12); g.fillStyle = "rgba(30,20,10,.3)"; g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); g.restore(); }
   g.fillStyle = k.ink; if (kind === "duel") { versus(g, 134, 82); return c; } g.translate(128, 128); g.scale(7.2, 7.2); g.translate(-12, -12); g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); return c;
 }
 

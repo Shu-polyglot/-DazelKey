@@ -1,0 +1,10 @@
+import { sfx } from "../audio.ts";
+import { t } from "../i18n.ts";
+import { h, icon } from "./dom.ts";
+
+/** Pages that really turn: tap the arrows, or swipe. Only the page that is seen and the one that turns exist. */
+export function flipBook(pages: (() => HTMLElement)[], at = 0, seen: (i: number) => void = () => {}) {
+  const leaf = h("div", { class: "leaf" }), n = h("b", { class: "pg", "aria-live": "polite" }), go = (d: number) => { const j = i + d; if (j < 0 || j >= pages.length || busy) return; busy = true; sfx.flip(); const old = leaf.firstElementChild as HTMLElement, neu = h("div", { class: "page3" }, pages[j]()); i = j; seen(i); (d > 0 ? leaf.prepend(neu) : leaf.append(neu)); const turning = d > 0 ? old : neu, A = d > 0 ? ["rotateY(0deg)", "rotateY(-172deg)"] : ["rotateY(-172deg)", "rotateY(0deg)"]; turning.classList.add("turning"); const a = turning.animate([{ transform: A[0], filter: "brightness(1)" }, { filter: "brightness(.82)", offset: 0.5 }, { transform: A[1], filter: "brightness(1)" }], { duration: matchMedia("(prefers-reduced-motion:reduce)").matches ? 1 : 620, easing: "cubic-bezier(.45,.05,.3,1)" }); a.onfinish = () => { old.remove(); turning.classList.remove("turning"); busy = false; }; label(); };
+  let i = Math.min(at, pages.length - 1), busy = false, x0 = 0; const prev = h("button", { type: "button", class: "turnb", "aria-label": t("Previous page"), onclick: () => go(-1) }, icon.arrow(-90)) as HTMLButtonElement, next = h("button", { type: "button", class: "turnb", "aria-label": t("Next page"), onclick: () => go(1) }, icon.arrow(90)) as HTMLButtonElement, label = () => { n.textContent = `${i + 1} / ${pages.length}`; prev.disabled = i === 0; next.disabled = i === pages.length - 1; };
+  leaf.append(h("div", { class: "page3" }, pages[i]())); leaf.addEventListener("pointerdown", (e) => (x0 = e.clientX)); leaf.addEventListener("pointerup", (e) => { const d = e.clientX - x0; if (Math.abs(d) > 34) go(d < 0 ? 1 : -1); }); label(); return h("div", { class: "leaves" + (pages.length < 2 ? " single" : "") }, prev, leaf, next, n);
+}
