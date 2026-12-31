@@ -1,3 +1,4 @@
+import { flagImg } from "../view/flags.ts";
 import { sfx } from "../audio.ts";
 import { SOURCES } from "../core/game.ts";
 import type { GameEvent, GameState, Source } from "../core/types.ts";
@@ -8,6 +9,7 @@ import type { Glyph } from "../view/look.ts";
 import { CHARA } from "../view/travelers.ts";
 import { h, ic } from "./dom.ts";
 import { flipBook } from "./book.ts";
+import { photoCard } from "./photocard.ts";
 import { souvenirName } from "./hud.ts";
 import { btn, sheet } from "./modal.ts";
 import { lookOf, nameOf, placeName } from "./names.ts";
@@ -28,6 +30,6 @@ export function endScreen(root: HTMLElement, s: GameState, e: Extract<GameEvent,
   const say: Tok[] = e.ranks[me.id] === 1 ? ["#passport", `${stamps}/${PLACES.length}`, o.news ? "+" + o.news : null] : [medal(1), "−" + (behind > 0 ? behind : top.coins - me.coins), behind > 0 ? "@camera" : "@coin"];
   const receipt = () => sheet(root, t("Where the coins came from"), "receipt", (b) => b.append(h("table", { class: "ledger", "data-table": "coins" }, heads(P.map((p) => ({ face: o.face(p.id), name: nameOf(p), color: CHARA[p.chara].color })))(t("Reward")), h("tbody", {}, ...used.map((k) => h("tr", { "data-row": k }, h("th", { scope: "row" }, ic(SICON[k]), h("span", {}, t(SOURCE[k]))), ...P.map((p) => h("td", { class: p.ledger[k] < 0 ? "neg" : "" }, sign(p.ledger[k])))))), h("tfoot", {}, h("tr", {}, h("th", { scope: "row", "aria-label": t("Coins in total") }, ic("coin"), "="), ...P.map((p) => h("td", {}, String(used.reduce((n, k) => n + p.ledger[k], 0)))))))));
   const book = h("div", { class: "endbook" }), tabs = h("div", { class: "faces", role: "group", "aria-label": t("Photo album") }, ...P.map((p) => btn("fc", () => { who = p.id; draw(); }, [h("img", { src: o.face(p.id), alt: nameOf(p) })], { style: `--c:${CHARA[p.chara].color}`, "data-seat": p.id })));
-  const draw = () => { const p = s.players[who], n = p.photos.length; tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.seat === String(who)))); book.replaceChildren(n ? flipBook(p.photos.map((k, i) => () => h("figure", { class: "shot" }, h("img", { src: o.snap(p.id, k), alt: souvenirName(k) }), h("figcaption", {}, h("b", {}, placeName(photoOf(k).key)), e.early && who === e.ranking[0] && i === n - 1 && p.photos.at(-2) === k ? h("em", { "aria-label": t("Bonus photo") }, "×2") : null)))) : h("p", { class: "nophoto" }, pict(t("No photos this time"), "#camera", "0"))); };
+  const draw = () => { const p = s.players[who], n = p.photos.length; tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.seat === String(who)))); book.replaceChildren(n ? flipBook(p.photos.map((k, i) => () => h("figure", { class: "shot ph" }, photoCard({ src: o.snap(p.id, k), alt: souvenirName(k), label: [flagImg(photoOf(k).key), placeName(photoOf(k).key)], chip: e.early && who === e.ranking[0] && i === n - 1 && p.photos.at(-2) === k ? h("em", { "aria-label": t("Bonus photo") }, "×2") : null, cls: "leafcard" })))) : h("p", { class: "nophoto" }, pict(t("No photos this time"), "#camera", "0"))); };
   const leave = (f: () => void) => () => { sfx.tap(); m.remove(); f(); }, m = h("section", { class: "end", role: "dialog", "aria-label": t("Results") }, h("p", { class: "sr", role: "status" }, P.map((p) => `${nth(e.ranks[p.id])} ${nameOf(p)}: ${num(p.photos.length, "photo")}, ${num(p.coins, "coin")}`).join(". ")), h("div", { class: "desk" }, tabs, book, h("p", { class: "newstamp" }, pict(`${gap} ${t("Passport")} ${stamps}/${PLACES.length}`, ...say)), h("div", { class: "row" }, btn("second", receipt, [prop("coin"), t("Receipt")], { "data-link": "receipt" }), btn("second", leave(o.title), [ic("home"), t("Title")], { "aria-label": t("To the title") })), btn("main", leave(o.again), [ic("turn"), t("Again")], { "aria-label": t("Rematch, same setup") }))); draw(); root.append(m); return m;
 }

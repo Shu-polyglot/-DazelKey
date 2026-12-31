@@ -8,9 +8,10 @@ import { shoot, still } from "./studio.ts";
 import { limbs, makeTraveler } from "./travelers.ts";
 
 const PRINT = ["#70c1ca", "#F6DFA8", "#83c8d0", "#F3C7AE"];
-const PLATE = new Map<string, HTMLImageElement>(), URLS = import.meta.glob("../art/p-*.webp", { eager: true, import: "default", query: "?url" }) as Record<string, string>;
-/** The places of the photos were rendered with real light in Blender (art/scenes.py). Loaded while the title is on screen. */
-export const loadPlates = () => Promise.all(Object.entries(URLS).map(([k, src]) => new Promise<void>((ok) => { const i = new Image(); i.onload = () => { PLATE.set(k.slice(k.indexOf("p-") + 2, -5), i); ok(); }; i.onerror = () => ok(); i.src = src; })));
+import { loadPhoto } from "../photos.ts";
+const REAL = new Set<string>(), PLATE = new Map<string, HTMLImageElement>(), URLS = import.meta.glob("../art/p-*.webp", { eager: true, import: "default", query: "?url" }) as Record<string, string>;
+/** A photograph of every place; if one is missing, the picture rendered in Blender (art/scenes.py) stands in. Loaded while the title is on screen. */
+export const loadPlates = () => Promise.all(Object.entries(URLS).map(([k, src]) => (async () => { const id = k.slice(k.indexOf("p-") + 2, -5), im = await loadPhoto(id); if (im) { REAL.add(id); PLATE.set(id, im); return; } await new Promise<void>((ok) => { const i = new Image(); i.onload = () => { PLATE.set(id, i); ok(); }; i.onerror = () => ok(); i.src = src; }); })()));
 export const hasPlate = (id: string) => PLATE.has(photoOf(id).key);
 /** A souvenir: the place, something to buy or to taste, and the traveler who poses (or nobody, on the postcard) */
 export function souvenir(chara: number | null, id: string, look?: Look) {
@@ -18,9 +19,16 @@ export function souvenir(chara: number | null, id: string, look?: Look) {
   if (chara !== null) { const t = makeTraveler(chara, look); t.position.set(-side * 0.42, -0.12, 1.35); t.scale.setScalar(1.02); t.rotation.y = side * 0.2; mix(limbs(t), `pose${theme as 0 | 1 | 2}`, 0.999); feet.push([-side * 0.42, 0.3]); G.push(t); if (!theme) { const k = new Kit(), c = ["#e25346", "#35a2ae", "#FFB52E"][n % 3]; k.box(0.2, 0.22, 0.1, c).box(0.2, 0.03, 0.102, "#FFFCF2", 0, 0.12, 0).add(new THREE.TorusGeometry(0.06, 0.012, 6, 16, Math.PI), "#8B6248", 0, 0.22, 0); const b = k.mesh(true); b.position.set(-side * 0.42 - 0.38, 0.05, 1.5); G.push(b); } }
   if (theme !== 1) { const q = theme ? meal(n) : wares(n), x = side * (chara === null ? 0.0 : 0.42); q.position.set(x, -0.12, 1.25); q.scale.setScalar(chara === null ? 1.45 : 1); feet.push([x, 0.46 * q.scale.x]); G.push(q); }
   if (!plate) { const l = landmark(P.toy); l.rotation.y = -side * 0.18; l.position.set(side * 0.24, 0, -0.35); return shoot([l, ...G], { w: 256, y: 0.72, size: 2.0, tip: 0.12, lens: 20, sky: PRINT[(n + theme) % 4] }); }
+  if (REAL.has(key)) return collage(plate, G);
   const N = 320, c = document.createElement("canvas"); c.width = c.height = N; const g = c.getContext("2d")!; if (side > 0 && theme !== 1) { g.translate(N, 0); g.scale(-1, 1); } const z = [1.12, 1, 1.05][theme]; g.drawImage(plate, (-(z - 1) * N) / 2, -(z - 1) * N * 0.4, N * z, N * z); g.setTransform(1, 0, 0, 1, 0, 0);
   const px = N / 1.63; for (const [x, r] of feet) { const X = N / 2 + x * px, Y = N * 0.86, q = g.createRadialGradient(0, 0, 0, 0, 0, r * px); q.addColorStop(0, "rgba(16,40,60,.55)"); q.addColorStop(1, "rgba(16,40,60,0)"); g.save(); g.translate(X + 5, Y); g.scale(1, 0.24); g.fillStyle = q; g.fillRect(-N, -N, N * 2, N * 2); g.restore(); }
   if (G.length) g.drawImage(still(G, { w: N, y: 0.45, size: 2.1, tip: 0.1, lens: 20 }), 0, 0); return c.toDataURL("image/jpeg", 0.86);
+}
+/** The traveler, cut out with a white edge and stuck on the photograph of the place, a little crooked like in a scrapbook */
+function collage(im: HTMLImageElement, G: THREE.Object3D[]) {
+  const W = 300, H = 420, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d")!; g.drawImage(im, 0, 0, W, H); if (!G.length) return c.toDataURL("image/jpeg", 0.86);
+  const N = 330, f = still(G, { w: N, y: 0.45, size: 2.1, tip: 0.1, lens: 20 }), s = document.createElement("canvas"); s.width = s.height = N; const q = s.getContext("2d")!; for (let i = 0; i < 16; i++) q.drawImage(f, Math.cos((i / 16) * 6.283) * 5, Math.sin((i / 16) * 6.283) * 5); q.globalCompositeOperation = "source-in"; q.fillStyle = "#fffdf6"; q.fillRect(0, 0, N, N);
+  g.translate(W / 2, H - 172); g.rotate(-0.03); g.shadowColor = "rgba(8,24,40,.5)"; g.shadowBlur = 12; g.shadowOffsetX = 5; g.shadowOffsetY = 8; g.drawImage(s, -N / 2, -N / 2); g.shadowColor = "transparent"; g.drawImage(f, -N / 2, -N / 2); return c.toDataURL("image/jpeg", 0.86);
 }
 /** What is sold and eaten in the twelve countries, one small toy for each */
 const SHOP: ((k: Kit) => void)[] = [
