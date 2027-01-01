@@ -1,0 +1,51 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-display: 'Titan One', 'Arial Rounded MT Bold', sans-serif;
+  --font-sans: 'Nunito Variable', sans-serif;
+  --color-cream: #fff6e3;
+  --color-cocoa: #7a4a2c;
+  --color-coral: #ff7f6b;
+}
+
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+canvas { touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
+
+/* Morning light: butter yellow below, clear mint sky above, soft rays behind the globe. */
+.sunroom {
+  background:
+    radial-gradient(circle at 50% 46%, rgb(255 253 240 / 0.95) 0, rgb(255 250 225 / 0.45) 34%, transparent 62%),
+    repeating-conic-gradient(from 4deg at 50% 46%, rgb(255 255 255 / 0.2) 0 9deg, transparent 9deg 18deg),
+    linear-gradient(#a5e3e0 0%, #d3f0dc 42%, #ffedc0 78%, #ffdfa6 100%);
+}
+.title {
+  font-family: var(--font-display);
+  color: #ff7f6b;
+  letter-spacing: 0.01em;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 9px #fffaf0;
+  filter: drop-shadow(0 4px 0 #e6b877);
+}
+.toy-button {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 5px 0 var(--edge), 0 9px 14px rgb(122 74 44 / 0.22);
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.toy-button:hover { transform: translateY(-2px); box-shadow: 0 7px 0 var(--edge), 0 12px 16px rgb(122 74 44 / 0.22); }
+.toy-button:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--edge); }
+.toy-button:focus-visible { outline: 4px solid #2168ab; outline-offset: 3px; }
+.name-plate {
+  display: block;
+  padding: 1px 9px 2px;
+  border-radius: 99px;
+  background: #fffaf0;
+  color: #7a4a2c;
+  font: 800 12px/1.45 var(--font-sans);
+  white-space: nowrap;
+  box-shadow: 0 2px 0 #e3c290;
+}
+.name-plate.is-active { background: #ff7f6b; color: #fff; box-shadow: 0 2px 0 #c9503f; }
+@media (max-width: 640px) { .name-plate { font-size: 10px; padding: 0 7px 1px; } }
