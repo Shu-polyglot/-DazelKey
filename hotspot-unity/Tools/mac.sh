@@ -4,7 +4,7 @@
 # Never signs in, never accepts terms, never touches licenses, closes no programs. Signing in to the Hub and the license are the owner's part.
 set -u; cd "$(dirname "$0")/.."
 V=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt); REV=8f082d2fe476 # the revision of 6000.3.28f1
-HUB="${HUB:-/Applications/Unity Hub.app/Contents/MacOS/Unity Hub}"; ED="${ED:-/Applications/Unity/Hub/Editor/$V}"; UNITY="${UNITY:-$ED/Unity.app/Contents/MacOS/Unity}"; WEB="${WEB:-$ED/PlaybackEngines/WebGLSupport}"
+HUB="${HUB:-/Applications/Unity Hub.app/Contents/MacOS/Unity Hub}"; CLI="${CLI:-${HUB%/MacOS/*}/Resources/unity}"; ED="${ED:-/Applications/Unity/Hub/Editor/$V}"; UNITY="${UNITY:-$ED/Unity.app/Contents/MacOS/Unity}"; WEB="${WEB:-$ED/PlaybackEngines/WebGLSupport}"
 say() { echo "[mac] $*"; }; stop() { say "STOP $*"; exit 1; }
 free() { df -g . | awk 'NR==2{print $4}'; }
 check() {
@@ -30,11 +30,11 @@ hub() { # copies Unity Hub from the newest downloaded .dmg, only when Apple and 
   [ -n "$ok" ] && [ -x "$HUB" ] || stop "Unity Hub was not installed"; say "Unity Hub installed"
 }
 install() {
-  [ -x "$HUB" ] || stop "Unity Hub is not installed"
+  [ -x "$CLI" ] || stop "Unity Hub 4 or newer is not installed (its bundled unity command is missing)"
   if [ ! -x "$UNITY" ]; then
     [ "$(free)" -ge 25 ] || stop "only $(free) GB free; 25 GB are needed (6.8 GB download, 14.6 GB installed, the rest for the build)"
-    say "installing editor $V with Web Build Support"; "$HUB" -- --headless install --version "$V" --changeset "$REV" --architecture arm64 --module webgl
-  elif [ ! -d "$WEB" ]; then say "adding Web Build Support"; "$HUB" -- --headless install-modules --version "$V" --module webgl; fi
+    say "installing editor $V with Web Build Support"; "$CLI" --non-interactive --no-color install "$V" --changeset "$REV" --architecture arm64 --module webgl
+  elif [ ! -d "$WEB" ]; then say "adding Web Build Support"; "$CLI" --non-interactive --no-color install-modules --editor-version "$V" --module webgl; fi
   [ -x "$UNITY" ] && [ -d "$WEB" ] || stop "the editor or Web Build Support is still missing"; say "editor ready"
 }
 build() {
