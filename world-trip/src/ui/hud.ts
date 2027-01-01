@@ -21,7 +21,7 @@ import { flipBook } from "./book.ts";
 import { prop } from "./prop.ts";
 import { btn, modal, sheet } from "./modal.ts";
 import { lookOf, nameOf, placeName, turnOf } from "./names.ts";
-import { dailySheet, passportSheet } from "./panels.ts";
+import { dailySheet } from "./panels.ts";
 import { does, pict } from "./pict.ts";
 import { whereIs } from "./where.ts";
 
@@ -161,7 +161,7 @@ export class Hud {
     const sw = (name: string, look: () => [Glyph, string, boolean], f: () => void) => { const b = btn("sw", () => { f(); draw(); }, []), draw = () => { const [g, s, on] = look(); b.replaceChildren(ic(g), ...(s ? [h("em", {}, s)] : [])); b.setAttribute("aria-label", `${t(name)}: ${s || t(on ? "On" : "Off")}`); b.setAttribute("aria-pressed", String(on)); }; draw(); return b; };
     const link = (id: string, name: string, g: string, f: () => void) => btn("cell", () => { m.remove(); f(); }, [prop(g), h("span", {}, t(name))], { "data-link": id });
     const m = modal(this.root, t("Menu"), "menu", h("header", {}, h("div", { class: "sws" }, sw(t("Sound"), () => [soundOn() ? "sound" : "mute", "", soundOn()], () => { toggle(); }), sw(t("Speed"), () => ["play", this.fast ? "×2" : "×1", this.fast], () => { this.fast = this.wish.speed(); }), sw(t("Mini-games"), () => ["die", t(minis.auto() ? "Auto" : "Play"), !minis.auto()], () => { minis.setAuto(!minis.auto()); })), btn("back", () => m.remove(), [icon.close()], { "aria-label": t("Keep playing"), "data-close": true })),
-      h("div", { class: "cells" }, link("map", "Map", "globe", () => this.map(true)), link("ranks", "Standings", "podium", () => this.ranks()), link("album", "Album", "album", () => this.album(this.focus())), link("passport", "Passport", "passport", () => passportSheet(this.root, this.pic.sight)), link("daily", "Today", "star", () => dailySheet(this.root, this.pic.sight)), link("react", "React", "laugh", () => this.reactions()), link("minis", "Games", "die5", () => miniList(this.root, this.seat(this.me))), link("help", "Rules", "ask", () => help(this.root)),
+      h("div", { class: "cells" }, link("map", "Map", "globe", () => this.map(true)), link("ranks", "Standings", "podium", () => this.ranks()), link("album", "Album", "album", () => this.album(this.focus())), link("daily", "Today", "star", () => dailySheet(this.root, this.pic.sight)), link("react", "React", "laugh", () => this.reactions()), link("minis", "Games", "die5", () => miniList(this.root, this.seat(this.me))), link("help", "Rules", "ask", () => help(this.root)),
         link("leave", "Leave", "g:home", () => { const q = modal(this.root, t("Leave the game"), "", h("h2", {}, t("Go back to the title?")), h("p", { class: "note" }, pict(t("This trip is saved on this device. You can continue it from the title."), "#suitcase", icon.check())), h("div", { class: "row" }, btn("second", () => q.remove(), [ic("cross"), t("Stay")], { "data-close": true }), btn("main", () => this.wish.quit(), [ic("home"), t("Leave")]))); })));
   }
   seat(p: number) { return { name: nameOf(this.players[p]), face: this.face(p), color: tint(this.players[p]) }; }

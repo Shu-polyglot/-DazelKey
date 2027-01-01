@@ -35,24 +35,13 @@ export const trip = {
   raw: () => read<GameState | null>("trip", null, (x) => { const s = x as GameState; return isObj(x) && s.v === 2 && s.phase !== "over" && isList(s.players) && s.players.length > 0 && s.players.every((p) => isObj(p) && isList(p.hand) && isList(p.photos) && isObj(p.ledger) && p.pos >= 0) && isList(s.hot) && isList(s.order) && isList(s.bag) && s.order.length === s.players.length; }),
 };
 
-export interface Visit { n: number; first: string }
 const KEYS = new Set(PLACES.map((p) => p.key));
-export const passport = () => { const v = read<Record<string, Visit>>("passport", {}, isObj); return Object.fromEntries(Object.entries(v).filter(([k, x]) => KEYS.has(k) && x && typeof x.n === "number" && typeof x.first === "string")); };
-/** true = a new stamp */
-export function visit(key: string): boolean { const v = passport(), old = v[key]; v[key] = { n: (old?.n ?? 0) + 1, first: old?.first ?? new Date().toISOString() }; write("passport", v); return !old; }
 
 /** Places whose discovery was made, with the day of the last one */
 const finds = () => read<Record<string, number>>("daily", {}, isObj);
 export const daily = () => { const day = dayNumber(new Date()), key = dailyPlace(day), f = finds(); return { key, found: f[key] === day, all: Object.keys(f).filter((k) => KEYS.has(k)) }; };
 /** true = just found. There is no streak on purpose: a day without playing changes nothing. */
 export function discover(key: string): boolean { const d = daily(); if (d.found || d.key !== key) return false; write("daily", { ...finds(), [key]: dayNumber(new Date()) }); return true; }
-
-export interface Record1 { name: string; you: boolean; chara: number; rank: number; photos: number; coins: number; rounds: number; players: number; at: string; look?: Look }
-const LIST = 50;
-interface Book { games: number; wins: number; list: Record1[] }
-export const records = (): Book => { const b = read<Partial<Book>>("photos", {}, isObj); return { games: Number(b.games) || 0, wins: Number(b.wins) || 0, list: isList(b.list) ? b.list.filter((r) => r && typeof r.photos === "number" && typeof r.coins === "number" && typeof r.name === "string" && r.chara in [0, 1, 2, 3]).map((r) => ({ ...r, look: r.look ? fromConfig(r.look) : undefined })) : [] }; };
-export function addRecords(r: Record1[]) { const b = records(); write("photos", { games: b.games + 1, wins: b.wins + (r.some((x) => x.rank === 1) ? 1 : 0), list: [...b.list, ...r].sort((x, y) => y.photos - x.photos || y.coins - x.coins).slice(0, LIST) }); }
-export const clearRecords = () => write("photos", {});
 
 /** The finished souvenir photos, as pictures. They stay on this device; the oldest go first when there are many. */
 const SHELF = 48; let shelf: [string, string][] | null = null;

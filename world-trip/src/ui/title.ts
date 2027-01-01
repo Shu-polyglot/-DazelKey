@@ -3,8 +3,7 @@ import type { PlayerSetup } from "../core/types.ts";
 import { CHARA } from "../view/travelers.ts";
 import { sfx, soundOn, toggle, unlock } from "../audio.ts";
 import { lang, t, type Lang } from "../i18n.ts";
-import { daily, passport, profile, saved, trip } from "../store.ts";
-import { PLACES } from "../core/world.ts";
+import { daily, profile, saved, trip } from "../store.ts";
 import { PRESETS, type Look } from "../avatar.ts";
 import { avatarSheet, type Shoot } from "./avatar.ts";
 import { h, ic, icon } from "./dom.ts";
@@ -14,7 +13,7 @@ import { btn } from "./modal.ts";
 import { placeName, worn } from "./names.ts";
 import { pict } from "./pict.ts";
 import { prop } from "./prop.ts";
-import { dailySheet, passportSheet, recordsSheet } from "./panels.ts";
+import { dailySheet } from "./panels.ts";
 
 export interface Desk { faces: string[]; portrait: (l: Look) => string; shoot: Shoot; dress: (who: number[], looks: (Look | undefined)[]) => void; sight: (key: string) => string; start: (p: PlayerSetup[]) => void; resume: () => void; setLang: (l: Lang) => void }
 /** The choices stay when the language changes or a trip ends */
@@ -43,6 +42,6 @@ export function titleScreen(root: HTMLElement, desk: Desk) {
       h("div", { class: "duo" }, h("p", { class: "lab", title: t("People") }, ic("person")), group(t("People"), [1, 2, 3, 4].map((n) => [n, [String(n)]] as [number, string[]]), () => pick.people, (v) => { pick.people = v; if (v > 1) pick.cpus = 0; lines(); }), h("p", { class: "lab", title: t("Computer") }, ic("robot")), cpuBox), sum,
       on ? btn("main resume", () => { unlock(); sfx.goal(); desk.resume(); }, [ic("play"), t("Continue"), h("small", {}, `${on.round}/${ROUNDS}`)], { "aria-label": `${t("Continue the trip")}. ${trip.changed() ? t("Now with {n} travelers", { n: on.players.length }) : t("Round {n}", { n: on.round })}` }) : null,
       h("button", { class: (on ? "second" : "main") + " go", type: "button", "aria-label": t(on ? "Start a new trip" : "Start the trip"), onclick: go }, ic("plane"), t(on ? "New trip" : "Start")),
-      h("details", { class: "extra" }, h("summary", { "aria-label": t("Rules, passport and more") }, prop("ask"), prop("passport"), prop("die5")), btn("daily", () => dailySheet(root, sight), [h("img", { src: sight(d.key), alt: "" }), prop("star"), h("b", {}, placeName(d.key)), h("em", {}, d.found ? icon.check() : "?")], { "aria-label": `${t("Today's discovery")}: ${placeName(d.key)}, ${d.found ? t("found") : t("not found yet")}` }),
-        h("div", { class: "cells four" }, link("help", "Rules", "ask", () => help(root)), link("passport", "Passport", "passport", () => passportSheet(root, sight), ` ${Object.keys(passport()).length}/${PLACES.length}`), link("records", "Records", "trophy", () => recordsSheet(root, faces, portrait)), link("minis", "Games", "die5", () => miniList(root, { name: profile(0).name || t("You"), face: faceOf(0, pick.me), color: CHARA[pick.me].color })))))));
+      h("details", { class: "extra" }, h("summary", { "aria-label": t("Rules and more") }, prop("ask"), prop("die5")), btn("daily", () => dailySheet(root, sight), [h("img", { src: sight(d.key), alt: "" }), prop("star"), h("b", {}, placeName(d.key)), h("em", {}, d.found ? icon.check() : "?")], { "aria-label": `${t("Today's discovery")}: ${placeName(d.key)}, ${d.found ? t("found") : t("not found yet")}` }),
+        h("div", { class: "cells two" }, link("help", "Rules", "ask", () => help(root)), link("minis", "Games", "die5", () => miniList(root, { name: profile(0).name || t("You"), face: faceOf(0, pick.me), color: CHARA[pick.me].color })))))));
 }

@@ -7,7 +7,7 @@ import { miniOf } from "./core/mini.ts";
 import { surpriseOf } from "./core/surprise.ts";
 import type { Action, GameEvent, GameState, Player, Result } from "./core/types.ts";
 import { isVehicle, VEHICLE } from "./core/vehicles.ts";
-import { photoOf, PLACES, SOUVENIRS, THEMES } from "./core/world.ts";
+import { photoOf, SOUVENIRS, THEMES } from "./core/world.ts";
 import type { Session } from "./session/session.ts";
 import type { Look } from "./avatar.ts";
 import { PACE, resultTime, stepTime } from "./pace.ts";
@@ -23,7 +23,7 @@ import { does, effect, medal, pict, prizeRow, type Tok } from "./ui/pict.ts";
 import { isYou, lookOf, nameOf, placeName, turnOf } from "./ui/names.ts";
 import { L } from "./mini/engines.ts";
 import { nth, num, t } from "./i18n.ts";
-import { discover, minis, passport, trip, visit } from "./store.ts";
+import { discover, minis, trip } from "./store.ts";
 import { BoardView, sightAt } from "./view/board.ts";
 import { flagImg } from "./view/flags.ts";
 import { SPOT, upright } from "./view/globe.ts";
@@ -43,7 +43,7 @@ type Tone = "good" | "bad" | "gold" | "note" | "";
 interface Line { icon: Glyph; text: string; tone: Tone; say: Tok[] | HTMLElement }
 /** Replays what the session reports, one event at a time, moves the camera, then waits for the next choice. Every change of scene is a page of the curtain. */
 export class Director {
-  private q: Result[] = []; private busy = false; private hud: Hud; private shown: Shown[]; private hops = 0; private fast = false; private skip = false; private v: View; private session: Session; private exit: () => void; private again: () => void; private news = 0; over = false; private cur = 0; private off: () => void; private root: HTMLElement; private walk = 1; private riding = false; private picked = "";
+  private q: Result[] = []; private busy = false; private hud: Hud; private shown: Shown[]; private hops = 0; private fast = false; private skip = false; private v: View; private session: Session; private exit: () => void; private again: () => void; over = false; private cur = 0; private off: () => void; private root: HTMLElement; private walk = 1; private riding = false; private picked = "";
   constructor(root: HTMLElement, v: View, session: Session, exit: () => void, again: () => void) {
     this.root = root; this.v = v; this.session = session; this.exit = exit; this.again = again; const s = session.state, { stage, tokens, board } = v; stage.speed = 1; curtain.speed = () => stage.speed;
     this.hud = new Hud(root, v.pic, {
@@ -116,9 +116,9 @@ export class Director {
   private who(p: number, s: GameState) { return nameOf(s.players[p]); }
   /** A computer traveler says something, not every time */
   private feel(p: number, e: string, s: GameState) { if (p >= 0 && s.players[p].kind === "cpu" && Math.random() < 0.5) this.hud.react(p, e); }
-  /** Passport and discovery of the day: only for people, and never in the way */
+  /** Discovery of the day: only for people, and never in the way */
   private later: Line[] = []; private extra() { const l = this.later; this.later = []; return l; }
-  private seen(p: Player, at: number) { const c = BOARD[at].place; if (!c || p.kind !== "human") return; const fresh = visit(c.key), found = discover(c.key); if (fresh) this.news++; if (found) this.later.push({ icon: "star", text: `${t("Discovery of the day!")} ${placeName(c.key)}`, say: [h("em", {}, placeName(c.key)), icon.check()], tone: "gold" }); else if (fresh) this.later.push({ icon: "pass", text: t("New passport stamp: {place} ({n} of {all})", { place: placeName(c.key), n: Object.keys(passport()).length, all: PLACES.length }), say: [h("em", {}, placeName(c.key)), `${Object.keys(passport()).length}/${PLACES.length}`], tone: "note" }); }
+  private seen(p: Player, at: number) { const c = BOARD[at].place; if (!c || p.kind !== "human") return; if (discover(c.key)) this.later.push({ icon: "star", text: `${t("Discovery of the day!")} ${placeName(c.key)}`, say: [h("em", {}, placeName(c.key)), icon.check()], tone: "gold" }); }
   /** Two or more share the lead, by the real numbers */
   private race(s: GameState): HTMLElement | null { const R = standing(this.shown.map((x) => ({ ...x, coins: 0 }))), A = s.players.filter((_, i) => R[i] === 1), n = this.shown[A[0].id].photos.length; return s.round > 3 && n && A.length > 1 && A.length < s.players.length ? pict(`${t("Close race!")} ${t("{a} lead with {n} each.", { a: A.map(nameOf).join(", "), n: num(n, "photo") })}`, "#trophy", ...A.map((p) => this.hud.facePic(p.id)), "@camera", n) : null; }
   /** Arriving in a named place: its name on a full page, then the line-up in front of the landmark */
@@ -184,6 +184,6 @@ export class Director {
   private async ending(e: Extract<GameEvent, { t: "win" }>, s: GameState) {
     const { stage, tokens, board } = this.v, w = s.players[e.ranking[0]], tie = e.ranks.filter((r) => r === 1).length > 1; await this.flush(); this.hud.map(false); board.unmark(); stage.speed = 1; sfx.win(); setMusic("results");
     await this.page({ id: "win", mood: "gold", over: "THE END", art: this.hud.facePic(w.id), title: tie ? t("A shared first place!") : isYou(w) ? t("You win!") : t("{n} wins!", { n: nameOf(w) }), sub: e.early ? t("The deciding photo came in overtime.") : e.over ? t("Nobody took a photo in {n} extra rounds.", { n: EXTRA }) : t("After {n} rounds", { n: ROUNDS }), parts: [h("p", { class: "tally" }, ic("camera"), h("b", {}, String(w.photos.length)), ic("coin"), h("b", {}, String(w.coins)))], sec: PACE.goal, mid: () => { applause(true); tokens.setActive(-1); this.root.classList.add("showtime"); this.close = this.v.show(s.players.map((p) => ({ chara: p.chara, look: lookOf(p), name: nameOf(p), rank: e.ranks[p.id], photos: p.photos.length, coins: p.coins }))); } }, w.id); if (this.over) return; applause(true); await stage.wait(2.4); if (this.over) return;
-    endScreen(this.root, s, e, { face: (p) => this.hud.face(p), snap: (p, k) => this.v.pic.snap(s.players[p].chara, k, lookOf(s.players[p])), news: this.news, again: () => { this.shut(); this.again(); }, title: () => this.leave() });
+    endScreen(this.root, s, e, { face: (p) => this.hud.face(p), snap: (p, k) => this.v.pic.snap(s.players[p].chara, k, lookOf(s.players[p])), again: () => { this.shut(); this.again(); }, title: () => this.leave() });
   }
 }
