@@ -15,15 +15,16 @@ const { chromium } = require("playwright"), [url = "http://localhost:8080", peop
   await p.addInitScript(() => { const real = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window); let k = 1, at = real(), now = at; const clock = () => { const r = real(); now += (r - at) * k; at = r; return now; }; performance.now = clock; window.requestAnimationFrame = (f) => raf(() => f(clock())); window.hsPace = (n) => { clock(); k = n; }; });
   await p.goto(url); await p.waitForFunction(() => document.getElementById("game")?.style.opacity === "1", null, { timeout: 60000 }); await wait(1500);
   const pip = (row, i) => tap(W / 2 - 175 * S + (72 + i * 70 + 31) * S, H - 252 * S + (58 + 56 * row + 21) * S); await pip(0, people - 1); await pip(1, +cpus); await wait(400); await shot("title"); await tap(W / 2, H - 252 * S + (58 + 112 + 30) * S);
-  let last = "", since = Date.now(), log = [], won = false, started = false, n = 0;
+  let last = "", since = Date.now(), log = [], won = false, started = false, n = 0, tried = false;
   while (Date.now() < end) {
-    await wait(250); n++; const s = await say(); if (SPEED > 1) await pace(/^(Photo|Pick a|Play a|Which|Where|How far|Jump|Shop|[^.]+\. [^.]+\. )/.test(s) ? 1 : SPEED); if (s !== last) { last = s; since = Date.now(); log.push(((Date.now() - t0) / 1000 | 0) + "s " + s); await wait(900); await shot(s); if (/ROUND|MINI|YOUR TURN|HOT SPOT/i.test(s)) started = true; }
+    await wait(250); n++; const s = await say(); if (SPEED > 1) await pace(/^(Photo|Pick a|Play a|Which|Where|How far|Jump|Shop|[^.]+\. [^.]+\. )/.test(s) ? 1 : SPEED); if (s !== last) { last = s; since = Date.now(); tried = false; log.push(((Date.now() - t0) / 1000 | 0) + "s " + s); await wait(900); await shot(s); if (/ROUND|MINI|YOUR TURN|HOT SPOT/i.test(s)) started = true; }
     if (Date.now() - since > 120000) { errors.push("nothing new for two minutes after: " + s); await shot("stuck"); break; }
     if (/^WINNER/.test(s)) { won = true; await wait(9000); await shot("results"); break; }
     const x = W * (0.3 + Math.random() * 0.4), cardY = H * (H > W ? 0.8 : 0.78);
     if (/^Photo\?/.test(s)) await tap(W / 2 + 87 * S, H * 0.72 + 26 * S); // "Take it!"
     else if (/^Pick a mini-game/.test(s)) await tap(W / 2, H * 0.72 + 2 * S);
-    else if (/^(Play a card|Which way|Where to|How far|Jump|Shop)/.test(s)) { if (n % 7 === 3) { await drag(x, cardY); if (await say() !== s) errors.push("a slow drag changed the turn: " + s); } count.cards++; await shot("cards " + s); if (Math.random() < 0.5) await flick(x, cardY); else { await tap(x, cardY); await wait(500); await shot("lifted " + s); await tap(x, cardY); } if (/^(Jump|Shop)/.test(s) && n % 3 === 0) await tap(W / 2, H - 37 * S); await wait(500); }
+    else if (/^(Play a card|Which way|Where to|How far|Jump|Shop)/.test(s)) { if (!tried && n % 3 === 0) { // only before the first try: a card that was flicked just now may still be in the air
+      await drag(x, cardY); if (await say() !== s) errors.push("a slow drag changed the turn: " + s); } tried = true; count.cards++; await shot("cards " + s); if (Math.random() < 0.5) await flick(x, cardY); else { await tap(x, cardY); await wait(500); await shot("lifted " + s); await tap(x, cardY); } if (/^(Jump|Shop)/.test(s) && n % 3 === 0) await tap(W / 2, H - 37 * S); await wait(500); }
     else if (/^[^.]+\. [^.]+\. /.test(s)) { if (Date.now() - since < 3000) { await tap(W / 2 + 61 * S, H - 82 * S); count.mini++; await wait(3500); } for (let i = 0; i < 4; i++) await tap(W / 2 + (Math.random() - 0.5) * 320 * S, H * (0.2 + Math.random() * 0.74)); await shot("mini " + s); if (Date.now() - since > 20000) await tap(W / 2 + 61 * S, H - 82 * S); }
     else { await tap(W / 2, H - 66 * S); if (n % 4 === 0) await tap(39 * S, 94 * S); } // "Next"; "faster" for the computer's turns
   }

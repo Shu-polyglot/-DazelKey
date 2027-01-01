@@ -48,11 +48,11 @@ public static class Kit
 	sealed class Shot { public Texture2D T; public bool Failed; public readonly List<Action<Texture2D>> Wait = new List<Action<Texture2D>>(); } static readonly Dictionary<string, Shot> shots = new Dictionary<string, Shot>();
 	public static MonoBehaviour Runner;
 	/** then is called when the picture is there; never when it cannot be loaded (the card keeps its blue sky and its name) */
-	public static void Photo(string key, Action<Texture2D> then) { if (!shots.TryGetValue(key, out Shot s)) { shots[key] = s = new Shot(); s.Wait.Add(then); Runner.StartCoroutine(Fetch(key, s)); return; } if (s.T != null) then(s.T); else if (!s.Failed) s.Wait.Add(then); }
+	public static void Photo(string key, Action<Texture2D> then) { if (key == "panama") return; /* has no photograph */ if (!shots.TryGetValue(key, out Shot s)) { shots[key] = s = new Shot(); s.Wait.Add(then); Runner.StartCoroutine(Fetch(key, s)); return; } if (s.T != null) then(s.T); else if (!s.Failed) s.Wait.Add(then); }
 	static IEnumerator Fetch(string key, Shot s)
 	{
 		using (UnityWebRequest q = UnityWebRequestTexture.GetTexture(Local("photos/" + key + ".jpg"), false))
-		{ yield return q.SendWebRequest(); if (q.result != UnityWebRequest.Result.Success) { s.Failed = true; s.Wait.Clear(); if (key != "panama") Debug.LogWarning("photo " + key + ": " + q.error); yield break; } s.T = DownloadHandlerTexture.GetContent(q); s.T.wrapMode = TextureWrapMode.Clamp; if (SystemInfo.SupportsTextureFormat(TextureFormat.DXT1)) s.T.Compress(true); foreach (Action<Texture2D> f in s.Wait) f(s.T); s.Wait.Clear(); }
+		{ yield return q.SendWebRequest(); if (q.result != UnityWebRequest.Result.Success) { s.Failed = true; s.Wait.Clear(); Debug.LogWarning("photo " + key + ": " + q.error); yield break; } s.T = DownloadHandlerTexture.GetContent(q); s.T.wrapMode = TextureWrapMode.Clamp; if (SystemInfo.SupportsTextureFormat(TextureFormat.DXT1)) s.T.Compress(true); foreach (Action<Texture2D> f in s.Wait) f(s.T); s.Wait.Clear(); }
 	}
 	public static string Local(string file) { string p = Application.streamingAssetsPath + "/" + file; return p.Contains("://") ? p : "file://" + p; }
 	public static string PlaceKey(int place) => Data.PLACES[place].Key; public static string CardKey(int c, bool open) => !open ? "c-back" : Cards.IsVehicle(c) ? "c-" + Cards.Def(c).Key : "c-" + c;

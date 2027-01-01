@@ -41,7 +41,7 @@ The branches `unity` and `web-photo-cards` must not be merged into `main` before
 | | |
 |---|---|
 | `Assets/Scripts/Core` | Rules, board, computer player, 50 mini-games, card springs, saving. Plain C#, no Unity. |
-| `Assets/Scripts/Game` | Globe, travelers, 3D cards, turn flow, screens, sound. Everything is built in code; the scene is empty. |
+| `Assets/Scripts/Game` | Globe, travelers, 3D cards, turn flow, screens, sound. Everything is built in code; the scene holds only `Boot`, and `Build.cs` makes it anew for each build. |
 | `Assets/Resources`, `Assets/StreamingAssets` | Needed at the start; loaded later (photos when first shown, sound after the first touch) |
 | `Assets/Editor/Build.cs` | All project settings and the build |
 | `Tests` | See below |

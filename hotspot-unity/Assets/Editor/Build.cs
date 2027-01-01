@@ -20,7 +20,8 @@ public static class Build
 		NamedBuildTarget web = NamedBuildTarget.WebGL; PlayerSettings.SetManagedStrippingLevel(web, ManagedStrippingLevel.High); PlayerSettings.SetIl2CppCodeGeneration(web, Il2CppCodeGeneration.OptimizeSize);
 		PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false); PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 });
 		PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli; PlayerSettings.WebGL.decompressionFallback = false; PlayerSettings.WebGL.nameFilesAsHashes = true; PlayerSettings.WebGL.dataCaching = true; PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly; PlayerSettings.WebGL.template = "PROJECT:Trip"; PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
-		if (!File.Exists(ScenePath)) { var s = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); EditorSceneManager.SaveScene(s, ScenePath); } EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) }; 
+		// Boot has to be in the scene: with an empty one, the engine code for scripts (MonoScript, class 115) can be stripped from the build
+		var s = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); new GameObject("Hot Spot Hunt").AddComponent<HotSpot.Game.Boot>(); EditorSceneManager.SaveScene(s, ScenePath); EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) }; 
 		// there is no public call for "Active Input Handling": 0 = the classic Input class, which this game uses
 		UnityEngine.Object[] all = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset"); if (all.Length > 0) { SerializedObject o = new SerializedObject(all[0]); SerializedProperty p = o.FindProperty("activeInputHandler"); if (p != null) { p.intValue = 0; o.ApplyModifiedPropertiesWithoutUndo(); } } AssetDatabase.SaveAssets();
 	}
