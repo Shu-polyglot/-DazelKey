@@ -48,7 +48,7 @@ public sealed class View : MonoBehaviour
 	/* ---- fingers ---- */
 	void Update()
 	{
-		float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f); if (w != Screen.width || h != Screen.height) Fit(); Vector2 p = Input.mousePosition; float unit = Mathf.Min(Screen.width, Screen.height); if (Input.GetKeyDown(KeyCode.Escape)) Back();
+		float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f); Vector2 p = Finger(); float unit = Mathf.Min(Screen.width, Screen.height); if (Input.GetKeyDown(KeyCode.Escape)) Back();
 		if (Input.touchCount >= 2) { Vector2 a = Input.GetTouch(0).position, b = Input.GetTouch(1).position; float d = Mathf.Max(1, Mathf.Sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))); if (pinch > 0 && mode == Mode.Map) want *= pinch / d; pinch = d; moved = true; down = false; speed = Vector3.zero; } else pinch = 0;
 		float wheel = Input.mouseScrollDelta.y; if (wheel != 0 && mode == Mode.Map) want *= Mathf.Exp(-Mathf.Clamp(wheel, -3, 3) * 0.09f); want = Mathf.Clamp(want, 7, fitAll);
 		if (Input.GetMouseButtonDown(0) && Input.touchCount < 2) { down = true; moved = false; last = from = p; speed = Vector3.zero; turnYaw = turnPitch = 0; if (mode == Mode.Map) press = Hit(p, out grab); }
@@ -61,8 +61,14 @@ public sealed class View : MonoBehaviour
 		}
 		else { at = mode == Mode.Map ? Held(at + speed * dt) : at; speed *= Mathf.Exp(-dt * 5); yaw += turnYaw * dt; pitch += turnPitch * dt; float q = Mathf.Exp(-dt * 6); turnYaw *= q; turnPitch *= q; }
 		if (mode == Mode.Place) { pitch = Mathf.Clamp(pitch, -40, 75); Walk(dt); scene.Move(feet, dt); }
-		far = Mathf.Lerp(far, want, 1 - Mathf.Exp(-dt * 12)); Travel(dt);
+		far = Mathf.Lerp(far, want, 1 - Mathf.Exp(-dt * 12)); Travel(Mathf.Min(Time.unscaledDeltaTime, 0.3f));
 	}
+	/** Where the finger is. The picture can get fewer dots while it rests (see Boot); the browser tells the new place only when it moves again. */
+	Vector2 Finger()
+	{
+		Vector2 p = Input.mousePosition; if (p.x != raw.x || p.y != raw.y || Input.GetMouseButtonDown(0)) scale = 1; raw = p; if (w != Screen.width || h != Screen.height) { float k = w > 0 ? (float)Screen.width / w : 1, j = h > 0 ? (float)Screen.height / h : 1; if (down && Mathf.Abs(k - j) < 0.02f) { from = new Vector2(from.x * k, from.y * j); last = new Vector2(last.x * k, last.y * j); if (!fresh(p)) scale *= k; } Fit(); } seen = p; return new Vector2(p.x * scale, p.y * scale);
+	}
+	bool fresh(Vector2 p) => p.x != seen.x || p.y != seen.y; Vector2 raw, seen; float scale = 1;
 	void Tap(Vector2 p, float unit)
 	{
 		if (mode == Mode.Place) { if (Hit(p, out Vector3 g) && (g - feet).sqrMagnitude < 120 * 120) { goal = new Vector3(g.x, scene.Start.y, g.z); walk = true; stuck = 0; } return; }
