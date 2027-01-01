@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Only checks that the Unity code is valid C# 9. UnityEngine here is a hand-written list of names, not Unity. -->
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><LangVersion>9.0</LangVersion><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems><TreatWarningsAsErrors>true</TreatWarningsAsErrors><NoWarn>CS0649;CS0169;CS0067;CS0626;CS0824;CS0660;CS0661;CS0414</NoWarn><DefineConstants>$(DefineConstants);$(Extra)</DefineConstants></PropertyGroup>
-  <ItemGroup><Compile Include="Unity.cs;Look.cs;Shape.cs;../../Assets/Scripts/**/*.cs;../../Assets/Editor/*.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="Unity.cs;Look.cs;../../Assets/Scripts/**/*.cs;../../Assets/Editor/*.cs" /></ItemGroup>
 </Project>

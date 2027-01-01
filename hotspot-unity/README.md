@@ -1,6 +1,6 @@
 # HOT SPOT HUNT in Unity (WebGL, C#)
 
-**State: the real Earth, nothing else, not live.** Since 2027-01-01 this project shows a globe with the real coasts, vegetation, mountains and sea depths (WORLD-01) with its landmarks, trees, mountains, spaces and dotted roads, and nothing else: no game, no text, no buttons, no travelers, no sound, no guide. It opens straight on the world and the camera goes slowly around it. The whole game with mini-games is commit `d8531cd`, the game without mini-games `3fc1a76`, the world with the former simplified map `4446855`. The preview is the branch `unity-release`: https://gurutto-world-git-unity-release-praveq.vercel.app (asks for the owner's Vercel sign-in). Not checked yet: a real phone. The live game (https://gurutto-world.vercel.app) is still the web version in `world-trip/`.
+**State: FLAT-01, not live.** The real Earth (coasts, vegetation, mountains, sea depths) laid out flat in a frame, with landmarks, trees, mountains, clouds, spaces and dotted roads; the camera looks down at 55 degrees. Drag moves the map, wheel or two fingers go nearer, a tap on a landmark goes there. A landmark with a white ring is a place rebuilt at true size, seen from its own ground (so far Tokyo): drag looks around, a tap or W A S D walks. The others show their landmark from close by until it is their turn. No game, no text, no sound, no guide; the only button is the way back out of a place. An address ending in `#tokyo` opens there. The globe before it is `74c5c12`. The whole game with mini-games is commit `d8531cd`, the game without mini-games `3fc1a76`, the world with the former simplified map `4446855`. The preview is the branch `unity-release`: https://gurutto-world-git-unity-release-praveq.vercel.app (asks for the owner's Vercel sign-in). Not checked yet: a real phone. The live game (https://gurutto-world.vercel.app) is still the web version in `world-trip/`.
 
 ## Build it
 You need a Windows PC, Mac or Linux computer. No gaming graphics card is needed.
@@ -29,7 +29,7 @@ A `.alf` file is not needed. Steps: https://game.ci/docs/github/activation
 Unity's manual activation page (`.alf` to `.ulf`) does not serve Personal licenses: https://docs.unity3d.com/6000.2/Documentation/Manual/ManualActivationGuide.html
 
 ## Put it online
-1. `python3 Tools/serve.py` and, in a second terminal, `node Tools/check.cjs`: opens the build at phone and computer size, saves pictures; stops at errors, a wide page, text on the page, or a world that does not start or move. Also look at it on a real phone.
+1. `python3 Tools/serve.py` and, in a second terminal, `node Tools/check.cjs`: opens the build at phone and computer size, goes to Tokyo and back, saves pictures; stops at errors, a wide page, text, or a way that does not work. Also look at it on a real phone.
 2. `Tools/release.sh` puts `Build/web` on the branch `unity-release` (made from `main`, only `world-trip/vercel.json` and `world-trip/unity-web/` differ). Vercel makes a preview. It never touches `main`.
 3. Check the preview with `node Tools/check.cjs <preview address>`.
 4. Go live, once: `git push origin unity-release:main` (after `git fetch`). Vercel deploys `main` to https://gurutto-world.vercel.app.
@@ -41,7 +41,7 @@ The branches `unity` and `web-photo-cards` must not be merged into `main` before
 | | |
 |---|---|
 | `Assets/Scripts/Core` | The board: places, roads, spaces. Plain C#, no Unity. |
-| `Assets/Scripts/Game` | `Globe` (the world), `View` (the camera), `Boot` (start), `Kit` (helpers), `Web` (the page). Everything is built in code; the scene holds only `Boot`, and `Build.cs` makes it anew for each build. |
+| `Assets/Scripts/Game` | `Map` (the world), `View` (camera and fingers), `Places` (list of rebuilt places, base class `Scene`), `Tokyo` (the first), `Builders` (roofs, trees, lanterns), `SunMap` (shadows), `Boot`, `Kit`, `Web`. Everything is built in code. A new place = one class like `Tokyo` and one line in `Places`. |
 | `Assets/Resources` | `earth.bytes` (the real Earth, made by `Tools/earth.py` from public domain data, sources in `ASSET_CREDITS.md`), models, four shaders |
 | `Assets/Editor/Build.cs` | All project settings and the build |
 | `Tests` | See below |
@@ -50,7 +50,7 @@ Choices for a light start: built-in render pipeline instead of URP (less code to
 
 ## Checks that run without Unity (needs .NET 8, Python 3, glslang)
 - `Tests/run.sh`: spaces and roads are connected as in the live game, 70 known places are land or water as in reality, mountains, woods and deserts are where they belong, nothing stands on anything else.
-- `cd Tests/Standins && dotnet run -c Release -- ../..`: compiles the Unity code against hand-written stand-ins, opens the world at six screen sizes and checks that only the world is there, that it fits and that every space comes by in one round.
+- `cd Tests/Standins && dotnet run -c Release -- ../..`: compiles the Unity code against hand-written stand-ins and walks through the world at six screen sizes: 55 degrees, map in the picture, all spaces and landmarks within reach, Tokyo and back.
 - `cd Tests/RealUnity && dotnet build -p:Editor=/path/to/Editor/Data -p:Extra=UNITY_WEBGL`: compiles the code against the libraries of an installed editor; needs no license.
 - `python3 Tests/shaders.py`: compiles the shaders with stand-in Unity helpers.
 - `Tests/Standins/preview.cjs`: draws single frames of that in a browser. This shows framing and shapes only. **It is not Unity and must not be shown or published as the Unity game.**
