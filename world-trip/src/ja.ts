@@ -39,7 +39,6 @@ export const JA: Record<string, string> = {
   "Face": "顔",
   "Hair": "髪",
   "Eyes": "目",
-  "Mouth": "口",
   "Clothes": "服",
   "Face shape": "顔型",
   "Skin": "肌の色",
@@ -571,5 +570,8 @@ export const JA: Record<string, string> = {
   "Extras": "小物",
   "Color of the glasses": "メガネの色",
   "Glasses and sunglasses": "メガネ・サングラス",
+  "Height": "身長",
+  "Weight": "体重",
+  "Eyes and mouth": "目・口",
 };
 Object.assign(JA, WORDS);

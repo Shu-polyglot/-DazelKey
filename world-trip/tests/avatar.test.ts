@@ -23,3 +23,10 @@ test("avatars: every part and many mixes can be built, chibi: 2.2 to 2.8 heads t
   for (const l of [...all, ...mixes]) { const g = makeTraveler(0, l), b = limbs(g); assert.equal(b.arms.length + b.legs.length + b.knees.length + b.elbows.length, 8); g.traverse((o) => { const q = (o as THREE.Mesh).geometry; if (q) for (const v of q.attributes.position.array) assert.ok(Number.isFinite(v)); }); }
   const g = makeTraveler(0, { ...PRESETS[0], hair: 10, body: 1 }), box = new THREE.Box3().setFromObject(g), h = box.max.y - box.min.y; assert.ok(h > 0.92 && h < 1.05, String(h)); assert.ok(box.min.y > -0.02 && box.min.y < 0.02, String(box.min.y));
 });
+
+test("avatars: height and weight change the shape, keep the feet on the ground and add no points", () => {
+  const of = (o: object) => { const g = makeTraveler(0, { ...PRESETS[1], hair: 10, ...o }), b = new THREE.Box3().setFromObject(g); let n = 0; g.traverse((x) => (n += (x as THREE.Mesh).geometry?.attributes.position.count ?? 0)); return { high: b.max.y, foot: b.min.y, wide: b.max.x - b.min.x, n }; }, mid = of({});
+  for (const suit of [0, 5]) for (const weight of [0, 4, 8]) for (const height of [0, 4, 8]) { const x = of({ suit, weight, height }); assert.ok(Math.abs(x.foot) < 0.03, String(x.foot)); assert.ok(x.high > 0.8 && x.high < 1.2, String(x.high)); if (!suit) assert.equal(x.n, mid.n); }
+  assert.ok(of({ height: 8 }).high > mid.high + 0.08 && of({ height: 0 }).high < mid.high - 0.08); assert.ok(of({ weight: 8 }).wide > mid.wide && of({ weight: 0 }).wide < mid.wide);
+  assert.equal(fromConfig({ schemaVersion: 2, body: { type: 1 }, face: { skin: 1 } })!.height, 4);
+});

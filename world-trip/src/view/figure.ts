@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CLOTH, HAIR, IRIS, MIDDLE, NATURAL, PRESETS, SKIN, TINTS, type Look } from "../avatar.ts";
+import { CLOTH, HAIR, HALF, IRIS, MIDDLE, NATURAL, PRESETS, SKIN, TINTS, type Look } from "../avatar.ts";
 import { Kit } from "./kit.ts";
 import { painted } from "./paint.ts";
 
@@ -7,13 +7,15 @@ import { painted } from "./paint.ts";
    Heads are modelled in "head units": chin at -1, crown at +1, then scaled down to HEAD / 2.
    Bodies are drawn with the proportions of a tall person and then squeezed part by part: every mesh and every joint gets the scale of its part, so nothing shears when a limb turns. */
 export const HEAD = 0.386; const HIP = 0.505, SHOULDER = 0.822, CHIN = 1 - 1 / 6.8;
-const LEG: V3 = [1.42, 0.52, 1.42], TORSO: V3 = [1.06, 1.01, 1.22], ARM: V3 = [1.42, 0.7, 1.42];
+const LEG0: V3 = [1.42, 0.52, 1.42], TORSO0: V3 = [1.06, 1.01, 1.22], ARM0: V3 = [1.42, 0.7, 1.42];
 const UNIT = HEAD / 2;
 /** Every surface of a person: skin and cloth are never shiny */
 export const BODY = painted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0, side: THREE.DoubleSide }), 0.16, 2.4);
 export interface Limbs { inner: THREE.Group; chest: THREE.Group; arms: THREE.Group[]; elbows: THREE.Group[]; legs: THREE.Group[]; knees: THREE.Group[]; head: THREE.Group; eyes: THREE.Group; lids: THREE.Object3D; seed: number; /** A-pose: the arms hang a little away from the body */ rest: number; /** how far the legs swing: a skirt allows shorter steps */ swing: number }
 export const limbs = (g: THREE.Object3D) => g.userData.limbs as Limbs;
 
+/** Where the head begins */
+export const neckOf = (g: THREE.Object3D) => { const l = limbs(g); return l.chest.position.y + l.head.position.y; };
 /** Fewer points for people on the globe, all of them for portraits */
 let FINE = 1; export const detail = (q: number) => { FINE = q; }; const less = (n: number, min = 6) => Math.max(min, Math.round(n * FINE));
 type V3 = [number, number, number];
@@ -65,6 +67,9 @@ const SUIT: [string, string][] = [["", ""], ["#f4f1ea", "#f4f1ea"], ["#9a6a44", 
 const HATC = ["", "#d8443a", "#e8b93a", "#faf7f0", "#2b2f38", "#c0505a", "#f2a0b5", "#ef7f2e", "#9a6a44", "#f1e3e2", "#6fae52", "#4f9c7a", "#33435a", "#eceff2", "#8d929c", "#f7f5ef", "#ef9a3c", "#6c8ba6", "#f6cf47", "#fbf7fb", "#aab4bf", "#2c2f3a", "#f4f1ea", "#ee8a2c", "#cf3a38"];
 /** Without a look it is the traveler as drawn on the box. */
 export function makeTraveler(ch: number, look: Look = PRESETS[ch]): THREE.Group {
+  // height: longer or shorter legs, body and arms under the same head. weight: wider limbs and a belly. Both only move the points that are there anyway.
+  const tall = (look.height - HALF) / HALF, big = (look.weight - HALF) / HALF, thickness = 1 + big * (big > 0 ? 0.26 : 0.2), LEG: V3 = [LEG0[0] * thickness, LEG0[1] * (1 + tall * 0.36), LEG0[2] * thickness], TORSO: V3 = [TORSO0[0], TORSO0[1] * (1 + tall * 0.18), TORSO0[2]], ARM: V3 = [ARM0[0] * thickness, ARM0[1] * (1 + tall * 0.2), ARM0[2] * thickness];
+  const round = (k: Kit) => { if (big) for (const g of k.parts) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) + HIP, belly = Math.exp(-(((y - 0.6) / 0.13) ** 2)), low = 1 - smooth(0.76, 0.85, y), e = big > 0 ? 1 : 0.6, z = p.getZ(i); p.setX(i, p.getX(i) * (1 + big * e * (0.1 * low + 0.26 * belly))); p.setZ(i, z * (1 + big * e * (0.1 * low + (z > 0 ? 0.42 : 0.16) * belly))); } } };
   const suit = look.suit, o = suit ? 5 : look.outfit, fur = TINTS[look.suitColor] || SUIT[suit][0], tummy = look.suitColor ? mixc(fur, "#ffffff", suit === 1 ? 0 : 0.62) : SUIT[suit][1], [color, dark] = suit ? [fur, mixc(fur, "#1d1a22", 0.3)] : CLOTH[look.outfitColor], skin = SKIN[look.skin], pants = suit ? fur : TINTS[look.bottomColor] || FIT[o][0], shoe = TINTS[look.shoeColor] || (suit ? (suit === 6 || suit === 12 ? "#f0a13a" : suit === 7 ? "#8b93a0" : suit === 9 || suit === 18 ? "#25262d" : suit === 13 ? "#c4a2e0" : suit === 17 ? "#3f6b3c" : mixc(fur, "#1d1a22", suit === 1 ? 0.08 : 0.22)) : FIT[o][1]), /** arms and legs of a costume */ limbC = suit === 9 ? "#25262d" : suit === 17 ? "#4f7f45" : fur, B = BUILD[look.body], root = new THREE.Group(), inner = new THREE.Group(); root.add(inner);
   const group = (x: number, y: number, z: number, to: THREE.Object3D) => { const g = new THREE.Group(); g.position.set(x, y, z); to.add(g); return g; }, put = (k: Kit, to: THREE.Object3D, s: V3) => { const m = k.mesh(true); m.material = BODY; m.geometry.scale(...s); to.add(m); return m; };
   const light = mixc(color, "#ffffff", 0.75), shirt = o === 3 || o === 1 ? "#f3efe6" : o === 2 ? "#efe6f7" : color, half = 0.104 * B.s; // half = shoulder joint
@@ -72,7 +77,7 @@ export function makeTraveler(ch: number, look: Look = PRESETS[ch]): THREE.Group 
   /* legs: hip, knee, ankle. Bare below the hem for the dress and the shorts. */
   const TH = 0.245, SH = 0.235, r = B.l, bare = o === 0 && !look.bottom, shorts = !suit && (look.bottom ? look.bottom === 2 : o === 4), legs: THREE.Group[] = [], knees: THREE.Group[] = [];
   for (const s of [-1, 1]) {
-    const hip = group(s * 0.064 * B.h, (HIP + 0.014) * LEG[1], 0, inner), knee = group(0, -TH * LEG[1], 0, hip), a = new Kit(), b = new Kit(), top = bare ? skin : pants;
+    const hip = group(s * 0.064 * B.h * (1 + big * 0.2), (HIP + 0.014) * LEG[1], 0, inner), knee = group(0, -TH * LEG[1], 0, hip), a = new Kit(), b = new Kit(), top = bare ? skin : pants;
     if (suit) { a.add(limb([[-0.05, 0.03], [-0.03, 0.055 * r], [0.03, 0.068 * r], [0.13, 0.066 * r], [TH + 0.02, 0.06 * r], [TH + 0.05, 0.035 * r]], 16), limbC); b.add(limb([[-0.03, 0.05 * r], [0.02, 0.061 * r], [0.12, 0.062 * r], [SH - 0.02, 0.06 * r], [SH + 0.005, 0.05 * r]], 16), limbC); if (suit === 7) b.add(limb([[SH - 0.075, 0.06 * r], [SH - 0.065, 0.069 * r], [SH - 0.035, 0.069 * r], [SH - 0.025, 0.06 * r]], 16), "#d8743a");  if (suit === 10) for (const [q, y] of [[a, 0.07], [a, 0.14], [b, 0.05], [b, 0.11]] as [Kit, number][]) q.add(limb([[y, 0.06 * r], [y + 0.006, 0.0705 * r], [y + 0.02, 0.0705 * r], [y + 0.026, 0.06 * r]], 16), "#3a2a22"); if (suit === 14) b.add(limb([[-0.03, 0.05 * r], [-0.02, 0.071 * r], [0.02, 0.071 * r], [0.03, 0.05 * r]], 16), "#5b6470"); if (suit === 16) { a.bar([0, -0.02, 0.066 * r], [0, -TH + 0.03, 0.064 * r], 0.013, tummy).ball(0.019, tummy, 0, -TH + 0.03, 0.062 * r); b.bar([0, -0.02, 0.058 * r], [0, -SH + 0.04, 0.06 * r], 0.012, tummy); } if (suit === 18) b.add(limb([[SH - 0.075, 0.06 * r], [SH - 0.066, 0.076 * r], [SH - 0.036, 0.076 * r], [SH - 0.026, 0.06 * r]], 16), tummy).add(limb([[SH - 0.03, 0.063 * r], [SH + 0.005, 0.063 * r]], 16), shoe); }
     else if (shorts) a.add(limb([[-0.01, 0.052 * r], [0.05, 0.06 * r], [0.17, 0.059 * r], [0.185, 0.058 * r], [0.182, 0.05 * r]]), pants).add(limb([[0.12, 0.045 * r], [0.2, 0.039 * r], [TH + 0.01, 0.034 * r]]), skin); else a.add(limb([[-0.02, (bare ? 0.03 : 0.043) * r], [0.04, (bare ? 0.034 : 0.047) * r], [0.14, (bare ? 0.036 : 0.044) * r], [TH - 0.01, 0.0365 * r], [TH + 0.022, 0.032 * r]]), top);
     if (suit) { /* above */ } else if (bare || shorts) b.add(limb([[-0.02, 0.034 * r], [0.02, 0.035 * r, 0.002], [0.08, 0.038 * r, -0.007], [0.15, 0.028 * r, -0.003], [SH, 0.021 * r]]), skin).add(limb([[SH - 0.05, 0.026 * r], [SH - 0.045, 0.028 * r], [SH, 0.027 * r]]), bare ? "#ffffff" : light);
@@ -129,7 +134,7 @@ export function makeTraveler(ch: number, look: Look = PRESETS[ch]): THREE.Group 
   /* arms: shoulder, elbow, hand with a thumb. Sleeves end in a cuff. */
   const UP = 0.168, LO = 0.14, long = o === 1 || o === 2 || o === 3 || o === 5, slv = o === 1 || o === 2 ? shirt : color, thick = r * (o === 3 || o === 5 ? 1.2 : 1), arms: THREE.Group[] = [], elbows: THREE.Group[] = [];
   for (const s of [-1, 1]) {
-    const arm = group(s * half * TORSO[0], Y(SHOULDER - 0.031) * TORSO[1], 0, chest), elbow = group(0, -UP * ARM[1], 0, arm), a = new Kit(), f = new Kit();
+    const arm = group(s * half * TORSO[0] * (1 + big * 0.12), Y(SHOULDER - 0.031) * TORSO[1], 0, chest), elbow = group(0, -UP * ARM[1], 0, arm), a = new Kit(), f = new Kit();
     if (suit) { a.add(limb([[-0.03, 0.016], [-0.018, 0.034 * r], [0.012, 0.049 * r], [0.07, 0.049 * r], [UP + 0.01, 0.044 * r], [UP + 0.03, 0.025 * r]], 16), limbC); f.add(limb([[-0.02, 0.036 * r], [0.03, 0.044 * r], [LO - 0.03, 0.04 * r], [LO - 0.005, 0.032 * r]], 16), limbC);  if (suit === 10) for (const [q, y] of [[a, 0.06], [a, 0.12], [f, 0.05]] as [Kit, number][]) q.add(limb([[y, 0.04 * r], [y + 0.006, 0.0525 * r], [y + 0.018, 0.0525 * r], [y + 0.024, 0.04 * r]], 16), "#3a2a22"); if (suit === 14) f.add(limb([[-0.03, 0.035 * r], [-0.02, 0.053 * r], [0.018, 0.053 * r], [0.028, 0.035 * r]], 16), "#5b6470"); if (suit === 16) { a.bar([0, 0, 0.048 * r], [0, -UP + 0.02, 0.046 * r], 0.011, tummy); f.bar([0, -0.01, 0.044 * r], [0, -LO + 0.02, 0.04 * r], 0.01, tummy); } if (suit === 18) f.add(limb([[LO - 0.045, 0.035 * r], [LO - 0.038, 0.052 * r], [LO - 0.012, 0.052 * r], [LO - 0.004, 0.035 * r]], 16), tummy); }
     else if (long) { a.add(limb([[-0.03, 0.012 * thick], [-0.024, 0.024 * thick], [-0.008, 0.0325 * thick], [0.02, 0.035 * thick], [0.09, 0.031 * thick], [UP + 0.012, 0.027 * thick]]), slv); f.add(limb([[-0.015, 0.027 * thick], [0.04, 0.0275 * thick], [LO - 0.03, 0.024 * thick], [LO - 0.012, 0.025 * thick], [LO - 0.01, 0.017 * thick]]), slv).add(limb([[LO - 0.03, 0.0262 * thick], [LO - 0.028, 0.0275 * thick], [LO - 0.008, 0.0265 * thick]]), o === 3 || o === 5 ? dark : mixc(slv, "#8a8296", 0.25)); }
     else { a.add(limb([[0.05, 0.029 * r], [0.1, 0.028 * r], [UP + 0.01, 0.023 * r]]), skin).add(limb([[-0.03, 0.012 * r], [-0.024, 0.026 * r], [-0.006, 0.035 * r], [0.03, 0.0385 * r], [0.082, 0.04 * r], [0.08, 0.032 * r]]), slv).add(limb([[0.074, 0.0405 * r], [0.086, 0.0405 * r]]), o ? dark : light); f.add(limb([[-0.012, 0.023 * r], [0.03, 0.0255 * r], [LO - 0.02, 0.0175 * r], [LO + 0.012, 0.0165 * r]]), skin); }
@@ -149,9 +154,9 @@ export function makeTraveler(ch: number, look: Look = PRESETS[ch]): THREE.Group 
   if (look.wear === 5) { const P: number[] = [], I: number[] = [], n = 14, m = 8; for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const t = j / m, a = (-0.5 + i / n) * Math.PI * 0.98, w = (0.1 + 0.085 * t) * (1 + 0.05 * Math.cos(i * 2.2) * t); P.push(Math.sin(a) * w * (B.s + 0.12), Y(0.84 - 0.39 * t), -Math.cos(a) * w * (0.72 + 0.12 * t) - 0.018); } for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; I.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); b.add(g, "#2f3f7a").add(new THREE.TorusGeometry(0.056, 0.011, 8, 24).rotateX(Math.PI / 2 - 0.2), "#e8b93a", 0, Y(0.842), 0).ball(0.012, "#e8b93a", 0, Y(0.832), 0.057); }
   if (look.wear === 6) { for (const s of [-1, 1]) strap(s * 0.04, 0.842, s * 0.003, 0.725, 0.006, "#c0354f", 0.022); b.add(new THREE.CylinderGeometry(0.022, 0.022, 0.008, 24).rotateX(Math.PI / 2), "#f0bd35", 0, Y(0.708), 0.102).add(new THREE.CylinderGeometry(0.014, 0.014, 0.01, 5).rotateX(Math.PI / 2), "#fff1b8", 0, Y(0.708), 0.103); }
   if (pad && look.wear !== 5) for (const g of b.parts.slice(front0)) { const q = g.attributes.position; g.computeBoundingBox(); const z = g.boundingBox!, mid = (z.min.z + z.max.z) / 2, thin = z.max.z - z.min.z < 0.05; if (thin && z.max.y - z.min.y < 0.1) for (let i = 0; i < q.count; i++) q.setZ(i, q.getZ(i) + Math.sign(mid) * pad); }
-  put(b, chest, TORSO);
+  round(b); put(b, chest, TORSO);
 
-  const REST = suit ? 0.5 : o === 2 ? 0.42 : 0.26, { head, eyes, lids } = makeHead(look, color, dark); head.position.y = 1 - HEAD - base; chest.add(head);
+  const REST = (suit ? 0.5 : o === 2 ? 0.42 : 0.26) + Math.max(0, big) * 0.3, { head, eyes, lids } = makeHead(look, color, dark); head.position.y = (1 - HEAD - (HIP + 0.014) * LEG0[1] + 0.012) * (1 + tall * 0.18); chest.add(head);
   root.userData.limbs = { inner, chest, arms, elbows, legs, knees, head, eyes, lids, seed: look.quirk.seed, rest: REST, swing: bare || suit ? 0.5 : 0.62 } satisfies Limbs; arms.forEach((a, i) => (a.rotation.z = (i ? 1 : -1) * REST)); elbows.forEach((e) => (e.rotation.x = -0.22)); return root;
 
   function makeHead(l: Look, cloth: string, trim: string) {
