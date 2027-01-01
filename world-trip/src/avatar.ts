@@ -19,11 +19,10 @@ export const BEARDS = [{ name: "Nothing" }, { name: "Beard" }, { name: "Moustach
 export const EYEWEAR = [{ name: "Nothing" }, { name: "Glasses" }, { name: "Square glasses" }, { name: "Sunglasses" }, { name: "Aviators" }, { name: "Round shades" }, { name: "Heart shades" }, { name: "Star shades" }, { name: "Pixel shades" }, { name: "3D glasses" }, { name: "Ski goggles" }, { name: "Eye patch" }];
 export const GEAR = [{ name: "Nothing" }, { name: "Scarf" }, { name: "Camera" }, { name: "Headphones" }, { name: "Expedition pack" }, { name: "Cape" }, { name: "Gold medal" }];
 export const OUTFITS = [{ name: "Dress" }, { name: "Dungarees" }, { name: "Poncho" }, { name: "Jacket" }, { name: "T-shirt" }, { name: "Hoodie" }];
-/** One suit for the body and one thing for the head: every pair goes together. */
+/** A costume is worn from head to foot: choosing a suit brings its own hood (dress, below). */
 export const SUITS = [{ name: "No costume" }, { name: "Plain suit" }, { name: "Bear" }, { name: "Rabbit" }, { name: "Frog" }, { name: "Dinosaur" }, { name: "Penguin" }, { name: "Astronaut" }, { name: "Cat" }, { name: "Panda" }, { name: "Tiger" }, { name: "Shark" }, { name: "Chick" }, { name: "Unicorn" }, { name: "Robot" }, { name: "Ninja" }, { name: "Skeleton" }, { name: "Pumpkin" }, { name: "Santa" }];
 export const HATS = [{ name: "Nothing" }, { name: "Party hat" }, { name: "Crown" }, { name: "Chef's hat" }, { name: "Top hat" }, { name: "Woolly hat" }, { name: "Flowers" }, { name: "Traffic cone" }, { name: "Bear hood" }, { name: "Rabbit hood" }, { name: "Frog hood" }, { name: "Dinosaur hood" }, { name: "Penguin hood" }, { name: "Space helmet" }, { name: "Cat hood" }, { name: "Panda hood" }, { name: "Tiger hood" }, { name: "Shark hood" }, { name: "Chick hood" }, { name: "Unicorn hood" }, { name: "Robot helmet" }, { name: "Ninja hood" }, { name: "Skeleton hood" }, { name: "Pumpkin hood" }, { name: "Santa hat" }];
-export const BOTTOMS = [{ name: "Matching" }, { name: "Trousers" }, { name: "Shorts" }];
-/** Colors of trousers, shoes, hats and costumes. The first one means: as it was designed. */
+/** Colors of hats, glasses and costumes. The first one means: as it was designed. */
 export const TINTS = ["", "#f6f2ea", "#2b2f38", "#8b8f98", "#d8443a", "#ef7f2e", "#f4c430", "#8fbf4a", "#3c8d57", "#35a79c", "#4aa3df", "#2f5fb3", "#7b4fc9", "#c65bb0", "#f2a0b5", "#8b6248", "#d9b98a"];
 /** Size and place of the features, in five steps around the middle */
 export const STEPS = 5, MIDDLE = 2;
@@ -32,7 +31,7 @@ export const FIGURE = ["height", "weight"] as const, SPAN = 9, HALF = 4;
 export const TUNES = ["eyeSize", "eyeHigh", "eyeGap", "browHigh", "noseSize", "mouthSize", "mouthHigh"] as const;
 
 /** How many choices each part has. The order is also the order in the editor. */
-const SIZE = { body: BODIES.length, face: FACES.length, skin: SKIN.length, beard: BEARDS.length, hair: HAIRS.length, hairColor: HAIR.length, eyes: EYES.length, eyeColor: IRIS.length, brows: BROWS.length, mouth: MOUTHS.length, outfit: OUTFITS.length, outfitColor: CLOTH.length, wear: GEAR.length, eyewear: EYEWEAR.length, eyewearColor: TINTS.length, suit: SUITS.length, suitColor: TINTS.length, hat: HATS.length, hatColor: TINTS.length, bottom: BOTTOMS.length, bottomColor: TINTS.length, shoeColor: TINTS.length, eyeSize: STEPS, eyeHigh: STEPS, eyeGap: STEPS, browHigh: STEPS, noseSize: STEPS, mouthSize: STEPS, mouthHigh: STEPS, height: SPAN, weight: SPAN };
+const SIZE = { body: BODIES.length, face: FACES.length, skin: SKIN.length, beard: BEARDS.length, hair: HAIRS.length, hairColor: HAIR.length, eyes: EYES.length, eyeColor: IRIS.length, brows: BROWS.length, mouth: MOUTHS.length, outfit: OUTFITS.length, outfitColor: CLOTH.length, wear: GEAR.length, eyewear: EYEWEAR.length, eyewearColor: TINTS.length, suit: SUITS.length, suitColor: TINTS.length, hat: HATS.length, hatColor: TINTS.length, eyeSize: STEPS, eyeHigh: STEPS, eyeGap: STEPS, browHigh: STEPS, noseSize: STEPS, mouthSize: STEPS, mouthHigh: STEPS, height: SPAN, weight: SPAN };
 export const choices = (k: Part) => SIZE[k];
 export type Part = keyof typeof SIZE;
 /** eye, brow, mouth: how far the left and right side differ, as a share of the width of the face. seed: gives everybody their own rhythm of breathing and blinking. */
@@ -47,8 +46,8 @@ export const PRESETS: Look[] = [L(11, 1, 0, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0), { ...
 
 /* ---- saved form. Grouped, with a version number, so later versions can still read it. ---- */
 export const SCHEMA = 3;
-export interface AvatarConfig { schemaVersion: number; body: { type: number; height: number; weight: number }; face: { shape: number; skin: number; eyes: number; eyeColor: number; brows: number; mouth: number; beard: number }; hair: { style: number; color: number }; outfit: { set: number; color: number }; appearance: { wear: number; eyewear: number; eyewearColor: number }; asymmetry: { eye: number; brow: number; mouth: number }; animation: { seed: number }; costume: { suit: number; suitColor: number; hat: number; hatColor: number; bottom: number; bottomColor: number; shoeColor: number }; tune: Record<(typeof TUNES)[number], number> }
-export const toConfig = (l: Look): AvatarConfig => ({ schemaVersion: SCHEMA, body: { type: l.body, height: l.height, weight: l.weight }, face: { shape: l.face, skin: l.skin, eyes: l.eyes, eyeColor: l.eyeColor, brows: l.brows, mouth: l.mouth, beard: l.beard }, hair: { style: l.hair, color: l.hairColor }, outfit: { set: l.outfit, color: l.outfitColor }, appearance: { wear: l.wear, eyewear: l.eyewear, eyewearColor: l.eyewearColor }, asymmetry: { eye: l.quirk.eye, brow: l.quirk.brow, mouth: l.quirk.mouth }, animation: { seed: l.quirk.seed }, costume: { suit: l.suit, suitColor: l.suitColor, hat: l.hat, hatColor: l.hatColor, bottom: l.bottom, bottomColor: l.bottomColor, shoeColor: l.shoeColor }, tune: Object.fromEntries(TUNES.map((k) => [k, l[k]])) as AvatarConfig["tune"] });
+export interface AvatarConfig { schemaVersion: number; body: { type: number; height: number; weight: number }; face: { shape: number; skin: number; eyes: number; eyeColor: number; brows: number; mouth: number; beard: number }; hair: { style: number; color: number }; outfit: { set: number; color: number }; appearance: { wear: number; eyewear: number; eyewearColor: number }; asymmetry: { eye: number; brow: number; mouth: number }; animation: { seed: number }; costume: { suit: number; suitColor: number; hat: number; hatColor: number }; tune: Record<(typeof TUNES)[number], number> }
+export const toConfig = (l: Look): AvatarConfig => ({ schemaVersion: SCHEMA, body: { type: l.body, height: l.height, weight: l.weight }, face: { shape: l.face, skin: l.skin, eyes: l.eyes, eyeColor: l.eyeColor, brows: l.brows, mouth: l.mouth, beard: l.beard }, hair: { style: l.hair, color: l.hairColor }, outfit: { set: l.outfit, color: l.outfitColor }, appearance: { wear: l.wear, eyewear: l.eyewear, eyewearColor: l.eyewearColor }, asymmetry: { eye: l.quirk.eye, brow: l.quirk.brow, mouth: l.quirk.mouth }, animation: { seed: l.quirk.seed }, costume: { suit: l.suit, suitColor: l.suitColor, hat: l.hat, hatColor: l.hatColor }, tune: Object.fromEntries(TUNES.map((k) => [k, l[k]])) as AvatarConfig["tune"] });
 /** Reads any version. Version 1 was one flat list without body, brows and accessory. Values outside the lists fall back to `base`; something that is no avatar at all gives nothing. */
 export function fromConfig(x: unknown, base: Look = PRESETS[0]): Look | undefined {
   if (!x || typeof x !== "object" || Array.isArray(x)) return undefined; const o = x as Record<string, any>, g = (k: string): Record<string, unknown> => (o[k] && typeof o[k] === "object" ? o[k] : {});
@@ -61,7 +60,18 @@ export function fromConfig(x: unknown, base: Look = PRESETS[0]): Look | undefine
 }
 export const sameLook = (a: Look, b: Look) => PARTS.every((k) => a[k] === b[k]);
 export const lookKey = (l: Look) => PARTS.map((k) => l[k]).join("-") + "/" + l.quirk.seed;
-export function randomLook(rnd: () => number = Math.random): Look { const l = {} as Look; for (const k of PARTS) l[k] = Math.floor(rnd() * SIZE[k]); l.skin = Math.floor(rnd() * NATURAL); if (rnd() < 0.7) l.beard = 0; if (rnd() < 0.55) l.eyewear = 0; if (rnd() < 0.55) l.suit = 0; if (rnd() < 0.5) l.hat = 0; for (const k of ["suitColor", "hatColor", "eyewearColor", "bottomColor", "shoeColor"] as const) if (rnd() < 0.5) l[k] = 0; for (const k of FIGURE) l[k] = 1 + Math.floor(rnd() * (SPAN - 2)); for (const k of TUNES) l[k] = 1 + Math.floor(rnd() * 3); l.quirk = quirk(1 + Math.floor(rnd() * 1e9)); return l; }
+/** The hats that belong to no costume */
+export const LOOSE = [1, 2, 3, 4, 5, 6, 7];
+/** The hood of a costume. The plain suit has none. */
+export const hoodOf = (suit: number) => (suit > 1 ? suit + 6 : 0);
+/** One choice for the whole body: a costume with its hood, in its own colors … */
+export const dress = (l: Look, suit: number): Look => ({ ...l, suit, suitColor: 0, hat: hoodOf(suit) || loose(l.hat), hatColor: hoodOf(suit) ? 0 : loose(l.hat) && l.hatColor });
+/** … or clothes. A hood goes with its costume, a hat of one's own stays. */
+export const clothe = (l: Look, outfit: number): Look => ({ ...l, outfit, suit: 0, hat: loose(l.hat), hatColor: loose(l.hat) && l.hatColor });
+const loose = (hat: number) => (LOOSE.includes(hat) ? hat : 0);
+/** One color for all of it */
+export const dye = (l: Look, color: number): Look => (l.suit ? { ...l, suitColor: color, hatColor: l.hat && l.hat === hoodOf(l.suit) ? color : l.hatColor } : { ...l, outfitColor: color });
+export function randomLook(rnd: () => number = Math.random): Look { const l = {} as Look; for (const k of PARTS) l[k] = Math.floor(rnd() * SIZE[k]); l.skin = Math.floor(rnd() * NATURAL); if (rnd() < 0.7) l.beard = 0; if (rnd() < 0.55) l.eyewear = 0; l.hat = rnd() < 0.5 ? 0 : LOOSE[Math.floor(rnd() * LOOSE.length)]; for (const k of ["suitColor", "hatColor", "eyewearColor"] as const) if (rnd() < 0.5) l[k] = 0; const suit = rnd() < 0.55 ? 0 : l.suit; l.suit = 0; if (suit) Object.assign(l, dye(dress(l, suit), l.suitColor)); for (const k of FIGURE) l[k] = 1 + Math.floor(rnd() * (SPAN - 2)); for (const k of TUNES) l[k] = 1 + Math.floor(rnd() * 3); l.quirk = quirk(1 + Math.floor(rnd() * 1e9)); return l; }
 
 /** What a local looks like, from the short list of numbers in core/locals.ts */
 const ORDER: (Part | "extra")[] = ["body", "face", "skin", "hair", "hairColor", "eyes", "eyeColor", "brows", "mouth", "extra", "outfit", "outfitColor"];

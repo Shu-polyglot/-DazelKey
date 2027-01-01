@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { ASYM, CLOTH, fromConfig, lookKey, PARTS, PRESETS, randomLook, sameLook, SCHEMA, SKIN, SKINS, toConfig, type Look } from "../src/avatar.ts";
+import { ASYM, CLOTH, clothe, dress, dye, HATS, SUITS, fromConfig, lookKey, PARTS, PRESETS, randomLook, sameLook, SCHEMA, SKIN, SKINS, toConfig, type Look } from "../src/avatar.ts";
 import { CHARA, limbs, makeTraveler } from "../src/view/travelers.ts";
 import { HEAD } from "../src/view/figure.ts";
 
@@ -29,4 +29,10 @@ test("avatars: height and weight change the shape, keep the feet on the ground a
   for (const suit of [0, 5]) for (const weight of [0, 4, 8]) for (const height of [0, 4, 8]) { const x = of({ suit, weight, height }); assert.ok(Math.abs(x.foot) < 0.03, String(x.foot)); assert.ok(x.high > 0.8 && x.high < 1.2, String(x.high)); if (!suit) assert.equal(x.n, mid.n); }
   assert.ok(of({ height: 8 }).high > mid.high + 0.08 && of({ height: 0 }).high < mid.high - 0.08); assert.ok(of({ weight: 8 }).wide > mid.wide && of({ weight: 0 }).wide < mid.wide);
   assert.equal(fromConfig({ schemaVersion: 2, body: { type: 1 }, face: { skin: 1 } })!.height, 4);
+});
+
+test("avatars: one choice dresses the whole body", () => {
+  const me = { ...PRESETS[1], hat: 2, hatColor: 4 }; assert.equal(SUITS[18].name + " hat", HATS[dress(me, 18).hat].name); for (let i = 2; i < 18; i++) { const x = dress(me, i); assert.ok(HATS[x.hat].name.startsWith(i === 7 ? "Space" : SUITS[i].name), SUITS[i].name); assert.equal(x.hatColor, x.suitColor); }
+  const bear = dye(dress(me, 2), 9); assert.deepEqual([bear.suitColor, bear.hatColor], [9, 9]); const back = clothe(bear, 4); assert.deepEqual([back.suit, back.hat, back.hatColor, back.outfit], [0, 0, 0, 4]); assert.deepEqual([clothe(me, 3).hat, clothe(me, 3).hatColor, dress(me, 1).hat], [2, 4, 2]);
+  const own = dye({ ...dress(me, 2), hat: 1, hatColor: 5 }, 9); assert.equal(own.hatColor, 5); assert.equal(dye(me, 3).outfitColor, 3);
 });
