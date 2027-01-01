@@ -23,9 +23,9 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 8.0.x
-      - name: Board, rules, cards, saving
+      - name: The board
         run: hotspot-unity/Tests/run.sh
-      - name: Seven whole trips on the stand-in engine
+      - name: Opens the world on the stand-in engine
         working-directory: hotspot-unity/Tests/Standins
         run: dotnet run -c Release -- ../..
       - name: Are the secrets there?

@@ -7,7 +7,7 @@ namespace HotSpot.Game
 /** The board: a toy globe with raised land, white dotted roads, thick round spaces and one landmark beside every place */
 public sealed class Globe : MonoBehaviour
 {
-	const int Slices = 6; readonly List<Transform> pins = new List<Transform>(), goals = new List<Transform>(); List<int> hot = new List<int>(); Transform clouds; Material goalPaint; float clock; public static int Triangles { get; private set; }
+	const int Slices = 6; Transform clouds; float clock; public static int Triangles { get; private set; }
 	static readonly string[] Tint = { "#e0573f", "#f3b437", "#e03c31", "#1f97a3", "#cf7f3d", "#8562c2", "#5fa04a", "#28566b", "#c43a63" }; public static Color TintOf(SpaceKind k) => Kit.Hex(Tint[(int)k]);
 	static int SliceOf(Vector3 d) => Mathf.Clamp((int)((Mathf.Atan2(d.z, d.x) / (2 * Mathf.PI) + 0.5f) * Slices), 0, Slices - 1);
 	/** Uneven ground without a texture */
@@ -45,22 +45,10 @@ public sealed class Globe : MonoBehaviour
 		foreach (var m in new[] { (8.0, 46.5, 0), (87.0, 29.0, 1), (-71.0, -20.0, 2), (-111.0, 41.0, 0) }) { Vector3 d = Kit.Dir(m.Item1, m.Item2); if (!Near(d, 0.085f)) set[SliceOf(d)].Model("n_peak" + m.Item3, Clay.Put(Kit.Ground(d) - d * 0.05f, Vector3.one * 1.5f, Kit.Upright(d, Vector3.down))); }
 		Material spots = Kit.Paint("Flat"); spots.SetColor("_Color", Color.white); for (int i = 0; i < Slices; i++) { Triangles += set[i].Triangles + dark[i].Triangles; Kit.Thing("Toys " + i, transform, set[i].Bake(), Kit.Toy); Kit.Thing("Contact " + i, transform, dark[i].Bake(), spots); }
 		Clay sky = new Clay(); for (int i = 0; i < 8; i++) { Vector3 d = Kit.Dir(i * 45 + Rnd(-12, 12), (i % 2 == 0 ? 52 : -46) + Rnd(-7, 7)); sky.Model("n_cloud" + i % 3, Clay.Put(d * (Kit.R + 2.1f), Vector3.one * Rnd(1.5f, 2.3f), Kit.Upright(d, Vector3.down)), Color.white, 0); } clouds = Kit.Thing("Clouds", transform, sky.Bake(), Kit.Toy).transform;
-		Clay pin = new Clay(); if (!pin.Model("x_pin", Matrix4x4.Scale(Vector3.one * 1.15f), null, 0.6f)) pin.Ball(Clay.Put(Vector3.up, Vector3.one * 0.5f), Kit.Hex("#e8413a")); Mesh pm = pin.Bake(); for (int i = 0; i < 3; i++) { pins.Add(Kit.Thing("Pin", transform, pm, Kit.Toy).transform); pins[i].gameObject.SetActive(false); }
 	}
 	/** 0 at a space, 1 away from it: hills keep off the road */
 	static float Free(Vector3 d) { float m = 1; foreach (Stop s in Board.Stops) m = Mathf.Min(m, (Kit.Dir(s.Id) - d).sqrMagnitude); return Mathf.InverseLerp(0.004f, 0.012f, m); }
 	static bool Near(Vector3 d, float far) { foreach (Stop s in Board.Stops) if ((Kit.Dir(s.Id) - d).sqrMagnitude < far * far) return true; foreach (Place p in Data.PLACES) if ((Kit.Dir(p.Lon + 1.5, p.Lat + 5.5) - d).sqrMagnitude < far * far * 1.6f) return true; return false; }
-	public void SetHot(List<int> places) { hot = new List<int>(places); for (int i = 0; i < pins.Count; i++) pins[i].gameObject.SetActive(i < hot.Count); }
-	/** Lights up the spaces a card can lead to */
-	public void SetGoals(IList<int> spaces)
-	{
-		int n = spaces == null ? 0 : spaces.Count; if (goals.Count < n) { if (goalPaint == null) { goalPaint = Kit.Paint("Toy"); goalPaint.SetColor("_Glow", Kit.Hex("#ffd34a") * 0.55f); } Clay r = new Clay(); r.Lathe(Matrix4x4.identity, 28, new[] { Kit.Hex("#ffd34a") }, 0.68f, 0, 0.64f, 0.11f, 0.52f, 0.11f); Mesh m = r.Bake(); while (goals.Count < n) goals.Add(Kit.Thing("Goal", transform, m, goalPaint).transform); }
-		for (int i = 0; i < goals.Count; i++) { goals[i].gameObject.SetActive(i < n); if (i < n) { Vector3 d = Kit.Dir(spaces[i]); goals[i].SetPositionAndRotation(Kit.Ground(d) + d * (0.02f + Kit.Lift(spaces[i])), Kit.Upright(d, Vector3.up)); } }
-	}
-	void Update()
-	{
-		if (!Kit.Calm) clock += Time.deltaTime; Shader.SetGlobalFloat("_HsClock", clock); float k = 1.02f + 0.08f * Mathf.Sin(clock * 4); for (int i = 0; i < goals.Count; i++) if (goals[i].gameObject.activeSelf) goals[i].localScale = new Vector3(k, 1, k); if (clouds != null) clouds.localRotation = Quaternion.Euler(0, clock * 0.7f, 0);
-		for (int i = 0; i < hot.Count && i < pins.Count; i++) { Vector3 d = Kit.Dir(hot[i]); pins[i].SetPositionAndRotation(Kit.Ground(d) + d * (0.32f + 0.1f * Mathf.Sin(clock * 2.4f + i)), Kit.Upright(d, Quaternion.AngleAxis(clock * 40, d) * Vector3.down)); }
-	}
+	void Update() { if (!Kit.Calm) clock += Time.deltaTime; Shader.SetGlobalFloat("_HsClock", clock); if (clouds != null) clouds.localRotation = Quaternion.Euler(0, clock * 0.7f, 0); }
 }
 }

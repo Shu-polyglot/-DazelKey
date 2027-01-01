@@ -29,7 +29,7 @@ public static class Build
 	public static void Web()
 	{
 		Settings(); if (Directory.Exists(Out)) Directory.Delete(Out, true); BuildReport r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { ScenePath }, locationPathName = Out, target = BuildTarget.WebGL, options = BuildOptions.None }); bool ok = r.summary.result == BuildResult.Succeeded;
-		if (ok) { File.Copy("vercel.json", Out + "/vercel.json", true); long first = 0; foreach (string f in Directory.GetFiles(Out + "/Build")) { long n = new FileInfo(f).Length; first += n; Debug.Log("[size] " + Path.GetFileName(f) + " " + n); } Debug.Log("[size] first download " + first + " bytes (photos and sound come later)"); } if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1); else if (!ok) throw new Exception("The build failed, see the log above");
+		if (ok) { File.Copy("vercel.json", Out + "/vercel.json", true); long first = 0; foreach (string f in Directory.GetFiles(Out + "/Build")) { long n = new FileInfo(f).Length; first += n; Debug.Log("[size] " + Path.GetFileName(f) + " " + n); } Debug.Log("[size] first download " + first + " bytes"); } if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1); else if (!ok) throw new Exception("The build failed, see the log above");
 	}
 }
 }

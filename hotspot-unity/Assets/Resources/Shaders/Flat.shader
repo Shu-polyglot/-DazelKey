@@ -1,4 +1,4 @@
-// Soft shadows (alpha in the corners) and the colored curtain behind the pages
+// Soft shadows (alpha in the corners)
 Shader "HotSpot/Flat"
 {
 	Properties { _Color ("Color", Color) = (0,0,0,1) }

@@ -13,8 +13,8 @@ One step at a time. Shu does the steps marked **Shu**; everything else runs with
 | 7 | **Shu** | Allow the connection when the session asks | The session runs commands on the Mac |
 | 8 | Claude | Steps 1 and 2 if they are still open: `Tools/mac.sh hub` (then **Shu** does 3 and 4). Clone the branch `unity` into its own folder, `hotspot-unity/Tools/mac.sh all` | `[mac] built in … s` |
 | 9 | Claude | Fix what the first build shows, `Tools/serve.py`, `node Tools/check.cjs` | Both sizes start, no errors |
-| 10 | Claude | Play: 1+1, 2, 2+2, 3+1, 4 travelers; cards by tap, drag and flick | All work |
-| 11 | Claude | `Tools/release.sh`, check the preview, then one push to `main` | https://gurutto-world.vercel.app shows the Unity game |
+| 10 | Claude | Look at the world at phone and computer size (only the world is left since 2027-01-01) | The whole globe turns, nothing else shows |
+| 11 | Claude | `Tools/release.sh`, check the preview, then one push to `main` | https://gurutto-world.vercel.app shows the Unity version |
 
 The Hub should not install an editor by itself in step 3; if it offers one, choose "Skip". The right version comes in step 8.
 The Mac has to stay on, awake and online with the Claude app open during steps 8 to 11. It needs about 25 GB of free space.

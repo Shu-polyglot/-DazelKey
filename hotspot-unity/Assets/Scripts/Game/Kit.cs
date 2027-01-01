@@ -1,24 +1,19 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using HotSpot.Core;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace HotSpot.Game
 {
-/** Words, colors, places on the globe, models, photographs: what all other files need */
+/** Colors, places on the globe, materials and models: what the other files need */
 public static class Kit
 {
-	/** Size of the globe. A traveler is about 0.8 high. */
-	public const float R = 10; static int lang = -1, calm = -1;
-	public static bool Ja { get { if (lang < 0) lang = PlayerPrefs.GetInt("ja", Web.Japanese() ? 1 : 0); return lang == 1; } set { lang = value ? 1 : 0; PlayerPrefs.SetInt("ja", lang); PlayerPrefs.Save(); } }
-	/** Reduced motion: from the browser, or the button on the title */
-	public static bool Calm { get { if (calm < 0) calm = PlayerPrefs.GetInt("calm", Web.Calm() ? 1 : 0); return calm == 1; } set { calm = value ? 1 : 0; PlayerPrefs.SetInt("calm", calm); PlayerPrefs.Save(); } }
-	public static string Say(Text t) => (Ja ? t.Ja : t.En) ?? ""; public static string Say(string en, string ja) => Ja ? ja : en; public static string PlaceName(int p) => Say(Data.PLACES[p].Name);
+	/** Size of the globe */
+	public const float R = 10; static int calm = -1;
+	/** Reduced motion, from the browser */
+	public static bool Calm { get { if (calm < 0) calm = Web.Calm() ? 1 : 0; return calm == 1; } }
 	public static Color Hex(string s) { int v = Convert.ToInt32(s.Substring(1), 16); return s.Length == 4 ? new Color((v >> 8 & 15) / 15f, (v >> 4 & 15) / 15f, (v & 15) / 15f) : new Color((v >> 16 & 255) / 255f, (v >> 8 & 255) / 255f, (v & 255) / 255f); }
-	static readonly Color[] Seats = { Hex("#e8604f"), Hex("#22a39b"), Hex("#8b6fc4"), Hex("#f0a531") }; public static Color Seat(int chara) => Seats[Mathf.Clamp(chara, 0, 3)];
 	public static Vector3 Dir(double lon, double lat) { var v = Board.Vec(lon, lat); return new Vector3((float)v.X, (float)v.Y, (float)-v.Z); } public static Vector3 Dir(int space) => Dir(Board.Stops[space].Lon, Board.Stops[space].Lat);
 
 	/* ---- land and sea ---- */
@@ -39,23 +34,10 @@ public static class Kit
 	public static Quaternion Upright(Vector3 d, Vector3 ahead) { Vector3 f = Vector3.ProjectOnPlane(ahead, d); return Quaternion.LookRotation(f.sqrMagnitude < 1e-8f ? Vector3.ProjectOnPlane(new Vector3(0.3f, 0.2f, 1), d) : f, d); }
 
 	/* ---- materials and models ---- */
-	static readonly Dictionary<string, Shader> shaders = new Dictionary<string, Shader>(); static Font font; public static Font Type => font != null ? font : font = Resources.Load<Font>("Font");
+	static readonly Dictionary<string, Shader> shaders = new Dictionary<string, Shader>();
 	public static Material Paint(string kind) { if (!shaders.TryGetValue(kind, out Shader s)) shaders[kind] = s = Resources.Load<Shader>("Shaders/" + kind); return new Material(s); }
 	static Material toy; /** the one material of the whole world */ public static Material Toy => toy != null ? toy : toy = Paint("Toy");
 	public static GameObject Thing(string name, Transform on, Mesh mesh, params Material[] m) { GameObject g = new GameObject(name); if (on != null) { g.transform.SetParent(on, false); g.layer = on.gameObject.layer; } g.AddComponent<MeshFilter>().sharedMesh = mesh; g.AddComponent<MeshRenderer>().sharedMaterials = m; return g; }
-
-	/* ---- photographs: each comes when it is first needed, the start stays light ---- */
-	sealed class Shot { public Texture2D T; public bool Failed; public readonly List<Action<Texture2D>> Wait = new List<Action<Texture2D>>(); } static readonly Dictionary<string, Shot> shots = new Dictionary<string, Shot>();
-	public static MonoBehaviour Runner;
-	/** then is called when the picture is there; never when it cannot be loaded (the card keeps its blue sky and its name) */
-	public static void Photo(string key, Action<Texture2D> then) { if (key == "panama") return; /* has no photograph */ if (!shots.TryGetValue(key, out Shot s)) { shots[key] = s = new Shot(); s.Wait.Add(then); Runner.StartCoroutine(Fetch(key, s)); return; } if (s.T != null) then(s.T); else if (!s.Failed) s.Wait.Add(then); }
-	static IEnumerator Fetch(string key, Shot s)
-	{
-		using (UnityWebRequest q = UnityWebRequestTexture.GetTexture(Local("photos/" + key + ".jpg"), false))
-		{ yield return q.SendWebRequest(); if (q.result != UnityWebRequest.Result.Success) { s.Failed = true; s.Wait.Clear(); Debug.LogWarning("photo " + key + ": " + q.error); yield break; } s.T = DownloadHandlerTexture.GetContent(q); s.T.wrapMode = TextureWrapMode.Clamp; if (SystemInfo.SupportsTextureFormat(TextureFormat.DXT1)) s.T.Compress(true); foreach (Action<Texture2D> f in s.Wait) f(s.T); s.Wait.Clear(); }
-	}
-	public static string Local(string file) { string p = Application.streamingAssetsPath + "/" + file; return p.Contains("://") ? p : "file://" + p; }
-	public static string PlaceKey(int place) => Data.PLACES[place].Key; public static string CardKey(int c, bool open) => !open ? "c-back" : Cards.IsVehicle(c) ? "c-" + Cards.Def(c).Key : "c-" + c;
 }
 /** Painted corners and triangles that become one mesh. Everything that stands still on the globe is melted into a few of these: few draw calls. */
 public sealed class Clay
@@ -92,8 +74,6 @@ public sealed class Clay
 		}
 	}
 	public Mesh Bake() { Mesh m = new Mesh(); if (v.Count > 65535) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; m.SetVertices(v); m.SetNormals(n); m.SetColors(c); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.UploadMeshData(true); return m; }
-	/** Two materials: the first count of triangles belong to the first */
-	public static Mesh Bake(Clay a, Clay b) { int k = a.v.Count, s = a.t.Count; Clay x = new Clay(); x.v.AddRange(a.v); x.v.AddRange(b.v); x.n.AddRange(a.n); x.n.AddRange(b.n); x.c.AddRange(a.c); x.c.AddRange(b.c); x.uv.AddRange(a.uv); x.uv.AddRange(b.uv); Mesh m = new Mesh(); m.SetVertices(x.v); m.SetNormals(x.n); m.SetColors(x.c); m.SetUVs(0, x.uv); m.subMeshCount = 2; m.SetTriangles(a.t, 0); m.SetTriangles(b.t.ConvertAll(i => i + k), 1); return m; }
 	public static Matrix4x4 Put(Vector3 at, Vector3 size, Quaternion? turn = null) => Matrix4x4.TRS(at, turn ?? Quaternion.identity, size);
 }
 }
