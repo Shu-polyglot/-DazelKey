@@ -1,0 +1,12 @@
+{
+  "git": { "deploymentEnabled": { "fresh-start": false } },
+  "framework": null,
+  "installCommand": "echo no install",
+  "buildCommand": "test -f public/index.html",
+  "outputDirectory": "public",
+  "headers": [
+    { "source": "/Build/(.*)\\.br", "headers": [{ "key": "Content-Encoding", "value": "br" }] },
+    { "source": "/Build/(.*)\\.wasm\\.br", "headers": [{ "key": "Content-Type", "value": "application/wasm" }] },
+    { "source": "/Build/(.*)\\.js\\.br", "headers": [{ "key": "Content-Type", "value": "application/javascript" }] }
+  ]
+}
