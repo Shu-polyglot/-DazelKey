@@ -31,6 +31,5 @@ public static class Board
 	/** Airports lead to airports, seaports to seaports */
 	public static List<int> Links(int space) { List<int> o = new List<int>(); if (IsPort(space)) foreach (Stop s in Stops) if (s.Id != space && s.Kind == Stops[space].Kind) o.Add(s.Id); return o; }
 	public static List<int> Airports() { List<int> o = new List<int>(); foreach (Stop s in Stops) if (s.Kind == SpaceKind.Airport) o.Add(s.Id); return o; }
-	public static int MiniById(string id) => Array.FindIndex(Data.MINIS, m => m.Id == id);
 }
 }

@@ -2,7 +2,7 @@
 using System; using System.Collections; using System.Collections.Generic; using System.IO; using System.Linq; using System.Reflection; using HotSpot.Core; using HotSpot.Game; using UnityEngine; using Screen = UnityEngine.Screen;
 static class Finger
 {
-	const BindingFlags F = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public; static object Get(object o, string f) => (o.GetType().GetField(f, F) ?? throw new Exception(f)).GetValue(o); static Director D; static Screen2D S; static System.Random R; static string shots; static readonly HashSet<string> taken = new HashSet<string>(); static readonly SortedDictionary<string, int> bad = new SortedDictionary<string, int>(); static int flicks, taps, minis; static float dt = 1 / 30f; static string tag = "";
+	const BindingFlags F = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public; static object Get(object o, string f) => (o.GetType().GetField(f, F) ?? throw new Exception(f)).GetValue(o); static Director D; static Screen2D S; static System.Random R; static string shots; static readonly HashSet<string> taken = new HashSet<string>(); static readonly SortedDictionary<string, int> bad = new SortedDictionary<string, int>(); static int flicks, taps; static float dt = 1 / 30f; static string tag = "";
 	static void Frame() { Input.Was = last; World.Frame(dt); last = Input.Now; Check(); } static bool last;
 	static void Check() { foreach (var g in GUI.Drawn) if (g.T != null && g.C.a > 0.05f) { if (g.R.x < -1 || g.R.x + g.R.width > Screen.width + 3) Bad("text over the side: " + g.T); if (g.R.y < -2 || g.R.y + g.R.height > Screen.height + 2) Bad("text over the top or bottom: " + g.T); } }
 	static void Bad(string s) { s = tag + " " + D.Scene + " " + s; bad.TryGetValue(s, out int n); bad[s] = n + 1; }
@@ -19,19 +19,17 @@ static class Finger
 			foreach (GameObject g in World.All.ToArray()) g.Kill(); World.All.Clear(); World.Routines.Clear(); Kit.Runner = null; PlayerPrefs.D.Clear(); Input.Now = last = false; R = new System.Random(trips + 5); UnityEngine.Random.R = new System.Random(trips + 9); Screen.width = m.Item3; Screen.height = m.Item4; Kit.Ja = m.Item5; Kit.Calm = trips == 3; tag = m.Item1 + "+" + m.Item2 + " " + Screen.width + "x" + Screen.height;
 			typeof(Boot).GetMethod("Go", F | BindingFlags.Static).Invoke(null, null); D = World.All.SelectMany(g => g.Parts).OfType<Director>().Single(); S = World.All.SelectMany(g => g.Parts).OfType<Screen2D>().Single(); for (int i = 0; i < 20; i++) Frame(); foreach (var h in Hits().Where(h => h.N == (Kit.Say("People", "人間") + " " + m.Item1)).ToList()) Tap(h.P); Frame(); Press("CPU " + m.Item2); Frame(); if (D.People != m.Item1 || D.Cpus != m.Item2) Bad("setup " + D.People + "+" + D.Cpus); for (int i = 0; i < 90; i++) Frame(); Shot("title"); Press(Kit.Say("START", "出発！")); Frame(); if (D.Scene != Scene.Trip) Bad("no start"); Play(); trips++; Console.WriteLine(tag + " finished: round " + D.Trip.State.Round + ", " + string.Join(" ", D.Trip.State.Players.Select(p => p.Photos.Count + "p/" + p.Coins + "c")) + ", " + (int)Time.unscaledTime + " s so far");
 		}
-		Console.WriteLine(trips + " trips, " + taps + " taps, " + flicks + " flicks, " + minis + " mini-games played by hand, " + Globe.Triangles + " triangles counted for all globes together"); foreach (string s in Debug.Bad.Distinct()) Console.WriteLine("WARNING " + s); foreach (var b in bad) Console.WriteLine("PROBLEM " + b.Value + "x " + b.Key); Environment.Exit(bad.Count + Debug.Bad.Count > 0 ? 1 : 0);
+		Console.WriteLine(trips + " trips, " + taps + " taps, " + flicks + " flicks, " + Globe.Triangles + " triangles counted for all globes together"); foreach (string s in Debug.Bad.Distinct()) Console.WriteLine("WARNING " + s); foreach (var b in bad) Console.WriteLine("PROBLEM " + b.Value + "x " + b.Key); Environment.Exit(bad.Count + Debug.Bad.Count > 0 ? 1 : 0);
 	}
 	static void Play()
 	{
 		float quiet = 0; int seq = -1; Scene was = D.Scene; bool resumed = false; for (int n = 0; n < 400000; n++)
 		{
-			dt = shots != null && !taken.Contains("mini" + Screen.width) ? 1 / 30f : 1 / 12f; Frame(); if (D.Trip.State.Seq != seq || D.Scene != was) { quiet = 0; seq = D.Trip.State.Seq; was = D.Scene; } quiet += dt; if (quiet > 400) { Bad("stuck in " + D.Trip.State.Phase); return; }
+			dt = 1 / 12f; Frame(); if (D.Trip.State.Seq != seq || D.Scene != was) { quiet = 0; seq = D.Trip.State.Seq; was = D.Scene; } quiet += dt; if (quiet > 400) { Bad("stuck in " + D.Trip.State.Phase); return; }
 			if (D.Page != null) { if (D.PageTime > D.Page.Seconds * 0.55f) Shot("page-" + D.Page.Over.Replace(" ", "")); if (D.Page.Hold && D.PageReady) { if (D.Page.Cards.Count > 0 && !D.Fan.Empty && R.Next(2) == 0) Flick((Vector2)Get(Cards_()[0], "Middle")); else Press(Kit.Say("Next", "次へ")); } continue; }
 			switch (D.Scene)
 			{
 			case Scene.Results: { for (int i = 0; i < 30; i++) Frame(); Shot("results"); List<object> c = Cards_(); if (c.Count > 1) { object o = Get(D.Fan, "order"); int top = ((List<int>)o)[0]; Flick((Vector2)Get(c[top], "Middle")); for (int i = 0; i < 40; i++) Frame(); if (((List<int>)o)[0] == top) Bad("album does not turn"); } return; }
-			case Scene.Rule: for (int i = 0; i < 4; i++) Frame(); Shot("rule"); if (R.Next(3) == 0) { Press(Kit.Say("Skip", "スキップ")); break; } Press(Kit.Say("PLAY", "プレイ")); minis++; break;
-			case Scene.Mini: Shot("mini"); if (minis < 9) Shot("mini" + minis); { var h = Hits(); if (h.Count > 0 && R.Next(4) == 0) Tap(h[R.Next(h.Count)].P); else { Rect r = (Rect)Get(S, "arena"); if (r.width > 0 && R.Next(3) == 0) Tap(new Vector2(r.x + r.width * (float)R.NextDouble(), r.y + r.height * (float)R.NextDouble())); } } break;
 			case Scene.Trip:
 				if (D.Left > 1 && D.Left < 3) Shot("walk"); if (D.CpuNow && R.Next(40) == 0) { Press("»"); break; } if (!D.Fan.Empty)
 				{

@@ -13,7 +13,7 @@ public static class Ai
 		for (;;) { int i = -1; for (int k = 0; k < size; k++) if (!done[k] && d[k] < Nowhere && (i < 0 || d[k] < d[i])) i = k; if (i < 0) return d; done[i] = true; foreach (int k in Board.Next[i]) d[k] = Math.Min(d[k], d[i] + 1); if (ports) foreach (int k in Board.Links(i)) d[k] = Math.Min(d[k], d[i] + 2); }
 	}
 	/** Small numbers decide between equal ways: the use of the space at the end */
-	static double TasteOf(int space) { switch (Board.Stops[space].Kind) { case SpaceKind.Start: return 0.6; case SpaceKind.Airport: case SpaceKind.Seaport: return 0.1; case SpaceKind.Job: return 0.8; case SpaceKind.Surprise: case SpaceKind.Duel: return 0.4; case SpaceKind.Shop: return 0.3; case SpaceKind.Train: return 0.7; default: return 0; } }
+	static double TasteOf(int space) { switch (Board.Stops[space].Kind) { case SpaceKind.Start: return 0.6; case SpaceKind.Airport: case SpaceKind.Seaport: return 0.1; case SpaceKind.Job: return 0.8; case SpaceKind.Surprise: return 0.4; case SpaceKind.Shop: return 0.3; case SpaceKind.Train: return 0.7; default: return 0; } }
 	/** How far it still is after a walk of exactly n steps. Standing beside a hot spot is worth more than having run past it. */
 	static double BestAfter(double[] D, int pos, int from, int n) { if (n == 0) return D[pos] > 0 ? D[pos] + 1.2 - TasteOf(pos) : 0; double v = Nowhere; foreach (int to in Board.Next[pos]) if (to != from) v = Math.Min(v, BestAfter(D, to, pos, n - 1)); return v; }
 	public static Move Choose(GameState s)
@@ -21,8 +21,6 @@ public static class Ai
 		Player p = s.Me; bool rich = Rules.CanPay(p); double[] D = FieldOf(s.Hot, p.Coins >= Rules.JumpCost + (p.Ticket ? 0 : Rules.PhotoCost)); double here = D[p.Pos];
 		switch (s.Phase)
 		{
-		case Phase.Pick: return Move.Pick(s.Seq % s.Offer.Count);
-		case Phase.Mini: case Phase.Duel: return Move.Mini(s.Players.ConvertAll(_ => -1));
 		case Phase.Photo: return Move.Photo(true);
 		case Phase.Shop: { int keep = rich ? Rules.PhotoCost : 0, at = -1, w = -1; for (int i = 0; i < s.Goods.Count; i++) { int g = s.Goods[i], want = Cards.Def(g).Price + keep > p.Coins ? 0 : g == Cards.Coach ? 9 : g == Cards.Taxi ? (here < 4 ? 5 : 2) : g == Cards.Train ? (here > 3 ? 3 : 1) : g == Cards.Balloon ? (here > 4 ? 2 : 0) : g == Cards.Heli ? (here > 7 ? 3 : 0) : 1; if (want > w) { w = want; at = i; } } return Move.Buy(w > 1 ? at : -1); }
 		case Phase.Port: { int to = -1; foreach (int k in Board.Links(p.Pos)) if (to < 0 || D[k] < D[to]) to = k; return Move.Jump(D[to] + 1 < here ? to : -1); }

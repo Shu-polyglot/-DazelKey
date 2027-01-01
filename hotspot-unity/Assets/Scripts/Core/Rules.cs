@@ -4,15 +4,13 @@ using System.Linq;
 
 namespace HotSpot.Core
 {
-/** A round: a mini-game gives coins and the order of play, then everybody plays one card and does what the space at the end says, nothing more.
+/** A round: everybody plays one card, in the order of the seats, and does what the space at the end says, nothing more.
     Three hot spots at a time; a photo there costs 10 coins; most photos after 10 rounds win. If the lead is shared, up to 10 extra rounds follow. */
 public static class Rules
 {
-	public const int Rounds = 10, Extra = 10, HandSize = 5, PhotoCost = 10, JumpCost = 5, StartCoins = 10, PickRound = 8, PickOf = 3, GoodsCount = 3, MaxSeats = 4, DuelOne = 10; public static readonly int[] MiniPay = { 10, 5, 3, 1 };
+	public const int Rounds = 10, Extra = 10, HandSize = 5, PhotoCost = 10, JumpCost = 5, StartCoins = 10, LateRound = 8, GoodsCount = 3, MaxSeats = 4;
 	/** One person always plays against exactly one computer traveler; more people may add some, up to four seats */
 	public static int CpuMin(int people) => people <= 1 ? 1 : 0; public static int CpuMax(int people) => people <= 1 ? 1 : MaxSeats - people;
-	/** One against the rest: how many have to be beaten, and coins for each of the others */
-	public static int DuelNeed(int seats) => Math.Min(2, seats - 1); public static int DuelRest(int seats) => seats == 2 ? 5 : 3;
 	/** Birthday and snacks: coins per other traveler */
 	public static int GiftOf(int seats) => seats == 2 ? 4 : seats == 3 ? 3 : 2;
 
@@ -40,14 +38,9 @@ public static class Rules
 		}
 		s.Hot = set; s.Past = new List<int>(set); Add(ev, Ev.HotSpots, s.Turn, s.Theme, (int)why).List = new List<int>(set);
 	}
-	static int FirstHuman(GameState s) => Math.Max(0, s.Players.FindIndex(p => !p.Cpu));
-	static void FillBag(GameState s) { if (s.Bag.Count >= PickOf) return; List<int> old = new List<int>(s.Bag); foreach (int x in Chance.MiniOrder(RandOf(s), new List<int>())) if (!old.Contains(x)) s.Bag.Add(x); }
-	static int NextMini(GameState s) { FillBag(s); int m = s.Bag[0]; s.Bag.RemoveAt(0); return m; }
-	static int LastPlaced(GameState s) { List<int> R = Standing(s.Players); int low = R.Max(); for (int i = s.Order.Count - 1; i >= 0; i--) if (R[s.Order[i]] == low) return s.Order[i]; return 0; }
 	static void NewRound(GameState s, List<Beat> ev)
 	{
-		s.Round++; s.Mini = -1; s.Offer.Clear(); s.At = 0; s.Turn = FirstHuman(s); Add(ev, Ev.Round, s.Turn, s.Round, s.Last ? 1 : 0);
-		if (s.Round >= PickRound) { s.Phase = Phase.Pick; s.Turn = LastPlaced(s); FillBag(s); s.Offer = s.Bag.GetRange(0, PickOf); return; } s.Phase = Phase.Mini; s.Mini = NextMini(s);
+		s.Round++; s.At = 0; s.Turn = s.Order[0]; Add(ev, Ev.Round, s.Turn, s.Round, s.Last ? 1 : 0); StartTurn(s, ev);
 	}
 	static void StartTurn(GameState s, List<Beat> ev) { s.Turn = s.Order[s.At]; s.Me.From = -1; s.Walk = null; s.Goods.Clear(); s.Phase = Phase.Move; Add(ev, Ev.Turn, s.Turn, s.Round); }
 	static void Finish(GameState s, bool early, List<Beat> ev) { s.Phase = Phase.Over; List<int> R = Standing(s.Players), ranking = s.Players.Select(p => p.Id).OrderBy(i => R[i]).ToList(); s.Turn = ranking[0]; Beat e = Add(ev, Ev.Win, ranking[0], s.Last ? 1 : 0, early ? 1 : 0); e.List = ranking; e.Ranks = R; }
@@ -92,7 +85,6 @@ public static class Rules
 		case SpaceKind.Airport: case SpaceKind.Seaport: if (p.Coins >= JumpCost) { s.Phase = Phase.Port; return; } break;
 		case SpaceKind.Job: { int j = Roll(s, Data.JOBS.Length); Add(ev, Ev.Job, p.Id, j, Data.JOBS[j].Pay); Coins(p, Data.JOBS[j].Pay, Source.Job, ev); break; }
 		case SpaceKind.Train: Gain(p, Cards.Train, ev); break;
-		case SpaceKind.Duel: s.Phase = Phase.Duel; s.Mini = NextMini(s); Add(ev, Ev.DuelStart, p.Id, s.Mini); return;
 		case SpaceKind.Shop: { List<int> V = new List<int> { 4, 5, 6, 7, 8, 9 }; s.Goods.Clear(); while (s.Goods.Count < GoodsCount) { int k = Roll(s, V.Count); s.Goods.Add(V[k]); V.RemoveAt(k); } s.Phase = Phase.Shop; return; }
 		case SpaceKind.Surprise: Surprise(s, Roll(s, Data.SURPRISES.Length), ev); return;
 		}
@@ -104,26 +96,11 @@ public static class Rules
 		Player p = s.Me; int k = p.Pos, id = k * 3 + s.Theme; bool free = p.Ticket; if (free) p.Ticket = false; else Coins(p, -PhotoCost, Source.Photo, ev); p.Photos.Add(id); Add(ev, Ev.Photo, p.Id, k, id, free ? 1 : 0); s.Hot.Remove(k);
 		if (s.Last) { p.Photos.Add(id); Add(ev, Ev.Photo, p.Id, k, id, 1, 1); Finish(s, true, ev); return true; } if (s.Hot.Count > 0) Add(ev, Ev.HotSpots, p.Id, s.Theme, (int)Why.Taken).List = new List<int>(s.Hot); else NewHots(s, Why.New, ev); return false;
 	}
-	static List<int> ScoresOf(GameState s, List<int> raw) { List<int> o = new List<int>(); for (int i = 0; i < raw.Count; i++) o.Add(raw[i] >= 0 ? raw[i] : Chance.CpuScore(Data.MINIS[s.Mini], s.Players[i].Cpu ? s.Players[i].Chara : -1, RandOf(s))); return o; }
-	/** Coins for the places, and the order of play. A tie gives the same coins; who goes first is then drawn by lot. */
-	static void PlayMini(GameState s, List<int> raw, List<Beat> ev)
-	{
-		bool high = Data.MINIS[s.Mini].High; List<int> sc = ScoresOf(s, raw), ranks = new List<int>(), pay = new List<int>(); List<double> lot = new List<double>(); foreach (int x in sc) { int r = 1 + sc.Count(y => high ? y > x : y < x); ranks.Add(r); pay.Add(MiniPay[r - 1]); } foreach (int _ in sc) lot.Add(NextRand(s));
-		s.Order = s.Players.Select(p => p.Id).OrderBy(i => ranks[i]).ThenBy(i => lot[i]).ToList(); Beat e = Add(ev, Ev.MiniGame, s.Order[0], s.Mini, s.Round); e.Scores = sc; e.Autos = raw.ConvertAll(x => x < 0); e.Ranks = ranks; e.Pay = pay; e.Order = new List<int>(s.Order);
-		foreach (Player p in s.Players) { p.Coins += pay[p.Id]; p.Ledger[(int)Source.Mini] += pay[p.Id]; if (ranks[p.Id] == 1) p.Wins++; } s.Mini = -1; s.At = 0; StartTurn(s, ev);
-	}
-	/** One against the rest. A tie does not beat anybody. */
-	static void PlayDuel(GameState s, List<int> raw, List<Beat> ev)
-	{
-		bool high = Data.MINIS[s.Mini].High; List<int> sc = ScoresOf(s, raw), pay = new List<int>(); int me = s.Turn, need = DuelNeed(sc.Count), beaten = 0; for (int i = 0; i < sc.Count; i++) if (i != me && (high ? sc[me] > sc[i] : sc[me] < sc[i])) beaten++;
-		bool won = beaten >= need; for (int i = 0; i < sc.Count; i++) pay.Add(i == me ? (won ? DuelOne : 0) : won ? 0 : DuelRest(sc.Count)); Beat e = Add(ev, Ev.Duel, me, s.Mini, beaten, need, won ? 1 : 0); e.Scores = sc; e.Autos = raw.ConvertAll(x => x < 0); e.Pay = pay; foreach (Player p in s.Players) { p.Coins += pay[p.Id]; p.Ledger[(int)Source.Duel] += pay[p.Id]; } s.Mini = -1; EndTurn(s, ev);
-	}
-
 	/** The caller has to pass 2 to 4 travelers */
-	public static Result Create(List<Setup> setup, uint seed, List<int> recent)
+	public static Result Create(List<Setup> setup, uint seed)
 	{
 		GameState s = new GameState { Rng = seed }; Result R = new Result { State = s }; for (int i = 0; i < setup.Count; i++) { s.Order.Add(i); Player p = new Player { Name = setup[i].Name, Chara = setup[i].Chara, Cpu = setup[i].Cpu, Id = i, Coins = StartCoins, Hand = Chance.Shuffled(new[] { 1, 1, 2, 2, 3 }, RandOf(s)) }; p.Ledger[0] = StartCoins; s.Players.Add(p); }
-		s.Bag = Chance.MiniOrder(RandOf(s), recent); NewHots(s, Why.Start, R.Beats); NewRound(s, R.Beats); return R;
+		NewHots(s, Why.Start, R.Beats); NewRound(s, R.Beats); return R;
 	}
 	/** Places 1 to 4: most photos, then most coins. Equal in both = the same place. */
 	public static List<int> Standing(List<Player> P) => P.ConvertAll(p => 1 + P.Count(q => q.Photos.Count > p.Photos.Count || (q.Photos.Count == p.Photos.Count && q.Coins > p.Coins)));
@@ -135,11 +112,9 @@ public static class Rules
 	public static List<int> Reachable(GameState s, int n) { List<int> o = new List<int>(); void Go(int at, int from, int left) { if (left == 0) { if (!o.Contains(at)) o.Add(at); return; } foreach (int to in Board.Next[at]) if (to != from) Go(to, at, left - 1); } Go(s.Me.Pos, s.Me.From, n); return o; }
 	public static bool IsLegal(GameState s, int by, Move a)
 	{
-		if (by < 0 || by >= s.Players.Count || s.Phase == Phase.Over || (by != s.Turn && !(s.Phase == Phase.Duel && !s.Players[by].Cpu))) return false; Player p = s.Me;
+		if (by < 0 || by >= s.Players.Count || s.Phase == Phase.Over || by != s.Turn) return false; Player p = s.Me;
 		switch (a.Type)
 		{
-		case Act.Pick: return s.Phase == Phase.Pick && a.I >= 0 && a.I < s.Offer.Count;
-		case Act.Mini: if ((s.Phase != Phase.Mini && s.Phase != Phase.Duel) || a.Scores.Count != s.Players.Count) return false; for (int i = 0; i < a.Scores.Count; i++) if (a.Scores[i] != -1 && (a.Scores[i] < 0 || s.Players[i].Cpu)) return false; return true;
 		case Act.Card: { if (s.Phase != Phase.Move || a.I < 0 || a.I >= p.Hand.Count) return false; int c = p.Hand[a.I]; if (!Cards.IsVehicle(c)) return a.N == -1 && a.To == -1; if (c >= Cards.Plane) return Targets(s, c).Contains(a.To); VehicleDef V = Cards.Def(c); if (a.To != -1) return false; return V.StepCount > 1 ? Array.IndexOf(V.Steps, a.N, 0, V.StepCount) >= 0 : a.N == -1; }
 		case Act.Go: return s.Phase == Phase.Fork && Exits(s).Contains(a.To);
 		case Act.Photo: return s.Phase == Phase.Photo || (s.Phase == Phase.Move && a.I == 1 && CanPhoto(s));
@@ -153,8 +128,6 @@ public static class Rules
 		Result R = new Result { State = old }; if (!IsLegal(old, by, a)) return R; GameState s = R.State = old.Copy(); List<Beat> ev = R.Beats; Player p = s.Me; s.Seq++;
 		switch (a.Type)
 		{
-		case Act.Pick: { int id = s.Offer[a.I]; s.Bag.RemoveAll(x => x == id); s.Mini = id; s.Offer.Clear(); Add(ev, Ev.Pick, p.Id, id); s.Phase = Phase.Mini; s.Turn = FirstHuman(s); break; }
-		case Act.Mini: if (s.Phase == Phase.Duel) PlayDuel(s, a.Scores, ev); else PlayMini(s, a.Scores, ev); break;
 		case Act.Card:
 		{
 			int c = p.Hand[a.I]; p.Hand.RemoveAt(a.I); if (c >= Cards.Plane) { Add(ev, Ev.Card, p.Id, a.I, c, 0, a.To); Travel(p, c == Cards.Plane ? Ride.Plane : Ride.Bus, a.To, ev); Land(s, ev); break; }

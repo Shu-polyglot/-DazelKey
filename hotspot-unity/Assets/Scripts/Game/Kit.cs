@@ -56,8 +56,6 @@ public static class Kit
 	}
 	public static string Local(string file) { string p = Application.streamingAssetsPath + "/" + file; return p.Contains("://") ? p : "file://" + p; }
 	public static string PlaceKey(int place) => Data.PLACES[place].Key; public static string CardKey(int c, bool open) => !open ? "c-back" : Cards.IsVehicle(c) ? "c-" + Cards.Def(c).Key : "c-" + c;
-	public static int[] Recent() { List<int> o = new List<int>(); foreach (string s in PlayerPrefs.GetString("recent", "").Split(' ')) if (int.TryParse(s, out int i) && i >= 0 && i < Data.MINIS.Length) o.Add(i); return o.ToArray(); }
-	public static void Remember(int mini) { List<int> o = new List<int>(Recent()); o.Remove(mini); o.Add(mini); if (o.Count > 30) o.RemoveRange(0, o.Count - 30); PlayerPrefs.SetString("recent", string.Join(" ", o)); }
 }
 /** Painted corners and triangles that become one mesh. Everything that stands still on the globe is melted into a few of these: few draw calls. */
 public sealed class Clay

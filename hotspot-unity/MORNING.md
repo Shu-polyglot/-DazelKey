@@ -19,4 +19,4 @@ One step at a time. Shu does the steps marked **Shu**; everything else runs with
 The Hub should not install an editor by itself in step 3; if it offers one, choose "Skip". The right version comes in step 8.
 The Mac has to stay on, awake and online with the Claude app open during steps 8 to 11. It needs about 25 GB of free space.
 If 8 GB of memory is not enough for step 8: use GitHub's machines, see README.md. That needs three secrets, which only Shu enters.
-Tried on the Mac (M2, 8 GB) on 2027-01-01: steps 1 to 3, 5 to 7 and the editor install of step 8; the license (step 4) is still open. Unity Hub 4 has no headless commands; the script uses the `unity` program inside the Hub app. Not tried yet: the build and everything after it.
+Done on the Mac (M2, 8 GB) on 2027-01-01: steps 1 to 9 and the preview of step 11. Unity Hub 4 has no headless commands; the script uses the `unity` program inside the Hub app. Going live (the push to `main`) waits for Shu's yes.

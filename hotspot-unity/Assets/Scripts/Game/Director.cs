@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace HotSpot.Game
 {
-public enum Scene { Title, Trip, Rule, Count, Mini, Results }
+public enum Scene { Title, Trip, Results }
 /** A full-screen page. Lines appear one after the other. Hold = waits for "Next". */
 public sealed class Page { public string Over = "", Title = "", Sub = "", Cue = "c_soft"; public List<string> Lines = new List<string>(); public List<Face> Cards = new List<Face>(); public float Seconds; public bool Hold; public Color Tone = Director.Navy; }
 public sealed class Choice { public string Words; public Action Do; public bool Main; }
@@ -15,8 +15,8 @@ public sealed class Director : MonoBehaviour
 {
 	public static readonly Color Navy = Kit.Hex("#0f3d63"), Teal = Kit.Hex("#0d6b77"), Plum = Kit.Hex("#5c2f7d"), Amber = Kit.Hex("#b4690f"), Gold = Kit.Hex("#ffc93c"), Red = Kit.Hex("#ff6a52");
 	public Scene Scene { get; private set; } = Scene.Title; public Trip Trip = new Trip(); public Globe Globe; public CardFan Fan; public Camera Cam; public int People = 1, Cpus = 1; public readonly Setup[] Seats = { new Setup { Chara = 0 }, new Setup { Chara = 1 }, new Setup { Chara = 2 }, new Setup { Chara = 3 } };
-	public readonly List<Purse> Shown = new List<Purse>(); public readonly List<Choice> Choices = new List<Choice>(); public string Prompt = "", Big = ""; public Color BigColor; public float BigLeft, CountLeft; public int Left, Seat = -1, MiniId, MiniSeat; public bool Fast; public Page Page { get; private set; } public float PageTime { get; private set; } public Play Mini { get; private set; } public int Album { get; private set; } = -1;
-	sealed class Beat { public float Seconds; public Action Begin; public Func<bool> Done; } readonly List<Beat> beats = new List<Beat>(); Beat beat; float beatLeft, clock, far = 27, farAt = 27; Vector3 look, lookAt; Action covered; readonly List<Traveler> figures = new List<Traveler>(); readonly List<string> lines = new List<string>(); readonly Queue<int> queue = new Queue<int>(); List<int> scores = new List<int>(); int steps, vehicle, lastCount;
+	public readonly List<Purse> Shown = new List<Purse>(); public readonly List<Choice> Choices = new List<Choice>(); public string Prompt = "", Big = ""; public Color BigColor; public float BigLeft; public int Left, Seat = -1; public bool Fast; public Page Page { get; private set; } public float PageTime { get; private set; } public int Album { get; private set; } = -1;
+	sealed class Beat { public float Seconds; public Action Begin; public Func<bool> Done; } readonly List<Beat> beats = new List<Beat>(); Beat beat; float beatLeft, clock, far = 27, farAt = 27; Vector3 look, lookAt; Action covered; readonly List<Traveler> figures = new List<Traveler>(); readonly List<string> lines = new List<string>(); int steps, vehicle;
 	GameState S => Trip.State; const float North = 24;
 	public void Build() { look = lookAt = Kit.Dir(122, North); Settle(); Sound.Music("title"); }
 
@@ -29,13 +29,13 @@ public sealed class Director : MonoBehaviour
 	List<Setup> Party() { List<Setup> o = new List<Setup>(); for (int i = 0; i < People; i++) o.Add(new Setup { Chara = Seats[i].Chara, Name = Seats[i].Name }); for (int i = 0; i < Cpus; i++) for (int c = 0; c < 4; c++) if (!o.Exists(p => p.Chara == c)) { o.Add(new Setup { Chara = c, Cpu = true }); break; } return o; }
 	public void Begin()
 	{
-		uint seed = (uint)UnityEngine.Random.Range(0, 65536) << 16 | (uint)UnityEngine.Random.Range(0, 65536); List<Core.Beat> e = Trip.Start(Party(), seed, new List<int>(Kit.Recent())); if (e.Count == 0) return; Fan.Clear(); Scene = Scene.Trip; Settle(); Sound.Music("intro"); Sound.Play("v_intro");
+		uint seed = (uint)UnityEngine.Random.Range(0, 65536) << 16 | (uint)UnityEngine.Random.Range(0, 65536); List<Core.Beat> e = Trip.Start(Party(), seed); if (e.Count == 0) return; Fan.Clear(); Scene = Scene.Trip; Settle(); Sound.Music("intro"); Sound.Play("v_intro");
 		Show(new Page { Over = "HOT SPOT HUNT", Title = Kit.Say("Turn cards, travel, take photos!", "カードで旅して写真を集めろ！"), Seconds = Pace.Mission }); Say(Pace.Orbit, () => { lookAt = Kit.Dir(Data.PLACES[0].Lon, 25); farAt = 23; }); Run(e);
 	}
 	void Save(bool keep) { if (keep) PlayerPrefs.SetString("trip", Trip.Save()); else PlayerPrefs.DeleteKey("trip"); PlayerPrefs.Save(); } public bool CanResume => PlayerPrefs.HasKey("trip");
 	public void Resume() { Trip t = Trip.Load(PlayerPrefs.GetString("trip", "")); if (t == null || t.State.Phase == Phase.Over) { Save(false); return; } Trip = t; Fan.Clear(); Scene = Scene.Trip; Settle(); Left = 0; Theme(); }
-	public void ToTitle() { beats.Clear(); beat = null; Page = null; Mini = null; queue.Clear(); lines.Clear(); Choices.Clear(); Prompt = ""; Fan.Clear(); Album = -1; Scene = Scene.Title; Settle(); Sound.Music("title"); }
-	void Theme() => Sound.Music(S.Round >= Rules.PickRound ? "tense" : "board"); public int Active => S.Players.Count == 0 ? -1 : S.Turn; public bool CpuNow => Scene == Scene.Trip && Seat >= 0 && Seat < Trip.Seats.Count && Trip.Seats[Seat].Cpu;
+	public void ToTitle() { beats.Clear(); beat = null; Page = null; lines.Clear(); Choices.Clear(); Prompt = ""; Fan.Clear(); Album = -1; Scene = Scene.Title; Settle(); Sound.Music("title"); }
+	void Theme() => Sound.Music(S.Round >= Rules.LateRound ? "tense" : "board"); public int Active => S.Players.Count == 0 ? -1 : S.Turn; public bool CpuNow => Scene == Scene.Trip && Seat >= 0 && Seat < Trip.Seats.Count && Trip.Seats[Seat].Cpu;
 	/** Puts everybody and the pins where the rules say */
 	void Settle()
 	{
@@ -60,9 +60,7 @@ public sealed class Director : MonoBehaviour
 			if (PageTime >= Page.Seconds) { if (Page.Cards.Count > 0) Fan.Clear(); Page = null; }
 		}
 		Color cloth = Page != null ? Page.Tone : Scene == Scene.Results ? new Color(0.03f, 0.16f, 0.27f, 0.62f) : Color.clear; if (Page != null) cloth.a = Cover; Fan.Curtain(cloth);
-		if (Scene == Scene.Count) { CountLeft -= real; int n = Mathf.CeilToInt(CountLeft); if (n != lastCount && n > 0) { lastCount = n; Sound.Play("count"); } if (CountLeft <= 0) { Sound.Play("go"); Scene = Scene.Mini; Mini = Play.Make(MiniId, () => Math.Min(UnityEngine.Random.value, 0.9999999), Kit.Ja); } }
-		else if (Scene == Scene.Mini && Mini != null) { Mini.Tick(real * 1000); if (Mini.Done) { scores[MiniSeat] = Mini.Score; Mini = null; Sound.Play("good"); NextMini(); } }
-		else if (Scene == Scene.Trip)
+		if (Scene == Scene.Trip)
 		{
 			if (beat != null) { beatLeft -= dt; if (beatLeft <= 0 && (beat.Done == null || beat.Done())) beat = null; }
 			if (beat == null && beats.Count > 0) { beat = beats[0]; beats.RemoveAt(0); beatLeft = beat.Seconds; beat.Begin?.Invoke(); } else if (beat == null && Fan.Empty && Choices.Count == 0 && S.Players.Count > 0) Ask();
@@ -88,9 +86,7 @@ public sealed class Director : MonoBehaviour
 	{
 		int p = e.P; string who = NameOf(p); switch (e.T)
 		{
-		case Ev.Round: Flush(turnOf); { int r = e.A; Show(new Page { Over = e.B > 0 ? Kit.Say("OVERTIME", "延長") : "ROUND", Title = r.ToString("00"), Sub = e.B > 0 ? Kit.Say("First photo wins ×2", "最初の写真は2枚ぶん") : Kit.Say("Mini-game!", "ミニゲーム！"), Seconds = Pace.Round, Cue = "c_bell" }, () => { Left = 0; Seat = -1; Theme(); Sound.Play(r >= Rules.PickRound ? "v_last" : "v_round"); }); } break;
-		case Ev.Pick: Show(new Page { Over = who, Title = Kit.Say(Data.MINIS[e.A].Name), Seconds = Pace.Pick, Tone = Teal }); break;
-		case Ev.MiniGame: { Kit.Remember(e.A); Page g = new Page { Over = Kit.Say(Data.MINIS[e.A].Name), Title = Kit.Say("Coins + order", "コインと順番"), Seconds = Pace.RoundEnd, Hold = true, Tone = Amber, Cue = "s_result" }; foreach (int i in e.Order) g.Lines.Add(e.Ranks[i] + "   " + NameOf(i) + "   " + Score(e.A, e.Scores[i]) + "   ●+" + e.Pay[i]); List<int> pay = e.Pay; Show(g, () => { for (int i = 0; i < pay.Count; i++) Earn(i, pay[i]); }); break; }
+		case Ev.Round: Flush(turnOf); { int r = e.A; Show(new Page { Over = e.B > 0 ? Kit.Say("OVERTIME", "延長") : "ROUND", Title = r.ToString("00"), Sub = e.B > 0 ? Kit.Say("First photo wins ×2", "最初の写真は2枚ぶん") : "", Seconds = Pace.Round, Cue = "c_bell" }, () => { Left = 0; Seat = -1; Theme(); Sound.Play(r >= Rules.LateRound ? "v_last" : "v_round"); }); } break;
 		case Ev.Turn: { Flush(turnOf); turnOf = p; bool cpu = Trip.Seats[p].Cpu; Show(new Page { Over = cpu ? "CPU" : "YOUR TURN", Title = who, Sub = cpu ? "" : Kit.Say("Your turn", "あなたの番"), Tone = Kit.Seat(Trip.Seats[p].Chara) * 0.72f, Seconds = Pace.Turn, Cue = "c_turn" }, () => { Seat = p; Left = 0; if (!cpu) Sound.Play("v_turn"); lookAt = look = figures[p].Up; farAt = 13; }); break; }
 		case Ev.Card:
 		{
@@ -103,8 +99,6 @@ public sealed class Director : MonoBehaviour
 		case Ev.Photo: { int pl = e.B / 3; Show(new Page { Over = e.D > 0 ? Kit.Say("BONUS PHOTO", "ボーナス写真") : Kit.Say("PHOTO!", "記念写真！"), Title = Kit.Say(Data.SOUVENIRS[pl - 1][e.B % 3]), Cards = { new Face { Photo = Kit.PlaceKey(pl), Small = Kit.PlaceName(pl), Gold = true } }, Seconds = Pace.Reveal, Tone = Amber, Cue = "photo" }, () => { Purse q = Shown[p]; q.Photos++; Shown[p] = q; figures[p].Cheer(6); Sound.Play("v_photo"); Sound.Play("applause"); }); break; }
 		case Ev.Job: lines.Add(Kit.Say(Data.JOBS[e.A].Title)); break;
 		case Ev.Surprise: { SurpriseDef s = Data.SURPRISES[e.A]; string t = Kit.Say(s.Title); Show(new Page { Over = Kit.Say("SURPRISE", "ハプニング"), Title = t, Sub = Kit.Say(s.Words).Replace("{n}", Rules.GiftOf(Trip.Seats.Count).ToString()), Seconds = Pace.Event, Tone = s.Good ? Teal : Plum, Cue = s.Good ? "c_good" : "c_low" }); lines.Add(t); break; }
-		case Ev.DuelStart: Show(new Page { Over = Kit.Say("ONE AGAINST ALL", "1対全員"), Title = who, Sub = Kit.Say(Data.MINIS[e.A].Name), Seconds = Pace.Event, Tone = Plum, Cue = "c_low" }); break;
-		case Ev.Duel: { Page g = new Page { Over = Kit.Say("ONE AGAINST ALL", "1対全員"), Title = e.D > 0 ? who + Kit.Say(" wins!", "の勝ち！") : Kit.Say("The others win!", "ほかの人の勝ち！"), Seconds = Pace.RoundEnd, Hold = true, Tone = Plum, Cue = "s_result" }; for (int i = 0; i < e.Scores.Count; i++) g.Lines.Add(NameOf(i) + "   " + Score(e.A, e.Scores[i]) + "   ●+" + e.Pay[i]); List<int> pay = e.Pay; Show(g, () => { for (int i = 0; i < pay.Count; i++) Earn(i, pay[i]); }); break; }
 		case Ev.Poor: lines.Add(Kit.Say("Too few coins for a photo", "写真のコインが足りない")); break;
 		case Ev.HotSpots: { List<int> k = e.List; hots = new List<int>(k); if (e.B == (int)Why.Taken) { Say(0, () => Globe.SetHot(k)); break; } Page g = new Page { Over = "HOT SPOTS", Title = Kit.Say(Data.THEMES[e.A]), Seconds = Pace.Reveal, Tone = Amber, Cue = "s_hot" }; foreach (int i in k) { Face f = PlaceFace(i); f.Gold = true; g.Cards.Add(f); } Show(g, () => { Globe.SetHot(k); if (k.Count > 0) Frame(k[0], 22); }); break; }
 		case Ev.Gain: lines.Add("+ " + Kit.Say(Cards.Def(e.A).Name)); break;
@@ -116,7 +110,6 @@ public sealed class Director : MonoBehaviour
 		}
 	}
 	List<int> hots = new List<int>();
-	public static string Score(int mini, int v) { switch (Data.MINIS[mini].Unit) { case Unit.Ms: return (v / 1000f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + (Kit.Ja ? "秒" : "s"); case Unit.Points: return v.ToString(); default: return "±" + v; } }
 	void ToResults() { Scene = Scene.Results; Seat = -1; Album = -1; ShowAlbum(S.Turn); }
 	/** The photos of one traveler as a pile of cards to flick through */
 	public void ShowAlbum(int seat) { if (Album == seat) return; Album = seat; List<Face> f = new List<Face>(); foreach (int id in S.Players[seat].Photos) { Face k = PlaceFace(id / 3); k.Gold = true; f.Add(k); } Fan.Deal(f, Spread.Pile, false, null); }
@@ -124,10 +117,9 @@ public sealed class Director : MonoBehaviour
 	/* ---- what to do ---- */
 	void Ask()
 	{
-		if (S.Phase == Phase.Over) { ToResults(); return; } Seat = S.Phase == Phase.Mini ? -1 : S.Turn; hots = new List<int>(S.Hot); turnOf = S.Turn; if (S.Phase == Phase.Mini || S.Phase == Phase.Duel) { AskMini(); return; } if (Trip.CpuTurn) { Run(Trip.CpuStep()); return; } Player me = S.Me; List<Face> f = new List<Face>();
+		if (S.Phase == Phase.Over) { ToResults(); return; } Seat = S.Turn; hots = new List<int>(S.Hot); turnOf = S.Turn; if (Trip.CpuTurn) { Run(Trip.CpuStep()); return; } Player me = S.Me; List<Face> f = new List<Face>();
 		switch (S.Phase)
 		{
-		case Phase.Pick: Prompt = Kit.Say("Pick a mini-game", "ミニゲームをえらぼう"); for (int i = 0; i < S.Offer.Count; i++) { int k = i; Choices.Add(new Choice { Words = Kit.Say(Data.MINIS[S.Offer[i]].Name), Do = () => Send(Move.Pick(k)) }); } break;
 		case Phase.Fork: { List<int> E = Rules.Exits(S); foreach (int k in E) { var l = Board.LeadsTo(me.Pos, k); Face c = PlaceFace(Board.Stops[l.Id].Place); c.Big = l.Steps.ToString(); c.Gold = S.Hot.Contains(Board.Stops[l.Id].Place); f.Add(c); } Globe.SetGoals(E); Prompt = Kit.Say("Which way?", "どっちへ？"); Fan.Deal(f, Spread.Hand, true, i => Send(Move.Go(E[i])), i => Globe.SetGoals(new[] { E[i] })); break; }
 		case Phase.Photo: Prompt = Kit.Say("Photo?", "写真をとる？") + (me.Ticket ? Kit.Say("  Free", "  無料") : "  ●" + Rules.PhotoCost); Choices.Add(new Choice { Words = Kit.Say("Not now", "やめる"), Do = () => Send(Move.Photo(false)) }); Choices.Add(new Choice { Words = Kit.Say("Take it!", "とる！"), Do = () => Send(Move.Photo(true)), Main = true }); break;
 		case Phase.Port: { List<int> L = Board.Links(me.Pos); foreach (int k in L) { Face c = PlaceFace(k); c.Big = "●" + Rules.JumpCost; f.Add(c); } Prompt = Kit.Say("Jump?", "ジャンプする？"); Fan.Deal(f, Spread.Hand, true, i => Send(Move.Jump(L[i])), i => Frame(L[i], 16)); Choices.Add(new Choice { Words = Kit.Say("Stay", "とどまる"), Do = () => Send(Move.Jump(-1)) }); break; }
@@ -151,10 +143,6 @@ public sealed class Director : MonoBehaviour
 		int c = S.Me.Hand[card]; List<Face> f = new List<Face>(); Choices.Clear(); Choices.Add(new Choice { Words = Kit.Say("Back", "もどる"), Do = AskHand }); if (c == Cards.Taxi) { for (int n = 1; n <= 3; n++) f.Add(new Face { Photo = "c-" + n, Big = n.ToString() }); Prompt = Kit.Say("How far?", "何マス？"); Fan.Deal(f, Spread.Hand, true, i => Send(Move.Card(card, i + 1)), i => Globe.SetGoals(Rules.Reachable(S, i + 1))); return; }
 		List<int> T = Rules.Targets(S, c); foreach (int k in T) { Face a = PlaceFace(k); a.Gold = c == Cards.Coach; f.Add(a); } Prompt = Kit.Say("Where to?", "どこへ？"); Fan.Deal(f, Spread.Hand, true, i => Send(Move.Card(card, -1, T[i])), i => { Globe.SetGoals(new[] { T[i] }); Frame(T[i], 17); });
 	}
-	/* one device: people play one after the other, the computer's score comes from the rules */
-	void AskMini() { MiniId = S.Mini; scores = Trip.Seats.ConvertAll(_ => -1); queue.Clear(); for (int i = 0; i < Trip.Seats.Count; i++) if (!Trip.Seats[i].Cpu) queue.Enqueue(i); NextMini(); }
-	void NextMini() { if (queue.Count == 0) { Scene = Scene.Trip; Send(Move.Mini(scores)); return; } MiniSeat = queue.Dequeue(); Scene = Scene.Rule; Sound.Play("v_mini"); Web.Say(NameOf(MiniSeat) + ". " + Kit.Say(Data.MINIS[MiniId].Name) + ". " + Kit.Say(Data.MINIS[MiniId].Rule)); }
-	public void PlayMini() { if (Scene == Scene.Rule) { Scene = Scene.Count; CountLeft = 3; lastCount = 9; } } public void SkipMini() { if (Scene == Scene.Rule) NextMini(); }
 	public void Pick(Choice c) { if (Page != null || !Choices.Remove(c)) return; Choices.Clear(); Prompt = ""; Fan.Clear(); Sound.Play("tap"); c.Do(); }
 }
 }
