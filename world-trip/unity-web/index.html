@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>World</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231788c9'/%3E%3Cpath d='M16 6a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z' fill='%23ff4f87'/%3E%3Ccircle cx='16' cy='13' r='3' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#298cdb,#c7edfa);font-family:ui-rounded,"Hiragino Maru Gothic ProN","Arial Rounded MT Bold",sans-serif;overscroll-behavior:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0;opacity:0;transition:opacity .5s}
+#wait{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;transition:opacity .5s}
+.ball{width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#8fe3f0,#1788c9 58%,#0d5a90);box-shadow:0 20px 34px -14px #0b4a7399}
+.bar{width:230px;height:20px;border-radius:12px;background:#fffaf0;padding:4px;box-shadow:0 5px 0 #1d3a4c55}.bar i{display:block;height:100%;width:4%;border-radius:9px;background:#ff4f87;transition:width .25s}
+#oops{color:#1d3a4c;background:#fffaf0;border-radius:16px;padding:14px 20px;max-width:80vw;display:none}
+#back{position:fixed;left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));width:52px;height:52px;border:0;border-radius:50%;background:#fffaf0e6;box-shadow:0 3px 12px #0b4a7355;padding:0;cursor:pointer;display:none}#back svg{display:block;margin:auto}#back:focus-visible{outline:3px solid #1788c9;outline-offset:3px}
+.off{opacity:0!important;pointer-events:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0" role="img" aria-label="A flat map of the real world with landmarks, spaces and dotted roads. Drag to move, tap a landmark to go there."></canvas>
+<button id="back" type="button"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#1d3a4c" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 5 8.5 13l8 8"/></svg></button>
+<div id="wait" role="progressbar" aria-label="Loading"><div class="ball"></div><div class="bar"><i id="bar"></i></div><div id="oops" role="alert"></div></div>
+<script>
+var $ = function (i) { return document.getElementById(i); }, phone = matchMedia("(pointer:coarse)").matches, ja = /^ja/i.test(navigator.language); document.documentElement.lang = ja ? "ja" : "en";
+window.hsDots = Math.min(window.devicePixelRatio || 1, phone ? 1.5 : 2); // never more dots than this
+$("back").setAttribute("aria-label", ja ? "地図にもどる" : "Back to the map");
+window.hsPlace = function (inside) { $("back").style.display = inside ? "block" : "none"; }; // the only button: the way back out of a place
+$("back").addEventListener("click", function () { if (window.hsWorld) window.hsWorld.SendMessage("Camera", "Back"); $("game").focus(); });
+window.hsReady = function () { $("game").style.opacity = 1; $("wait").classList.add("off"); setTimeout(function () { $("wait").remove(); }, 700); };
+function oops(m) { $("oops").style.display = "block"; $("oops").textContent = (ja ? "読み込めませんでした。もう一度ひらいてください。" : "The world could not load. Please reload the page.") + " " + m; }
+$("game").addEventListener("contextmenu", function (e) { e.preventDefault(); });
+var s = document.createElement("script"); s.src = "Build/fa8ae53005453a03ff84ddf16bfbc5b2.loader.js"; s.onerror = function () { oops(""); };
+s.onload = function () {
+  createUnityInstance($("game"), { dataUrl: "Build/38e3d6ec9f636f2ee01b133776e314ae.data.br", frameworkUrl: "Build/b9ccd968089623f9e0d65dc944dd615d.framework.js.br", codeUrl: "Build/76476b5bf05fdb01f518b4101f558a14.wasm.br", streamingAssetsUrl: "StreamingAssets", companyName: "HOT SPOT HUNT", productName: "HOT SPOT HUNT", productVersion: "1.0", matchWebGLToCanvasSize: true, devicePixelRatio: window.hsDots },
+    function (p) { $("bar").style.width = Math.max(4, p * 100) + "%"; }).then(function (u) { window.hsWorld = u; }).catch(function (e) { oops(e && e.message || e); });
+};
+document.body.appendChild(s);
+</script>
+</body>
+</html>
