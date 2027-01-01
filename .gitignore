@@ -1,9 +1,0 @@
-Library/
-Temp/
-Logs/
-obj/
-Build/
-UserSettings/
-*.csproj
-*.sln
-*.slnx
