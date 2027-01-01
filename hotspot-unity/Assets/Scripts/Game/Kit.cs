@@ -16,19 +16,13 @@ public static class Kit
 	public static Color Hex(string s) { int v = Convert.ToInt32(s.Substring(1), 16); return s.Length == 4 ? new Color((v >> 8 & 15) / 15f, (v >> 4 & 15) / 15f, (v & 15) / 15f) : new Color((v >> 16 & 255) / 255f, (v >> 8 & 255) / 255f, (v & 255) / 255f); }
 	public static Vector3 Dir(double lon, double lat) { var v = Board.Vec(lon, lat); return new Vector3((float)v.X, (float)v.Y, (float)-v.Z); } public static Vector3 Dir(int space) => Dir(Board.Stops[space].Lon, Board.Stops[space].Lat);
 
-	/* ---- land and sea ---- */
-	static byte[] mask; const int W = 720, H = 360;
-	/** 0 = sea, 1 = land. Every town has solid ground. */
-	public static float Land(double lon, double lat)
-	{
-		if (mask == null) { TextAsset a = Resources.Load<TextAsset>("land"); mask = a != null && a.bytes.Length == W * H ? a.bytes : new byte[W * H]; } Vector3 D = Dir(lon, lat); float best = 0; foreach (Place p in Data.PLACES) best = Mathf.Max(best, 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.045f, 0.075f, Mathf.Acos(Mathf.Clamp(Vector3.Dot(D, Dir(p.Lon, p.Lat)), -1, 1))))); if (best > 0.999f) return 1;
-		int x = (int)Math.Floor((lon + 180) * 2), y = (int)Math.Floor((90 - lat) * 2); float sum = 0, all = 0; for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) { float k = 1f / (1 + i * i + j * j); all += k; sum += k * mask[Mathf.Clamp(y + j, 0, H - 1) * W + ((x + i) % W + W) % W] / 255f; } return Mathf.Max(best, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.35f, 0.75f, sum / all)));
-	}
-	public const float Coast = 0.2f; public static Vector3 Ground(Vector3 d) => d * (R + Coast * Land(Mathf.Atan2(d.z, d.x) * Mathf.Rad2Deg, Mathf.Asin(Mathf.Clamp(d.y, -1, 1)) * Mathf.Rad2Deg));
-	static float[] lift; /** How much a space is raised so that no ground shows through it at a coast */
+	/* ---- the ground ---- */
+	static Earth earth; public static Earth Earth => earth ??= new Earth(Resources.Load<TextAsset>("earth").bytes);
+	public static Vector3 Ground(Vector3 d) => d * (R + Earth.Height(Mathf.Atan2(d.z, d.x) * Mathf.Rad2Deg, Mathf.Asin(Mathf.Clamp(d.y, -1, 1)) * Mathf.Rad2Deg));
+	static float[] lift; /** How much a space is raised so that no ground shows through it at a coast or in the mountains */
 	public static float Lift(int space)
 	{
-		if (lift == null) { lift = new float[Board.Stops.Count]; foreach (Stop s in Board.Stops) { Vector3 d = Dir(s.Id); float own = Mathf.Sqrt(Ground(d).sqrMagnitude), r = s.Place >= 0 ? 0.055f : 0.042f; Quaternion q = Quaternion.FromToRotation(Vector3.up, d); for (int i = 0; i < 12; i++) lift[s.Id] = Mathf.Max(lift[s.Id], Mathf.Sqrt(Ground((d + q * new Vector3(Mathf.Cos(i * Mathf.PI / 6) * r, 0, Mathf.Sin(i * Mathf.PI / 6) * r)).normalized).sqrMagnitude) - own); } } return lift[space];
+		if (lift == null) { lift = new float[Board.Stops.Count]; foreach (Stop s in Board.Stops) { Vector3 d = Dir(s.Id); float own = Mathf.Sqrt(Ground(d).sqrMagnitude), r = s.Place >= 0 ? 0.036f : 0.027f; Quaternion q = Quaternion.FromToRotation(Vector3.up, d); for (int i = 0; i < 12; i++) lift[s.Id] = Mathf.Max(lift[s.Id], Mathf.Sqrt(Ground((d + q * new Vector3(Mathf.Cos(i * Mathf.PI / 6) * r, 0, Mathf.Sin(i * Mathf.PI / 6) * r)).normalized).sqrMagnitude) - own); } } return lift[space];
 	}
 	/** Stands on the globe at d and looks toward ahead */
 	public static Quaternion Upright(Vector3 d, Vector3 ahead) { Vector3 f = Vector3.ProjectOnPlane(ahead, d); return Quaternion.LookRotation(f.sqrMagnitude < 1e-8f ? Vector3.ProjectOnPlane(new Vector3(0.3f, 0.2f, 1), d) : f, d); }

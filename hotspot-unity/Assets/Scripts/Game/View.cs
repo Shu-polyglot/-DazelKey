@@ -5,7 +5,7 @@ namespace HotSpot.Game
 /** The camera: the whole globe in the middle of any screen. It goes slowly around, so every place comes by; with reduced motion it stands still in front of Japan and China. */
 public sealed class View : MonoBehaviour
 {
-	const float Wide = 35, Turn = 90, First = 122, North = 6; float clock; Camera eye; // degrees, seconds for one round, where it starts
+	const float Wide = 35, Turn = 90, First = 122, North = 8; float clock; Camera eye; // degrees, seconds for one round, where it starts
 	public void Build() { foreach (Camera c in Camera.allCameras) Destroy(c.gameObject); eye = gameObject.AddComponent<Camera>(); eye.clearFlags = CameraClearFlags.Skybox; eye.fieldOfView = Wide; eye.nearClipPlane = 5; eye.allowHDR = false; RenderSettings.skybox = Kit.Paint("Sky"); LateUpdate(); }
 	void LateUpdate()
 	{

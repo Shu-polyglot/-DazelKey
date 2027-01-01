@@ -1,6 +1,6 @@
 # HOT SPOT HUNT in Unity (WebGL, C#)
 
-**State: only the world is left, not live.** Since 2027-01-01 this project shows the globe with its landmarks, trees, mountains, spaces and dotted roads, and nothing else: no game, no text, no buttons, no travelers, no sound, no guide. It opens straight on the world and the camera goes slowly around it. The whole game with mini-games is commit `d8531cd`, the game without mini-games `3fc1a76`. The preview is the branch `unity-release`: https://gurutto-world-git-unity-release-praveq.vercel.app (asks for the owner's Vercel sign-in). Not checked yet: a real phone. The live game (https://gurutto-world.vercel.app) is still the web version in `world-trip/`.
+**State: the real Earth, nothing else, not live.** Since 2027-01-01 this project shows a globe with the real coasts, vegetation, mountains and sea depths (WORLD-01) with its landmarks, trees, mountains, spaces and dotted roads, and nothing else: no game, no text, no buttons, no travelers, no sound, no guide. It opens straight on the world and the camera goes slowly around it. The whole game with mini-games is commit `d8531cd`, the game without mini-games `3fc1a76`, the world with the former simplified map `4446855`. The preview is the branch `unity-release`: https://gurutto-world-git-unity-release-praveq.vercel.app (asks for the owner's Vercel sign-in). Not checked yet: a real phone. The live game (https://gurutto-world.vercel.app) is still the web version in `world-trip/`.
 
 ## Build it
 You need a Windows PC, Mac or Linux computer. No gaming graphics card is needed.
@@ -42,14 +42,14 @@ The branches `unity` and `web-photo-cards` must not be merged into `main` before
 |---|---|
 | `Assets/Scripts/Core` | The board: places, roads, spaces. Plain C#, no Unity. |
 | `Assets/Scripts/Game` | `Globe` (the world), `View` (the camera), `Boot` (start), `Kit` (helpers), `Web` (the page). Everything is built in code; the scene holds only `Boot`, and `Build.cs` makes it anew for each build. |
-| `Assets/Resources` | Land and sea, models, four shaders |
+| `Assets/Resources` | `earth.bytes` (the real Earth, made by `Tools/earth.py` from public domain data, sources in `ASSET_CREDITS.md`), models, four shaders |
 | `Assets/Editor/Build.cs` | All project settings and the build |
 | `Tests` | See below |
 
 Choices for a light start: built-in render pipeline instead of URP (less code to download), four small shaders without lights or variants, standing objects melted into a few meshes, Brotli, high stripping, WebGL 2 only, no packages. Sharpness is capped (phone 1.5, computer 2) and drops by itself when pictures come too slowly.
 
 ## Checks that run without Unity (needs .NET 8, Python 3, glslang)
-- `Tests/run.sh`: compares the board with the one recorded from the live game (117 spaces).
+- `Tests/run.sh`: spaces and roads are connected as in the live game, 70 known places are land or water as in reality, mountains, woods and deserts are where they belong, nothing stands on anything else.
 - `cd Tests/Standins && dotnet run -c Release -- ../..`: compiles the Unity code against hand-written stand-ins, opens the world at six screen sizes and checks that only the world is there, that it fits and that every space comes by in one round.
 - `cd Tests/RealUnity && dotnet build -p:Editor=/path/to/Editor/Data -p:Extra=UNITY_WEBGL`: compiles the code against the libraries of an installed editor; needs no license.
 - `python3 Tests/shaders.py`: compiles the shaders with stand-in Unity helpers.

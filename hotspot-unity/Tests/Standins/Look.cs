@@ -18,7 +18,7 @@ static class Look
 			}
 			missed = Board.Stops.Count - seen.Count; bool calm = m.Item3 == 1; Ok(text == 0 && wide <= 1 && high <= 1 && near > eye.nearClipPlane && deep < eye.farClipPlane, tag + $"no text, no buttons; the whole board is inside the picture ({wide:0.00} of the width, {high:0.00} of the height)"); Ok(calm ? (eye.transform.position - first).sqrMagnitude < 1e-6f : missed == 0, tag + (calm ? "stands still with reduced motion" : $"all {seen.Count} spaces come by in one round of 90 s"));
 		}
-		Ok(Debug.Bad.Count == 0, "no warnings " + string.Join(" | ", Debug.Bad.Distinct())); Console.WriteLine("triangles " + World.All.Select(g => g.GetComponent<MeshFilter>()).Where(f => f is MeshFilter).Sum(f => f.sharedMesh.T.Sum(t => t.Value.Count / 3))); foreach (var k in Shape.World()) Console.WriteLine("shape " + k.Key + " " + k.Value); Environment.Exit(bad > 0 ? 1 : 0);
+		Ok(Debug.Bad.Count == 0, "no warnings " + string.Join(" | ", Debug.Bad.Distinct())); Ok(Globe.Trees >= 250 && Globe.Peaks == Data.PEAKS.Length, $"{Globe.Trees} trees, {Globe.Peaks} mountains"); Console.WriteLine("triangles " + World.All.Select(g => g.GetComponent<MeshFilter>()).Where(f => f is MeshFilter).Sum(f => f.sharedMesh.T.Sum(t => t.Value.Count / 3))); foreach (var k in Shape.World()) Console.WriteLine("shape " + k.Key + " " + k.Value); Environment.Exit(bad > 0 ? 1 : 0);
 	}
 }
 /** Writes one frame down so that preview.cjs can draw it */
