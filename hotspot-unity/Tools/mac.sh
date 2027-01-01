@@ -1,7 +1,7 @@
 #!/bin/bash
 # Everything on the Mac that needs no click: checks, editor, build. Safe to run again; it goes on where it stopped.
-# usage: Tools/mac.sh check | install | build | all
-# Never signs in, never touches licenses, closes no programs. Unity Hub and the license are the owner's part.
+# usage: Tools/mac.sh check | hub | install | build | all
+# Never signs in, never accepts terms, never touches licenses, closes no programs. Signing in to the Hub and the license are the owner's part.
 set -u; cd "$(dirname "$0")/.."
 V=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt); REV=8f082d2fe476 # the revision of 6000.3.28f1
 HUB="${HUB:-/Applications/Unity Hub.app/Contents/MacOS/Unity Hub}"; ED="${ED:-/Applications/Unity/Hub/Editor/$V}"; UNITY="${UNITY:-$ED/Unity.app/Contents/MacOS/Unity}"; WEB="${WEB:-$ED/PlaybackEngines/WebGLSupport}"
@@ -13,6 +13,21 @@ check() {
   [ -x "$UNITY" ] && say "editor $V: yes" || say "editor $V: no"
   [ -d "$WEB" ] && say "Web Build Support: yes" || say "Web Build Support: no"
   pgrep -f "Unity.app/Contents/MacOS/Unity" >/dev/null && say "a Unity editor is running now" || true
+}
+hub() { # copies Unity Hub from the newest downloaded .dmg, only when Apple and Unity's signature are fine
+  [ -x "$HUB" ] && { say "Unity Hub is already installed"; return; }
+  local app="${HUB%/Contents/MacOS/*}" dmg m src ok=""
+  dmg=$(ls -t "${DOWNLOADS:-$HOME/Downloads}"/Unity*Hub*.dmg 2>/dev/null | head -1); [ -n "$dmg" ] || stop "no Unity Hub .dmg in Downloads (or this app may not read Downloads)"
+  say "using $dmg"; m=$(mktemp -d)
+  # no input: an image that asks to accept terms stops here instead of being accepted for the owner
+  hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$m" </dev/null >/dev/null || { rmdir "$m"; stop "the .dmg did not open: damaged, or it shows terms that the owner has to accept by double-clicking it"; }
+  src="$m/Unity Hub.app"
+  if [ ! -d "$src" ]; then say "no Unity Hub.app in the .dmg"
+  elif ! codesign --verify --deep --strict "$src" || ! spctl --assess --type execute "$src"; then say "the signature is not valid"
+  elif ! codesign -dvv "$src" 2>&1 | grep -q "^Authority=Developer ID Application: Unity Technologies"; then say "not signed by Unity"
+  elif ditto "$src" "$app"; then ok=1; fi
+  hdiutil detach "$m" >/dev/null; rmdir "$m" 2>/dev/null
+  [ -n "$ok" ] && [ -x "$HUB" ] || stop "Unity Hub was not installed"; say "Unity Hub installed"
 }
 install() {
   [ -x "$HUB" ] || stop "Unity Hub is not installed"
@@ -33,4 +48,4 @@ build() {
   fi
   [ -f Build/web/index.html ] || stop "no Build/web/index.html"; grep '\[size\]' Build/build.log; say "built in $(( $(date +%s) - S )) s"
 }
-case "${1:-}" in check) check;; install) install;; build) build;; all) check; install; build;; *) sed -n '2,4p' "$0"; exit 2;; esac
+case "${1:-}" in check) check;; hub) hub;; install) install;; build) build;; all) check; hub; install; build;; *) sed -n '2,4p' "$0"; exit 2;; esac

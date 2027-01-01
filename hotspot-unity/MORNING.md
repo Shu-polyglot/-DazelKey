@@ -11,7 +11,7 @@ One step at a time. Shu does the steps marked **Shu**; everything else runs with
 | 5 | **Shu** | Install and open the Claude desktop app with the same Claude account | The app is open |
 | 6 | **Shu** | On the Mac: choose a folder for this project and allow it in the Claude app: Settings > Claude Code > Remote Control | The session sees the folder |
 | 7 | **Shu** | Allow the connection when the session asks | The session runs commands on the Mac |
-| 8 | Claude | Clone the branch `unity` into that folder, `hotspot-unity/Tools/mac.sh all` | `[mac] built in … s` |
+| 8 | Claude | Steps 1 and 2 if they are still open: `Tools/mac.sh hub` (then **Shu** does 3 and 4). Clone the branch `unity` into that folder, `hotspot-unity/Tools/mac.sh all` | `[mac] built in … s` |
 | 9 | Claude | Fix what the first build shows, `Tools/serve.py`, `node Tools/check.cjs` | Both sizes start, no errors |
 | 10 | Claude | Play: 1+1, 2, 2+2, 3+1, 4 travelers; cards by tap, drag and flick | All work |
 | 11 | Claude | `Tools/release.sh`, check the preview, then one push to `main` | https://gurutto-world.vercel.app shows the Unity game |
