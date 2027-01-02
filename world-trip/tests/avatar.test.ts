@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { ASYM, CLOTH, clothe, dress, dye, HATS, SUITS, fromConfig, lookKey, PARTS, PRESETS, randomLook, sameLook, SCHEMA, SKIN, SKINS, toConfig, type Look } from "../src/avatar.ts";
+import { ASYM, CLOTH, clothe, dress, dye, FACE_PARTS, faceOf, LOOKS, reface, sexOf, choices, HATS, SUITS, fromConfig, lookKey, PARTS, PRESETS, randomLook, sameLook, SCHEMA, SKIN, SKINS, toConfig, type Look } from "../src/avatar.ts";
 import { CHARA, limbs, makeTraveler } from "../src/view/travelers.ts";
 import { HEAD } from "../src/view/figure.ts";
 
@@ -35,4 +35,9 @@ test("avatars: one choice dresses the whole body", () => {
   const me = { ...PRESETS[1], hat: 2, hatColor: 4 }; assert.equal(SUITS[18].name + " hat", HATS[dress(me, 18).hat].name); for (let i = 2; i < 18; i++) { const x = dress(me, i); assert.ok(HATS[x.hat].name.startsWith(i === 7 ? "Space" : SUITS[i].name), SUITS[i].name); assert.equal(x.hatColor, x.suitColor); }
   const bear = dye(dress(me, 2), 9); assert.deepEqual([bear.suitColor, bear.hatColor], [9, 9]); const back = clothe(bear, 4); assert.deepEqual([back.suit, back.hat, back.hatColor, back.outfit], [0, 0, 0, 4]); assert.deepEqual([clothe(me, 3).hat, clothe(me, 3).hatColor, dress(me, 1).hat], [2, 4, 2]);
   const own = dye({ ...dress(me, 2), hat: 1, hatColor: 5 }, 9); assert.equal(own.hatColor, 5); assert.equal(dye(me, 3).outfitColor, 3);
+});
+
+test("avatars: ready-made faces are complete, all different, and leave the rest alone", () => {
+  const seen = new Set<string>(); for (const sex of ["woman", "man"] as const) LOOKS[sex].forEach((v, i) => { assert.equal(v.length, FACE_PARTS.length); v.forEach((x, j) => assert.ok(Number.isInteger(x) && x >= 0 && x < choices(FACE_PARTS[j]), `${sex} ${i} ${FACE_PARTS[j]}`)); seen.add(v.join()); const l = reface(PRESETS[3], sex, i); assert.equal(faceOf(l, sex), i); assert.equal(sexOf(l), sex); assert.deepEqual([l.skin, l.hair, l.eyeColor, l.outfit, l.beard], [PRESETS[3].skin, PRESETS[3].hair, PRESETS[3].eyeColor, PRESETS[3].outfit, sex === "man" ? 1 : 0]); });
+  assert.equal(seen.size, LOOKS.woman.length + LOOKS.man.length); assert.deepEqual(PRESETS.map((p) => [sexOf(p), faceOf(p, sexOf(p))]), [["woman", 0], ["man", 0], ["woman", 1], ["man", 1]]);
 });
