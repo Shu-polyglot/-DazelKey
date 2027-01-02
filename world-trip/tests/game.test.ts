@@ -130,3 +130,7 @@ test("the four rebuilt mini-games: fair chances, and care pays off", () => {
   assert.ok(2 ** HUNT.tries - 1 >= HUNT.max, "halving always finds the number");
   for (const id of ["lucky_number", "mystery_box", "who_will_win"]) { const g = miniOf(id), c = g.cpu as (q: () => number) => number, m = mean(() => c(r)); assert.ok(m > 4 && m < 25, id + " " + m); }
 });
+test("ordinary spaces: nothing happens there, nor in a country that is no hot spot; never two in a row", () => {
+  const n = BOARD.filter((b) => b.kind === "plain").length; assert.ok(n >= 24 && n <= 34, String(n)); for (const p of PATHS) p.ids.forEach((id, i) => assert.ok(!(i && BOARD[id].kind === "plain" && BOARD[p.ids[i - 1]].kind === "plain")));
+  for (const kind of ["plain", "country"] as const) { const { s, p, id } = next(kind); s.hot = COUNTRIES.filter((k) => k !== BOARD[id].place?.key).slice(0, 3); set(s, p.id, 30); const r = to(s, id), i = r.events.findIndex((e) => e.t === "land"); assert.deepEqual(r.events.slice(i + 1).map((e) => e.t).filter((t) => t !== "draw"), ["turn"]); assert.equal(r.state.players[p.id].coins, 30); assert.equal(r.state.players[p.id].pos, id); }
+});

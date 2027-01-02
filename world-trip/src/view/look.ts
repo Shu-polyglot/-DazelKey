@@ -4,10 +4,11 @@ import type { Mode, SpaceKind } from "../core/types.ts";
 /* The color code of the whole game, used by the board, the map lines and the buttons. See DESIGN_BRIEF.md */
 export const FONT = '"Mochiy Pop One","Noto Sans JP Variable",sans-serif', INK = "#1B3439";
 export const KIND: Record<SpaceKind, { label: string; color: string; dark: string; ink: string; icon: Glyph }> = {
-  start: { label: "START", color: "#C8553A", dark: "#8f4f34", ink: "#ffffff", icon: "start" }, country: { label: "COUNTRY", color: "#E3AC3C", dark: "#c98a00", ink: "#5b3a00", icon: "camera" },
+  start: { label: "START", color: "#C8553A", dark: "#8f4f34", ink: "#ffffff", icon: "start" }, country: { label: "COUNTRY", color: "#DACDA6", dark: "#8d8262", ink: "#6b6046", icon: "camera" },
   airport: { label: "AIRPORT", color: "#C8372D", dark: "#9c1f1f", ink: "#ffffff", icon: "plane" }, seaport: { label: "SEAPORT", color: "#1E8890", dark: "#14545b", ink: "#ffffff", icon: "ferry" },
   job: { label: "ODD JOB", color: "#B9713A", dark: "#5d3f2c", ink: "#ffffff", icon: "coin" }, surprise: { label: "SURPRISE", color: "#7257A6", dark: "#5f34c4", ink: "#ffffff", icon: "chance" }, shop: { label: "SHOP", color: "#548C43", dark: "#3c613a", ink: "#ffffff", icon: "market" },
   train: { label: "TRAIN", color: "#1D3F47", dark: "#12191a", ink: "#ffffff", icon: "train" }, duel: { label: "1 VS ALL", color: "#A8324F", dark: "#79271f", ink: "#ffffff", icon: "ranks" },
+  plain: { label: "ORDINARY", color: "#DACDA6", dark: "#8d8262", ink: "#6b6046", icon: "walk" },
 };
 export const MODE: Record<Mode, { color: string; dark: string }> = { bus: { color: "#FFB52E", dark: "#8f5f1c" }, train: { color: "#355F8C", dark: "#1D3A5A" }, ferry: { color: "#2d8791", dark: "#206e77" }, balloon: { color: "#e25346", dark: "#6c3d39" }, plane: { color: "#E8453C", dark: "#73302a" }, taxi: { color: "#FFC22E", dark: "#7a4f18" }, heli: { color: "#4e8a49", dark: "#3c613a" } };
 export const BRANCH = ["#D9402F", "#1F8F98", "#6A8F3C", "#E08A1E", "#7C5FB5", "#8A5530"];
@@ -73,10 +74,11 @@ export type Glyph = keyof typeof GLYPH;
 /** One against all the others */
 const versus = (g: CanvasRenderingContext2D, y: number, px: number) => { g.textAlign = "center"; g.textBaseline = "middle"; g.font = `400 ${px * 1.15}px ${FONT}`; g.fillText("VS", 128, y); };
 /** The top of a space: its icon on its own colour, with a white rim, to be read from far away */
-export function drawStep(kind: SpaceKind, size = 128, c = document.createElement("canvas")) {
-  c.width = c.height = size; const g = c.getContext("2d")!, k = KIND[kind]; g.scale(size / 256, size / 256); g.fillStyle = "#FFFCF2"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 106, 0, 7); g.fill();
+/** The face of a disc. A country is an ordinary space, so its disc is plain; hot = it is a hot spot now. */
+export function drawStep(kind: SpaceKind, size = 128, c = document.createElement("canvas"), hot = false) {
+  c.width = c.height = size; const g = c.getContext("2d")!, k = hot ? { ...KIND[kind], color: "#F08A1D", ink: "#ffffff", icon: "camera" as const } : KIND[kind], plain = kind === "plain" || (kind === "country" && !hot); g.scale(size / 256, size / 256); g.fillStyle = "#FFFCF2"; g.fillRect(0, 0, 256, 256); g.fillStyle = k.color; g.beginPath(); g.arc(128, 128, 106, 0, 7); g.fill();
   // pressed into the disc: a dark upper edge, a bright lower one, a soft light on top
-  for (const [w, s, a, b] of [[9, "rgba(40,20,10,.34)", Math.PI * 0.95, Math.PI * 2.05], [7, "rgba(255,255,255,.55)", 0.05, Math.PI * 0.95]] as [number, string, number, number][]) { g.lineWidth = w; g.strokeStyle = s; g.beginPath(); g.arc(128, 128, 103, a, b); g.stroke(); } const lit = g.createRadialGradient(92, 82, 6, 110, 110, 120); lit.addColorStop(0, "rgba(255,255,255,.34)"); lit.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = lit; g.beginPath(); g.arc(128, 128, 100, 0, 7); g.fill(); if (kind !== "duel") { g.save(); g.translate(130, 135); g.scale(7.2, 7.2); g.translate(-12, -12); g.fillStyle = "rgba(30,20,10,.3)"; g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); g.restore(); }
+  for (const [w, s, a, b] of [[9, "rgba(40,20,10,.34)", Math.PI * 0.95, Math.PI * 2.05], [7, "rgba(255,255,255,.55)", 0.05, Math.PI * 0.95]] as [number, string, number, number][]) { g.lineWidth = w; g.strokeStyle = s; g.beginPath(); g.arc(128, 128, 103, a, b); g.stroke(); } const lit = g.createRadialGradient(92, 82, 6, 110, 110, 120); lit.addColorStop(0, "rgba(255,255,255,.34)"); lit.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = lit; g.beginPath(); g.arc(128, 128, 100, 0, 7); g.fill(); if (plain) return c; if (kind !== "duel") { g.save(); g.translate(130, 135); g.scale(7.2, 7.2); g.translate(-12, -12); g.fillStyle = "rgba(30,20,10,.3)"; g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); g.restore(); }
   g.fillStyle = k.ink; if (kind === "duel") { versus(g, 134, 82); return c; } g.translate(128, 128); g.scale(7.2, 7.2); g.translate(-12, -12); g.fill(new Path2D(GLYPH[k.icon]), "evenodd"); return c;
 }
 

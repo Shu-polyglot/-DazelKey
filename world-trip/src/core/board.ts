@@ -19,7 +19,8 @@ export const NEXT: number[][] = BOARD.map(() => []);
 const idx = new Map(PLACES.map((p, i) => [p.key, i]));
 export const placeId = (key: string) => { const i = idx.get(key); if (i === undefined) throw new Error("unknown place " + key); return i; };
 export const place = (key: string): Place => PLACES[placeId(key)];
-const FILL: SpaceKind[] = ["job", "surprise", "train", "job", "shop", "surprise", "duel", "job", "shop", "surprise", "train", "job", "duel", "shop"];
+/** What lies along the roads, in this order. About one in three is an ordinary space, so an event is something special. */
+const FILL: SpaceKind[] = ["job", "plain", "surprise", "train", "plain", "job", "shop", "plain", "surprise", "duel", "job", "plain", "shop", "surprise", "plain", "job", "train", "plain", "shop", "job", "duel"];
 let fill = 0;
 export const PATHS: Road[] = ROADS.map(([a, b]) => {
   const A = vec(place(a).lon, place(a).lat), B = vec(place(b).lon, place(b).lat), d = angle(A, B), w = d * RAD, n = Math.max(2, Math.round(d / GAP)), ids = [placeId(a)];

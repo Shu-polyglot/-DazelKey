@@ -6,6 +6,7 @@ import { BOARD } from "../core/board.ts";
 import { dirOf, put, R, UP } from "./globe.ts";
 import { PAINT } from "./kit.ts";
 import { geo } from "./models.ts";
+import SHAPES from "./shapes.json";
 import { DUSK, NIGHT, SUNNY, SURFACE } from "./paint.ts";
 
 export const seeded = (n: number) => () => { n = (n * 48271) % 2147483647; return n / 2147483647; };
@@ -35,14 +36,34 @@ function paint() {
   g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
 }
 
+/** The countries that glow: the outline of up to three hot spots, one in red, one in green, one in blue, soft at the edge. Outlines: Natural Earth, 1:110m, from world-atlas. */
+const GW = 1024, GH = 512;
+class Glow {
+  heat = { value: new THREE.Vector3() }; map: THREE.CanvasTexture; private c = document.createElement("canvas"); private slots = [0, 1, 2].map(() => ({ key: "", on: false, k: 0, age: 9 }));
+  constructor() { this.c.width = GW; this.c.height = GH; this.map = new THREE.CanvasTexture(this.c); this.map.wrapS = THREE.RepeatWrapping; this.map.generateMipmaps = false; this.map.minFilter = THREE.LinearFilter; }
+  set(keys: string[]) {
+    for (const s of this.slots) if (!keys.includes(s.key)) s.on = false; const more = keys.filter((k) => !this.slots.some((s) => s.key === k && s.on)); if (!more.length) return;
+    for (const k of more) { const s = this.slots.filter((x) => !x.on).sort((a, b) => a.k - b.k)[0]; if (s) Object.assign(s, { key: k, on: true, k: 0, age: 0 }); } this.draw();
+  }
+  private draw() {
+    const g = this.c.getContext("2d")!; g.globalCompositeOperation = "source-over"; g.filter = "none"; g.fillStyle = "#000"; g.fillRect(0, 0, GW, GH); g.globalCompositeOperation = "lighter"; g.filter = "blur(5px)"; g.lineJoin = "round"; g.lineWidth = 5;
+    const X = (lon: number) => ((lon + 180) / 360) * GW, Y = (lat: number) => ((90 - lat) / 180) * GH;
+    this.slots.forEach((s, i) => { if (!s.key) return; const b = BOARD.find((q) => q.place?.key === s.key)!, p = new Path2D(); for (const r of (SHAPES as Record<string, number[][]>)[s.key]) { for (let j = 0; j < r.length; j += 2) (j ? p.lineTo(X(r[j]), Y(r[j + 1])) : p.moveTo(X(r[j]), Y(r[j + 1]))); p.closePath(); } const d = new Path2D(); d.ellipse(X(b.lon), Y(b.lat), (6.2 / 360) * GW / Math.cos((b.lat * Math.PI) / 180), (6.2 / 180) * GH, 0, 0, 7); // the sign may stand a little beside the country
+      const one = document.createElement("canvas"); one.width = GW; one.height = GH; const q = one.getContext("2d")!; q.fillStyle = q.strokeStyle = ["#f00", "#0f0", "#00f"][i]; q.lineWidth = 5; q.lineJoin = "round"; q.fill(p); q.stroke(p); q.fill(d); g.drawImage(one, 0, 0); });
+    this.map.needsUpdate = true;
+  }
+  /** Lights flare up, then breathe; they go out when the photo is taken */
+  update(dt: number) { this.slots.forEach((s, i) => { s.age += dt; s.k += ((s.on ? 1 : 0) - s.k) * Math.min(1, dt * (s.on ? 2.4 : 3.5)); this.heat.value.setComponent(i, s.k < 0.004 ? 0 : s.k * (1 + 0.16 * Math.sin(s.age * 2.6) + 1.1 * Math.exp(-s.age * 1.3))); }); }
+}
+
 /** The ball itself: sea, coast and land in one mesh. The coast is worked out for every pixel, so it stays sharp close up. */
 export class Land {
-  group = new THREE.Group(); private time = { value: 0 }; private way = { value: new THREE.Vector3(0, 1, 0) }; private ray = { value: new THREE.Vector3(1, 0, 0) };
+  group = new THREE.Group(); glow = new Glow(); private time = { value: 0 }; private way = { value: new THREE.Vector3(0, 1, 0) }; private ray = { value: new THREE.Vector3(1, 0, 0) };
   constructor(lite: boolean) {
     const m = new THREE.CanvasTexture(canvas); m.wrapS = THREE.RepeatWrapping; m.anisotropy = 8; m.generateMipmaps = true; const mat = new THREE.MeshStandardMaterial({ map: paint(), roughness: 0.95, envMapIntensity: 0.5 });
     mat.onBeforeCompile = (s) => {
-      s.uniforms.mask = { value: m }; s.uniforms.surface = { value: SURFACE }; s.uniforms.time = this.time; s.uniforms.way = this.way; s.uniforms.ray = this.ray; s.uniforms.dayWay = NIGHT.way; s.uniforms.sunny = SUNNY; s.uniforms.here = NIGHT.here; s.uniforms.nightOn = NIGHT.on; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 gp;").replace("#include <begin_vertex>", "#include <begin_vertex>\ngp=normalize(position);");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D mask,surface;uniform float time;uniform vec3 way,ray,dayWay,here;uniform float nightOn,sunny;varying vec3 gp;float dry;${DUSK}
+      s.uniforms.mask = { value: m }; s.uniforms.lit = { value: this.glow.map }; s.uniforms.heat = this.glow.heat; s.uniforms.surface = { value: SURFACE }; s.uniforms.time = this.time; s.uniforms.way = this.way; s.uniforms.ray = this.ray; s.uniforms.dayWay = NIGHT.way; s.uniforms.sunny = SUNNY; s.uniforms.here = NIGHT.here; s.uniforms.nightOn = NIGHT.on; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 gp;").replace("#include <begin_vertex>", "#include <begin_vertex>\ngp=normalize(position);");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D mask,surface,lit;uniform vec3 heat;uniform float time;uniform vec3 way,ray,dayWay,here;uniform float nightOn,sunny;varying vec3 gp;float dry;${DUSK}
         float at(vec3 p){p=normalize(p);return textureLod(mask,vec2(atan(-p.z,p.x)/6.2831853+.5,asin(clamp(p.y,-1.,1.))/3.1415927+.5),0.).r;}
         float hs(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.55);}
         float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x),f.y),mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -65,6 +86,9 @@ export class Land {
         diffuseColor.rgb=mix(sea,ground,dry);`).replace("#include <opaque_fragment>", `{float dk=dusk(normalize(gp));outgoingLight*=mix(vec3(1.),vec3(.36,.47,.62),dk);
         // towns light their lamps: small dots, close together where people live
         vec3 cp=normalize(gp)*62.,ci=floor(cp),cf=fract(cp)-.5;float town=smoothstep(.50,.74,vn(ci*.13+3.7)),h1=hs(ci+9.1);float lamp=smoothstep(.30,.02,length(cf+(vec3(hs(ci),hs(ci+2.),hs(ci+5.))-.5)*.45))*step(1.-town*.62,h1);outgoingLight+=vec3(1.,.62,.22)*lamp*dry*smoothstep(.35,.9,dk)*(1.1+.25*sin(time*1.7+h1*40.));}
+        // a hot spot: the whole country glows, with a bright border and light that spills over it
+        if(heat.x+heat.y+heat.z>0.){vec3 F=texture2D(lit,vMapUv).rgb,In=smoothstep(.42,.58,F)*heat,Rim=(1.-smoothstep(.0,.13,abs(F-.54)))*heat,Sp=smoothstep(.02,.5,F)*heat;float a=max(In.x,max(In.y,In.z)),b=max(Rim.x,max(Rim.y,Rim.z)),c=max(Sp.x,max(Sp.y,Sp.z));
+        float flow=.5+.5*sin(vn(gp*9.+time*.12)*9.+time*1.3);outgoingLight+=vec3(1.,.36,.0)*c*mix(.5,.06,dry);outgoingLight=mix(outgoingLight,mix(vec3(1.25,.27,.0),vec3(1.5,.80,.0),flow)*(.85+T1.g*.3),clamp(a*.84,0.,.94)*dry);outgoingLight+=vec3(2.2,1.7,.4)*b*mix(.45,1.1,dry);}
         #include <opaque_fragment>`).replace("#include <roughnessmap_fragment>", "float roughnessFactor=mix(.52+stroke*.3,.96,dry);");
     };
     const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 60), mat); ball.receiveShadow = true; this.group.add(ball);
