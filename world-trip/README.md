@@ -10,7 +10,7 @@ A world-trip party board game on a globe, for 2 to 4 travelers on one device: on
 - Airports (Finland, US West Coast, Hong Kong) and seaports (Panama, New Zealand, South Africa): 5 coins for a jump
 - Spaces: shop, odd job, surprise, train, 1 against 3, airport, seaport, country, start
 - Most photos win, then most coins. If the lead is shared after round 10, up to 10 extra rounds follow; the first photo there ends the game and counts as two
-- Japanese and English, names, build-your-own avatars (ready-made faces for women and men, 18 head-to-foot costumes, hats, sunglasses), photo album, automatic saving
+- Japanese and English, names, build-your-own avatars (many different people to start from, 18 head-to-foot costumes, hats, sunglasses), photo album, automatic saving
 
 Live: https://gurutto-world.vercel.app
 

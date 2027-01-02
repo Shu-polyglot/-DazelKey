@@ -44,21 +44,27 @@ const L = (seed: number, ...v: number[]): Look => ({ ...(Object.fromEntries(PART
 /** Rosa, Finn, Nia and Otto */
 export const PRESETS: Look[] = [L(11, 1, 0, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0), { ...L(23, 0, 2, 1, 0, 1, 4, 0, 1, 1, 0, 1, 1), eyewear: 1 }, L(37, 0, 0, 3, 0, 2, 0, 4, 0, 3, 0, 2, 2), L(53, 2, 1, 2, 1, 3, 6, 0, 0, 2, 0, 3, 3)];
 
-/* ---- ready-made faces: one choice sets the shape, eyes, brows, nose and mouth. Skin, hair and the color of the eyes stay. ---- */
+/* ---- people to choose from: each one is somebody else, with another skin, hair, face and eyes. They all look friendly or calm, so they never differ by the mood alone. ---- */
 export type Sex = "woman" | "man";
-export const FACE_PARTS = ["face", "eyes", "brows", "mouth", ...TUNES] as const;
-/** In the order of FACE_PARTS. The first ones are the faces of Rosa and Nia, Finn and Otto. */
-const M = MIDDLE, OWN = [M, M, M, M, M, M, M];
-export const LOOKS: Record<Sex, number[][]> = {
-  woman: [[0, 0, 0, 0, ...OWN], [0, 4, 3, 0, ...OWN], [1, 1, 3, 0, 3, M, M, 3, 1, 1, M], [5, 4, 0, 1, 3, M, M, M, 1, M, M], [0, 2, 3, 0, M, M, 3, M, 1, 3, M], [5, 5, 3, 4, M, 3, M, M, 1, 1, M], [1, 4, 0, 2, 4, 1, 3, 3, 0, 1, M], [2, 3, 3, 2, M, M, M, 3, M, M, M], [3, 1, 0, 1, M, 1, 3, M, M, 3, M], [2, 4, 1, 4, 3, M, 1, M, M, 1, M], [5, 1, 3, 3, 4, M, M, 4, 0, M, M], [1, 2, 0, 5, M, 1, M, 3, 1, M, 3]],
-  man: [[2, 0, 1, 0, ...OWN], [1, 0, 2, 0, ...OWN], [4, 5, 2, 4, 1, M, M, 1, 3, M, M], [0, 0, 1, 2, 1, 3, M, M, 3, M, M], [3, 2, 2, 1, M, M, 3, M, 3, 3, M], [5, 5, 1, 2, 1, 3, 1, 1, M, 1, M], [4, 3, 2, 2, M, M, M, M, 4, 3, M], [1, 1, 1, 0, M, 1, 3, M, M, M, M], [2, 3, 0, 4, 1, M, M, 3, 3, 1, M], [3, 0, 2, 3, 0, M, 3, M, 4, M, M], [4, 1, 1, 1, M, M, M, 1, M, 4, M], [0, 2, 1, 5, M, 3, 1, 3, 3, M, 3]],
-};
-const values = (sex: Sex, i: number) => Object.fromEntries(FACE_PARTS.map((k, j) => [k, LOOKS[sex][i][j]])) as Record<(typeof FACE_PARTS)[number], number>;
-/** A beard only goes with the faces that offer one */
-export const reface = (l: Look, sex: Sex, i: number): Look => ({ ...l, ...values(sex, i), ...(sex === "woman" ? { beard: 0 } : {}) });
-export const faceOf = (l: Look, sex: Sex) => LOOKS[sex].findIndex((v) => FACE_PARTS.every((k, j) => l[k] === v[j]));
-/** Which list to open with. Avatars made before there were lists are sorted by what they have. */
-export const sexOf = (l: Look): Sex => (faceOf(l, "woman") >= 0 ? "woman" : faceOf(l, "man") >= 0 || l.beard || (l.eyes !== 4 && l.brows !== 3) ? "man" : "woman");
+/** What a person brings. Clothes, hat, glasses and build stay as they are. */
+export const HEAD_PARTS = ["skin", "face", "hair", "hairColor", "eyes", "eyeColor", "brows", "mouth", "beard", ...TUNES] as const;
+type Head = Record<(typeof HEAD_PARTS)[number], number>;
+export const CROWD = 12;
+/** Hair styles that come with a hat are left to the hair tab */
+const KIND = { woman: { hair: [6, 5, 2, 0, 8, 4], eyes: [0, 1, 4, 4], brows: [0, 3] }, man: { hair: [4, 1, 7, 0, 10], eyes: [0, 0, 3, 5, 1], brows: [1, 2] } };
+const headOf = (l: Look) => Object.fromEntries(HEAD_PARTS.map((k) => [k, l[k]])) as Head;
+/** Twelve people. The same page always shows the same ones; the first page begins with the travelers of the game. */
+export function people(sex: Sex, page: number): Head[] {
+  let n = (page * 7919 + (sex === "woman" ? 101 : 577)) % 2147483647; const r = () => (n = (n * 48271) % 2147483647) / 2147483647, K = KIND[sex]; for (let i = 0; i < 5; i++) r();
+  /** every value once before any comes again */ const deck = (all: number[]) => { let d: number[] = []; return () => { if (!d.length) { d = [...all]; for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } } return d.pop()!; }; };
+  const skin = deck(Array.from({ length: NATURAL }, (_, i) => i)), hair = deck(K.hair), color = deck([0, 1, 1, 2, 3, 4, 5, 0, 2, 7, 8, 9, 10, 11]), face = deck(FACES.map((_, i) => i)), eyes = deck(K.eyes), iris = deck([0, 0, 1, 1, 2, 3, 4]), brows = deck(K.brows), mouth = deck([0, 0, 0, 2]), beard = deck(sex === "man" ? [0, 0, 0, 1, 2] : [0]);
+  const all = page ? [] : PRESETS.filter((p) => sexOf(p) === sex).map(headOf), other = (a: Head, b: Head) => (["skin", "hair", "hairColor", "face"] as const).filter((k) => a[k] !== b[k]).length;
+  for (let go = 0; all.length < CROWD; go++) { const p = { skin: skin(), face: face(), hair: hair(), hairColor: color(), eyes: eyes(), eyeColor: iris(), brows: brows(), mouth: mouth(), beard: beard(), ...Object.fromEntries(TUNES.map((k) => [k, Math.floor(r() * STEPS)])) } as Head; if (go > 200 || all.every((q) => other(p, q) >= 3)) all.push(p); } return all;
+}
+export const become = (l: Look, head: Head): Look => ({ ...l, ...head });
+export const isPerson = (l: Look, head: Head) => HEAD_PARTS.every((k) => l[k] === head[k]);
+/** Which list to open with */
+export const sexOf = (l: Look): Sex => (!l.beard && (l.brows === 0 || l.brows === 3) ? "woman" : "man");
 
 /* ---- saved form. Grouped, with a version number, so later versions can still read it. ---- */
 export const SCHEMA = 3;
@@ -87,7 +93,6 @@ export const clothe = (l: Look, outfit: number): Look => ({ ...l, outfit, suit: 
 const loose = (hat: number) => (LOOSE.includes(hat) ? hat : 0);
 /** One color for all of it */
 export const dye = (l: Look, color: number): Look => (l.suit ? { ...l, suitColor: color, hatColor: l.hat && l.hat === hoodOf(l.suit) ? color : l.hatColor } : { ...l, outfitColor: color });
-export function randomLook(rnd: () => number = Math.random): Look { const l = {} as Look; for (const k of PARTS) l[k] = Math.floor(rnd() * SIZE[k]); l.skin = Math.floor(rnd() * NATURAL); if (rnd() < 0.7) l.beard = 0; if (rnd() < 0.55) l.eyewear = 0; l.hat = rnd() < 0.5 ? 0 : LOOSE[Math.floor(rnd() * LOOSE.length)]; for (const k of ["suitColor", "hatColor", "eyewearColor"] as const) if (rnd() < 0.5) l[k] = 0; const suit = rnd() < 0.55 ? 0 : l.suit; l.suit = 0; if (suit) Object.assign(l, dye(dress(l, suit), l.suitColor)); for (const k of FIGURE) l[k] = 1 + Math.floor(rnd() * (SPAN - 2)); const sex: Sex = rnd() < 0.5 ? "woman" : "man"; Object.assign(l, reface(l, sex, Math.floor(rnd() * LOOKS[sex].length))); l.quirk = quirk(1 + Math.floor(rnd() * 1e9)); return l; }
 
 /** What a local looks like, from the short list of numbers in core/locals.ts */
 const ORDER: (Part | "extra")[] = ["body", "face", "skin", "hair", "hairColor", "eyes", "eyeColor", "brows", "mouth", "extra", "outfit", "outfitColor"];

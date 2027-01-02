@@ -31,8 +31,6 @@ export const JA: Record<string, string> = {
   "not found yet": "まだ未発見",
   "Avatar of player {n}": "プレイヤー{n}のアバター",
   "Your avatar": "アバターをつくる",
-  "Random": "ランダム",
-  "Reset": "リセット",
   "Turn": "まわす",
   "Avatar saved": "アバターを保存しました",
   "Color {n}": "色{n}",
@@ -554,5 +552,6 @@ export const JA: Record<string, string> = {
   "Gender": "性別",
   "Women": "女性",
   "Men": "男性",
+  "More faces": "ほかの顔を見る",
 };
 Object.assign(JA, WORDS);
