@@ -11,7 +11,7 @@ import { MODE } from "./look.ts";
 import { SEAT, vehicle } from "./vehicles.ts";
 
 /** Size on the globe: about as tall as a house, so the travelers are the first thing to see */
-const S = 1.6, NEAR = [[-0.32, 0.2], [0.32, 0.2], [-0.32, -0.3], [0.32, -0.3]], WIDE = [[-0.5, 0.36], [0.5, 0.36], [-0.5, -0.46], [0.5, -0.46]], wide = (id: number) => radius(id) > 0.9;
+const S = 1.6, NEAR = [[-0.25, 0.16], [0.25, 0.16], [-0.25, -0.24], [0.25, -0.24]], WIDE = [[-0.5, 0.36], [0.5, 0.36], [-0.5, -0.46], [0.5, -0.46]], wide = (id: number) => radius(id) > 0.9;
 type V3 = THREE.Vector3;
 /** The travelers on the globe: where they stand, where they look (a direction along the ground), walk, ride and cheer */
 export class Tokens {

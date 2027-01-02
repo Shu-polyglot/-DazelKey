@@ -8,7 +8,7 @@ A world-trip party board game on a globe, for 2 to 4 travelers on one device: on
 - Three hot spots at a time: the country itself glows, under a pillar of light; out of 12 countries, for shopping, sightseeing or taste. A photo costs 10 coins; when all three are taken, three new ones open
 - Vehicle cards, face up: train 4-6 (5 coins), balloon 3-8 by lot (5), taxi 1-3 of your choice (10), helicopter 8 (10), plane to any airport (10), star coach to a hot spot (20)
 - Airports (Finland, US West Coast, Hong Kong) and seaports (Panama, New Zealand, South Africa): 5 coins for a jump
-- Spaces: ordinary (nothing happens; also every country that is no hot spot), shop, odd job, surprise, train, 1 against 3, airport, seaport, country, start
+- 176 spaces: ordinary (nothing happens; also every country that is no hot spot), shop, odd job, surprise, train, 1 against 3, airport, seaport, country, start
 - Most photos win, then most coins. If the lead is shared after round 10, up to 10 extra rounds follow; the first photo there ends the game and counts as two
 - Japanese and English, names, build-your-own avatars (18 jobs to choose from, each a whole person, 18 head-to-foot costumes, hats, sunglasses), photo album, automatic saving
 

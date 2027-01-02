@@ -1,4 +1,4 @@
-import { AIRPORTS, BOARD, linksAt, NEXT, placeId, START, walk } from "./board.ts";
+import { AIRPORTS, BOARD, fromOld, linksAt, NEXT, placeId, SIZE, START, walk } from "./board.ts";
 import { JOBS } from "./jobs.ts";
 import { cpuScore, miniOf, order as miniOrder } from "./mini.ts";
 import { SURPRISES, type SurpriseId } from "./surprise.ts";
@@ -31,7 +31,7 @@ function shuffle<T>(s: GameState, a: readonly T[]) { const b = [...a]; for (let 
 
 export function createGame(setup: PlayerSetup[], seed: number, recent: string[] = []): Result {
   if (setup.length < SEATS.min || setup.length > SEATS.max) throw new RangeError("2 to 4 travelers");
-  const s: GameState = { v: 2, rng: seed | 0, seq: 0, round: 0, players: [], order: setup.map((_, i) => i), at: 0, turn: 0, phase: "mini", mini: null, offer: [], bag: [], walk: null, hot: [], theme: -1, past: [], final: false, goods: [] }, ev: GameEvent[] = [];
+  const s: GameState = { v: 2, size: SIZE, rng: seed | 0, seq: 0, round: 0, players: [], order: setup.map((_, i) => i), at: 0, turn: 0, phase: "mini", mini: null, offer: [], bag: [], walk: null, hot: [], theme: -1, past: [], final: false, goods: [] }, ev: GameEvent[] = [];
   s.players = setup.map((p, id) => ({ ...p, id, pos: START, coins: START_COINS, hand: shuffle(s, FIRST_HAND), photos: [], from: null, ticket: false, wins: 0, ledger: { start: START_COINS, mini: 0, duel: 0, job: 0, surprise: 0, photo: 0, port: 0, shop: 0 } }));
   s.bag = miniOrder(() => next(s), recent); newHots(s, "start", ev); newRound(s, ev); return { state: s, events: ev };
 }
@@ -190,7 +190,8 @@ export function reachable(s: GameState, n: number): number[] { const p = s.playe
 
 /** Earlier versions filled every game up to four seats. A saved trip of one person with three computer travelers goes on with the best placed one only.
     Everything the two have stays as it is. Any other mix that is still allowed is not touched; null = this cannot go on. */
-export function modern(old: GameState): GameState | null {
+export function modern(was: GameState): GameState | null {
+  const old = was.size === SIZE ? was : { ...structuredClone(was), size: SIZE, players: was.players.map((p) => ({ ...structuredClone(p), pos: fromOld(p.pos), from: null })) };
   const people = old.players.filter((p) => p.kind === "human"), cpus = old.players.filter((p) => p.kind === "cpu"), [lo, hi] = cpuRange(people.length); if (!people.length || cpus.length < lo || old.players.length < SEATS.min || old.players.length > SEATS.max) return null; if (cpus.length <= hi) return old;
   const s = structuredClone(old), R = standing(s.players), keep = [...people, ...cpus.sort((a, b) => R[a.id] - R[b.id] || a.id - b.id).slice(0, hi)].map((p) => p.id).sort((a, b) => a - b), at = old.order.indexOf(old.turn), later = old.order.slice(Math.max(0, at)).filter((i) => keep.includes(i)), stays = keep.includes(old.turn), id = (i: number) => keep.indexOf(i);
   s.players = keep.map((i, n) => ({ ...s.players[i], id: n })); s.order = old.order.filter((i) => keep.includes(i)).map(id);

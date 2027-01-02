@@ -34,7 +34,7 @@ export interface Player extends PlayerSetup {
 
 /** Plain JSON. Online, the server would own this. */
 export interface GameState {
-  v: 2; rng: number; seq: number; round: number; players: Player[];
+  v: 2; /** how many spaces the board had when the trip was saved; none = the 117 of earlier versions */ size?: number; rng: number; seq: number; round: number; players: Player[];
   /** who moves in this round, first to last: the result of the mini-game */
   order: number[]; at: number; turn: number;
   /** pick: the last-placed traveler picks the mini-game. mini: it is played. Then every traveler in turn: move (one card), fork, photo, port, shop, duel (one against three). */

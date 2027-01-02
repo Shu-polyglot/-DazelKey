@@ -28,7 +28,7 @@ export const TOP = 0.13;
 export const UP: THREE.Vector3[] = BOARD.map((s) => dirOf(s.lon, s.lat));
 export const SPOT: THREE.Vector3[] = UP.map((u) => u.clone().multiplyScalar(R + TOP));
 /** half the width of a disc */
-export const radius = (id: number) => (BOARD[id].place ? 1.02 : 0.7);
+export const radius = (id: number) => (BOARD[id].place ? 1.02 : 0.52);
 
 export type Way = { len: number; at: (t: number, o?: THREE.Vector3) => THREE.Vector3 };
 /** Over the ground from a to b, lift = the highest point in between */

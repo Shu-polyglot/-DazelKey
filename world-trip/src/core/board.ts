@@ -2,7 +2,7 @@ import { PLACES, ROADS } from "./world.ts";
 import type { Place, Space, SpaceKind } from "./types.ts";
 
 /* Turns the map data into a network of spaces on a globe */
-export const GAP = 11; // degrees between spaces
+export const GAP = 7.6; // degrees between spaces: 176 of them
 type V3 = [number, number, number];
 const RAD = Math.PI / 180;
 export const vec = (lon: number, lat: number): V3 => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.sin(lat * RAD), -Math.cos(lat * RAD) * Math.sin(lon * RAD)];
@@ -29,6 +29,10 @@ export const PATHS: Road[] = ROADS.map(([a, b]) => {
   return { a, b, ids };
 });
 export const SIZE = BOARD.length;
+/** Boards of earlier versions had their spaces 11 degrees apart (117). Where one of those spaces is now: the same road, as far along as before. */
+export function fromOld(id: number): number {
+  if (id < PLACES.length) return id; let n = PLACES.length; for (const r of PATHS) { const k = Math.max(2, Math.round(far(place(r.a), place(r.b)) / 11)); if (id < n + k - 1) { const m = r.ids.length - 1; return r.ids[Math.max(1, Math.min(m - 1, Math.round(((id - n + 1) / k) * m)))]; } n += k - 1; } return START;
+}
 /** Walk from a through b until the next named place */
 export function leadsTo(a: number, b: number) { let p = a, q = b, steps = 1; const ids = [a, b]; while (!BOARD[q].place) { const n = NEXT[q].find((x) => x !== p)!; p = q; q = n; steps++; ids.push(q); } return { id: q, place: BOARD[q].place!, steps, ids }; }
 
