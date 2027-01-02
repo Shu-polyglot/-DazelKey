@@ -1,5 +1,3 @@
-import { dailyPlace, dayNumber } from "./core/daily.ts";
-import { PLACES } from "./core/world.ts";
 import { readLook, type Look } from "./characters.ts";
 import { modern } from "./core/game.ts";
 import type { GameState } from "./core/types.ts";
@@ -34,14 +32,6 @@ export const trip = {
   load: () => { const s = trip.raw(); return s && modern(s); }, changed: () => { const s = trip.raw(); return !!s && modern(s) !== s; },
   raw: () => read<GameState | null>("trip", null, (x) => { const s = x as GameState; return isObj(x) && s.v === 2 && s.phase !== "over" && isList(s.players) && s.players.length > 0 && s.players.every((p) => isObj(p) && isList(p.hand) && isList(p.photos) && isObj(p.ledger) && p.pos >= 0) && isList(s.hot) && isList(s.order) && isList(s.bag) && s.order.length === s.players.length; }),
 };
-
-const KEYS = new Set(PLACES.map((p) => p.key));
-
-/** Places whose discovery was made, with the day of the last one */
-const finds = () => read<Record<string, number>>("daily", {}, isObj);
-export const daily = () => { const day = dayNumber(new Date()), key = dailyPlace(day), f = finds(); return { key, found: f[key] === day, all: Object.keys(f).filter((k) => KEYS.has(k)) }; };
-/** true = just found. There is no streak on purpose: a day without playing changes nothing. */
-export function discover(key: string): boolean { const d = daily(); if (d.found || d.key !== key) return false; write("daily", { ...finds(), [key]: dayNumber(new Date()) }); return true; }
 
 /** The finished souvenir photos, as pictures. They stay on this device; the oldest go first when there are many. */
 const SHELF = 48; let shelf: [string, string][] | null = null;

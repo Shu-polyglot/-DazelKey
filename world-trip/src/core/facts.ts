@@ -1,6 +1,4 @@
-import { PLACES } from "./world.ts";
-
-/* One place a day to discover. It has no effect on the game. Every place comes round again within DAILY.length days, so nothing can be missed for good. */
+/* One true thing about every country, for the quiz. */
 export const FACTS: Record<string, string> = {
   france: "The Eiffel Tower grows about 15 cm in summer, because the iron gets warm.",
   spain: "Spain has more than 40 World Heritage sites.",
@@ -21,8 +19,3 @@ export const FACTS: Record<string, string> = {
   newzealand: "In 1893 New Zealand became the first country where women could vote for parliament.",
   southafrica: "South Africa has twelve official languages, and one of them is a sign language.",
 };
-export const DAILY = PLACES.filter((p) => p.kind !== "start").map((p) => p.key);
-/** Calendar days on the player's own clock */
-export const dayNumber = (d: Date) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
-/** 7 and 18 share no factor, so 18 days in a row are 18 different places */
-export const dailyPlace = (day: number) => DAILY[(((day * 7) % DAILY.length) + DAILY.length) % DAILY.length];

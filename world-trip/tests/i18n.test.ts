@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { FACTS } from "../src/core/daily.ts";
+import { FACTS } from "../src/core/facts.ts";
 import { SURPRISES } from "../src/core/surprise.ts";
 import { VEHICLE } from "../src/core/vehicles.ts";
 import { AREAS, REGIONS } from "../src/core/regions.ts";

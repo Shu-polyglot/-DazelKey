@@ -3,27 +3,26 @@ import type { PlayerSetup } from "../core/types.ts";
 import { CHARA } from "../view/travelers.ts";
 import { sfx, soundOn, toggle, unlock } from "../audio.ts";
 import { lang, t, type Lang } from "../i18n.ts";
-import { daily, profile, saved, trip } from "../store.ts";
+import { profile, saved, trip } from "../store.ts";
 import { character, PRESETS, type Look } from "../characters.ts";
 import type { Booth } from "../view/booth.ts";
 import { characterSheet, type Shoot } from "./character.ts";
-import { h, ic, icon } from "./dom.ts";
+import { h, ic } from "./dom.ts";
 import { help, tutorial } from "./guide.ts";
 import { miniList } from "./minigame.ts";
 import { btn } from "./modal.ts";
-import { cpuLook, placeName, worn } from "./names.ts";
+import { cpuLook, worn } from "./names.ts";
 import { pict } from "./pict.ts";
 import { prop } from "./prop.ts";
-import { dailySheet } from "./panels.ts";
 
-export interface Desk { faces: string[]; portrait: (l: Look) => string; shoot: Shoot; booth: (w: number, h: number) => Booth; dress: (who: number[], looks: (Look | undefined)[]) => void; sight: (key: string) => string; start: (p: PlayerSetup[]) => void; resume: () => void; setLang: (l: Lang) => void }
+export interface Desk { faces: string[]; portrait: (l: Look) => string; shoot: Shoot; booth: (w: number, h: number) => Booth; dress: (who: number[], looks: (Look | undefined)[]) => void; start: (p: PlayerSetup[]) => void; resume: () => void; setLang: (l: Lang) => void }
 /** The choices stay when the language changes or a trip ends */
 const pick = { me: 0, people: 1, cpus: 1 }, bodies = new Map<string, string>();
 export const langToggle = (set: (l: Lang) => void) => h("div", { class: "langs", role: "group", "aria-label": "Language / 言語" }, ...([["ja", "日本語"], ["en", "English"]] as [Lang, string][]).map(([l, n]) => h("button", { type: "button", lang: l, "aria-label": n, "aria-pressed": String(lang() === l), onclick: () => { sfx.tap(); if (lang() !== l) set(l); } }, l === "ja" ? "あ" : "A")));
 
 const sound = () => { const b = btn("mute", () => { toggle(); draw(); }, []), draw = () => { b.replaceChildren(ic(soundOn() ? "sound" : "mute")); b.setAttribute("aria-label", t("Sound")); b.setAttribute("aria-pressed", String(soundOn())); }; draw(); return b; };
 export function titleScreen(root: HTMLElement, desk: Desk) {
-  const { faces, sight, portrait } = desk, faceOf = (i: number, c: number) => { const l = worn(i); return l ? portrait(l) : faces[c]; }, order = () => [0, 1, 2, 3].map((i) => (pick.me + i) % 4).slice(0, pick.people + pick.cpus);
+  const { faces, portrait } = desk, faceOf = (i: number, c: number) => { const l = worn(i); return l ? portrait(l) : faces[c]; }, order = () => [0, 1, 2, 3].map((i) => (pick.me + i) % 4).slice(0, pick.people + pick.cpus);
   const group = <T,>(name: string, opts: [T, (Node | string)[], string?, boolean?][], get: () => T, set: (v: T) => void, cls = "") => { const g = h("div", { class: "opts " + cls, role: "group", "aria-label": name }), all = opts.map(([v, kids, c, off]) => { const b = h("button", { type: "button", style: c ? `--c:${c}` : undefined, disabled: off, onclick: () => { unlock(); sfx.tap(); set(v); draw(); } }, ...kids); return [v, b] as const; }), draw = () => all.forEach(([v, b]) => b.setAttribute("aria-pressed", String(get() === v))); g.append(...all.map(([, b]) => b)); draw(); return g; };
   const whole = (l: Look | undefined, c: number) => { const k = l ?? PRESETS[c]; let v = bodies.get(k); if (!v) bodies.set(k, (v = desk.shoot(l ?? PRESETS[c], "body", 0.12, 300))); return v; };
   /** People without a name of their own go by their character; two of the same are told apart by their number */
@@ -38,13 +37,12 @@ export function titleScreen(root: HTMLElement, desk: Desk) {
       const i = who.indexOf(c), me = i >= 0 && i < pick.people, look = me ? worn(i) : i < 0 ? undefined : cpuLook(i, c), name = me ? called(i, c) || t("You") : t(character(look ?? PRESETS[c]).name), edit = () => characterSheet(root, i, c, desk.shoot, desk.booth, lines);
       return h("div", { class: `person ${i < 0 ? "away" : me ? "mine" : "cpu"}`, style: `--c:${ch.color}` }, h("button", { type: "button", class: "figure", "aria-label": `${name}${me ? `, P${i + 1}` : i < 0 ? "" : ", CPU"}`, "aria-pressed": String(c === pick.me), onclick: () => { unlock(); sfx.tap(); if (c === pick.me) edit(); else { pick.me = c; lines(); } } }, h("img", { src: whole(look, c), alt: "" })),
         me ? btn("tag edit", edit, [h("b", {}, `P${i + 1}`), ic("pen")], { "aria-label": `${t("Character of player {n}", { n: i + 1 })}. ${t("Name of player {n}", { n: i + 1 })}` }) : h("span", { class: "tag" }, i < 0 ? "" : ic("robot"))); })); };
-  lines(); const on = trip.load(), d = daily(), link = (id: string, name: string, g: string, f: () => void, n = "") => btn("cell", f, [prop(g), h("span", {}, t(name) + n)], { "data-link": id });
+  lines(); const on = trip.load(), link = (id: string, name: string, g: string, f: () => void, n = "") => btn("cell", f, [prop(g), h("span", {}, t(name) + n)], { "data-link": id });
   root.replaceChildren(h("main", { class: "title" }, h("h1", { "aria-label": "Hot Spot Hunt. " + t("Flip a card, travel the world, collect photos!") }, ...["HOT SPOT", "HUNT"].map((w) => h("span", { class: "w", "data-w": w, "aria-hidden": "true" }, w)), h("span", { class: "loop" }, pict(t("Flip a card, travel the world, collect photos!"), "#g:card", ">", "#globe", ">", "#camera", ">", "#trophy"))),
     h("div", { class: "corner" }, langToggle(desk.setLang), sound()),
     h("div", { class: "deck" }, people,
       h("div", { class: "duo" }, h("p", { class: "lab", title: t("People") }, ic("person")), group(t("People"), [1, 2, 3, 4].map((n) => [n, [String(n)]] as [number, string[]]), () => pick.people, (v) => { pick.people = v; if (v > 1) pick.cpus = 0; lines(); }), h("p", { class: "lab", title: t("Computer") }, ic("robot")), cpuBox), sum,
       on ? btn("main resume", () => { unlock(); sfx.goal(); desk.resume(); }, [ic("play"), t("Continue"), h("small", {}, `${on.round}/${ROUNDS}`)], { "aria-label": `${t("Continue the trip")}. ${trip.changed() ? t("Now with {n} travelers", { n: on.players.length }) : t("Round {n}", { n: on.round })}` }) : null,
       h("button", { class: (on ? "second" : "main") + " go", type: "button", "aria-label": t(on ? "Start a new trip" : "Start the trip"), onclick: go }, ic("plane"), t(on ? "New trip" : "Start")),
-      h("details", { class: "extra" }, h("summary", { "aria-label": t("Rules and more") }, prop("ask"), prop("die5")), btn("daily", () => dailySheet(root, sight), [h("img", { src: sight(d.key), alt: "" }), prop("star"), h("b", {}, placeName(d.key)), h("em", {}, d.found ? icon.check() : "?")], { "aria-label": `${t("Today's discovery")}: ${placeName(d.key)}, ${d.found ? t("found") : t("not found yet")}` }),
-        h("div", { class: "cells two" }, link("help", "Rules", "ask", () => help(root)), link("minis", "Games", "die5", () => miniList(root, { name: profile(0).name || t("You"), face: faceOf(0, pick.me), color: CHARA[pick.me].color })))))));
+      h("details", { class: "extra" }, h("summary", { "aria-label": t("Rules and more") }, prop("ask"), prop("die5")), h("div", { class: "cells two" }, link("help", "Rules", "ask", () => help(root)), link("minis", "Games", "die5", () => miniList(root, { name: profile(0).name || t("You"), face: faceOf(0, pick.me), color: CHARA[pick.me].color })))))));
 }

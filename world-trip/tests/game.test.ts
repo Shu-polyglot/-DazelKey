@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chooseAction } from "../src/core/ai.ts";
 import { AIRPORTS, BOARD, fromOld, leadsTo, linksAt, NEXT, PATHS, placeId, SEAPORTS, SIZE, START, walk } from "../src/core/board.ts";
-import { DAILY, FACTS } from "../src/core/daily.ts";
+import { FACTS } from "../src/core/facts.ts";
 import { canPhoto, cpuRange, createGame, duelOf, exits, EXTRA, FIRST_HAND, HAND, HOTS, isLegal, JUMP_COST, MINI_PAY, modern, PHOTO_COST, PICK_ROUND, reachable, reduce, ROUNDS, SEATS, SOURCES, standing, START_COINS, targets } from "../src/core/game.ts";
 import { JOBS } from "../src/core/jobs.ts";
 import { cpuScore, MINIS, miniOf, BOXES, boxOf, finish, HUNT, RACE, racers } from "../src/core/mini.ts";
@@ -121,7 +121,7 @@ test("two and three seats: about as many photos each, and no seat is favoured by
 });
 test("no seat is favoured by much", () => { const W = [0, 0, 0, 0]; for (const { ev } of G) W[of(ev, "win")[0].p]++; for (const n of W) assert.ok(n >= 20 && n <= 65, W.join()); });
 test("a saved game goes on exactly as before", () => { const a = new LocalSession(setup(), [], 4); a.start(); for (let i = 0; i < 60; i++) { if (a.state.phase === "duel") a.state = reduce(a.state, a.state.turn, chooseAction(a.state)).state; else if (a.state.phase === "mini") a.state = reduce(a.state, a.state.turn, chooseAction(a.state)).state; else a.ready(); } const b = new LocalSession(JSON.parse(JSON.stringify(a.state)) as GameState); let got: number | undefined; b.onResult = (r) => (got = r.events.length); b.start(); assert.equal(got, 0); assert.deepEqual(a.state, b.state); assert.deepEqual(reduce(a.state, a.state.turn, chooseAction(a.state)), reduce(b.state, b.state.turn, chooseAction(b.state))); });
-test("a discovery for every day, in a place that is on the board", () => { for (const k of DAILY) { assert.ok(PLACES.some((p) => p.key === k), k); assert.ok(FACTS[k], k); } });
+test("a fact for every country", () => { for (const p of PLACES) if (p.kind !== "start") assert.ok(FACTS[p.key], p.key); });
 
 test("the four rebuilt mini-games: fair chances, and care pays off", () => {
   let x = 7; const r = () => (x = (x * 16807) % 2147483647) / 2147483647, N = 20000, mean = (f: () => number) => { let t = 0; for (let i = 0; i < N; i++) t += f(); return t / N; };

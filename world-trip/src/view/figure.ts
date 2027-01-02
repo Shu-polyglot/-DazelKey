@@ -32,8 +32,8 @@ export class Doll {
   /** size of the whole figure; of the head; where the head sits */
   size = 1; big = 1; lift = 0; rest = 0.28; swing = 0.62;
   /** how much wider and deeper the torso is than a slim person, and its belly */
-  fat = 1; deep = 1; belly = 0;
-  W(y: number) { return lerp(WIDE, y) * this.fat * (1 + this.belly * 0.5 * Math.exp(-(((y - 0.33) / 0.09) ** 2))); }
+  fat = 1; deep = 1; belly = 0; /** a narrower waist */ slim = 0;
+  W(y: number) { return lerp(WIDE, y) * this.fat * (1 + this.belly * 0.5 * Math.exp(-(((y - 0.33) / 0.09) ** 2))) * (1 - this.slim * Math.exp(-(((y - 0.4) / 0.07) ** 2)) - this.slim * 0.4 * smooth(0.46, 0.54, y)); }
   D(y: number) { return lerp(DEEP, y) * this.deep * (1 + this.belly * Math.exp(-(((y - 0.33) / 0.09) ** 2))); }
   /** a point on the front (or back) of the torso, e above it */
   on(x: number, y: number, e = 0.01, back = false): V3 { const w = this.W(y) + e, d = this.D(y) + e; return [x, y, (back ? -1 : 1) * d * Math.sqrt(Math.max(0.02, 1 - (x / w) ** 2))]; }

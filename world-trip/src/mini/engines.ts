@@ -1,5 +1,5 @@
 import { beep, sfx } from "../audio.ts";
-import { FACTS } from "../core/daily.ts";
+import { FACTS } from "../core/facts.ts";
 import { BOMB, PICKS, type Engine, type Mini, type Pair, BOXES, boxOf, finish, HUNT, RACE, racers } from "../core/mini.ts";
 import { PLACES } from "../core/world.ts";
 import { lang, t } from "../i18n.ts";

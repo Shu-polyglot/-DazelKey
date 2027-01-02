@@ -5,7 +5,7 @@ import { duelOf, exits, giftOf, EXTRA, JUMP_COST, MINI_PAY, PHOTO_COST, reachabl
 import { jobOf } from "./core/jobs.ts";
 import { miniOf } from "./core/mini.ts";
 import { surpriseOf } from "./core/surprise.ts";
-import type { Action, GameEvent, GameState, Player, Result } from "./core/types.ts";
+import type { Action, GameEvent, GameState, Result } from "./core/types.ts";
 import { isVehicle, VEHICLE } from "./core/vehicles.ts";
 import { photoOf, SOUVENIRS, THEMES } from "./core/world.ts";
 import type { Session } from "./session/session.ts";
@@ -23,7 +23,7 @@ import { does, effect, medal, pict, prizeRow, type Tok } from "./ui/pict.ts";
 import { isYou, lookOf, nameOf, placeName, turnOf } from "./ui/names.ts";
 import { L } from "./mini/engines.ts";
 import { nth, num, t } from "./i18n.ts";
-import { discover, minis, trip } from "./store.ts";
+import { minis, trip } from "./store.ts";
 import { BoardView, sightAt } from "./view/board.ts";
 import { flagImg } from "./view/flags.ts";
 import { SPOT, upright } from "./view/globe.ts";
@@ -108,7 +108,7 @@ export class Director {
   private sums(p: number) { const a = this.had[p], b = this.shown[p].coins, d = b - a; return d ? h("p", { class: "bal " + (d > 0 ? "up" : "down"), "aria-label": `${nameOf(this.state.players[p])}: ${a} → ${b}` }, ic("coin"), h("span", {}, `${a} → `, h("b", {}, String(b))), h("em", {}, (d > 0 ? "+" : "−") + Math.abs(d))) : null; }
   /** What matters to a person waits for a tap; the rest goes on by itself. */
   private async flush() {
-    const x = this.rep; this.rep = null; if (!x) return; const me = this.human(x.p), lines = [...x.lines.slice(-5), ...this.extra()]; await this.page({ id: "result", mood: x.tone === "gold" ? "gold" : x.tone === "bad" ? "bad" : x.tone === "good" ? "good" : "calm", art: x.art ?? this.hud.facePic(x.p), title: x.title, parts: [...lines.map((l) => this.row(l)), this.sums(x.p)], sec: me ? 0 : resultTime(lines.length) }, me ? x.p : this.cur); this.mark();
+    const x = this.rep; this.rep = null; if (!x) return; const me = this.human(x.p), lines = x.lines.slice(-5); await this.page({ id: "result", mood: x.tone === "gold" ? "gold" : x.tone === "bad" ? "bad" : x.tone === "good" ? "good" : "calm", art: x.art ?? this.hud.facePic(x.p), title: x.title, parts: [...lines.map((l) => this.row(l)), this.sums(x.p)], sec: me ? 0 : resultTime(lines.length) }, me ? x.p : this.cur); this.mark();
   }
   private coming: { p: number; d: number }[] = [];
   /** All coins that moved at the same moment, huge in the middle */
@@ -116,16 +116,13 @@ export class Director {
   private who(p: number, s: GameState) { return nameOf(s.players[p]); }
   /** A computer traveler says something, not every time */
   private feel(p: number, e: string, s: GameState) { if (p >= 0 && s.players[p].kind === "cpu" && Math.random() < 0.5) this.hud.react(p, e); }
-  /** Discovery of the day: only for people, and never in the way */
-  private later: Line[] = []; private extra() { const l = this.later; this.later = []; return l; }
-  private seen(p: Player, at: number) { const c = BOARD[at].place; if (!c || p.kind !== "human") return; if (discover(c.key)) this.later.push({ icon: "star", text: `${t("Discovery of the day!")} ${placeName(c.key)}`, say: [h("em", {}, placeName(c.key)), icon.check()], tone: "gold" }); }
   /** Two or more share the lead, by the real numbers */
   private race(s: GameState): HTMLElement | null { const R = standing(this.shown.map((x) => ({ ...x, coins: 0 }))), A = s.players.filter((_, i) => R[i] === 1), n = this.shown[A[0].id].photos.length; return s.round > 3 && n && A.length > 1 && A.length < s.players.length ? pict(`${t("Close race!")} ${t("{a} lead with {n} each.", { a: A.map(nameOf).join(", "), n: num(n, "photo") })}`, "#trophy", ...A.map((p) => this.hud.facePic(p.id)), "@camera", n) : null; }
   /** Arriving in a named place: its name on a full page, then the line-up in front of the landmark */
   private async town(p: number, s: GameState) {
     const at = this.shown[p].pos, c = BOARD[at].place!, hot = this.hud.hotNow.includes(c.key); if (c.kind === "country" && !hot) return; // an ordinary space: no page, nothing happens
     const sub = hot ? `${t("This is a hot spot!")} ${t(SOUVENIRS[c.key][s.theme])}` : c.kind === "airport" ? t("An airport") : c.kind === "seaport" ? t("A seaport") : t("Back at START"); if (hot) sfx.goal();
-    await this.page({ id: "town", mood: hot ? "gold" : "calm", over: hot ? "HOT SPOT" : "ARRIVAL", art: this.hud.sightPic(c.key), title: placeName(c.key), sub: `${this.who(p, s)}: ${sub}`, parts: [hot ? pict(sub, "#sign", ">", h("img", { class: "goodie", src: this.v.pic.goods(`${c.key}.${s.theme}`), alt: "" }), "@coin", "−" + PHOTO_COST) : c.kind === "airport" || c.kind === "seaport" ? pict(sub, c.kind === "airport" ? "@plane" : "@ferry", "@coin", "−" + JUMP_COST) : c.kind === "start" ? pict(sub, "@start", "@card", "+1") : null, ...this.extra().map((l) => this.row(l))], sec: PACE.town, mid: () => { this.v.tokens.settle(); this.closeUp(p, at); this.v.stage.cut(); } }); await this.v.stage.wait(PACE.lineup);
+    await this.page({ id: "town", mood: hot ? "gold" : "calm", over: hot ? "HOT SPOT" : "ARRIVAL", art: this.hud.sightPic(c.key), title: placeName(c.key), sub: `${this.who(p, s)}: ${sub}`, parts: [hot ? pict(sub, "#sign", ">", h("img", { class: "goodie", src: this.v.pic.goods(`${c.key}.${s.theme}`), alt: "" }), "@coin", "−" + PHOTO_COST) : c.kind === "airport" || c.kind === "seaport" ? pict(sub, c.kind === "airport" ? "@plane" : "@ferry", "@coin", "−" + JUMP_COST) : c.kind === "start" ? pict(sub, "@start", "@card", "+1") : null], sec: PACE.town, mid: () => { this.v.tokens.settle(); this.closeUp(p, at); this.v.stage.cut(); } }); await this.v.stage.wait(PACE.lineup);
   }
   private async play(e: GameEvent, s: GameState) {
     const { stage: st, board, tokens } = this.v, hud = this.hud, v = this.shown[e.p], pl = s.players[e.p], me = this.who(e.p, s), mine = this.human(e.p), up = () => hud.refresh(e.p);
@@ -139,7 +136,7 @@ export class Director {
         const g = miniOf(e.id), order = s.players.map((p) => p.id).sort((a, b) => e.ranks[a] - e.ranks[b] || e.order.indexOf(a) - e.order.indexOf(b)), was = this.shown.map((x) => x.coins); sting("result"); this.shown.forEach((x, i) => { x.coins += e.pay[i]; if (e.ranks[i] === 1) x.wins++; });
         await this.page({ id: "miniresult", mood: "gold", over: "RESULT", art: this.steps(s, e.ranks), title: t("Turn order"), sub: undefined, parts: order.map((i) => h("div", { class: "line pod", role: "img", "aria-label": `${nth(e.ranks[i])} ${nameOf(s.players[i])}: ${scoreText(g, e.scores[i])}${e.auto[i] && s.players[i].kind === "human" ? ` (${t("auto")})` : ""}, +${e.pay[i]} (${was[i]} → ${this.shown[i].coins})`, style: `--c:${CHARA[s.players[i].chara].color}`, "data-seat": i }, medal(e.ranks[i]), hud.facePic(i), h("span", {}, scoreText(g, e.scores[i])), h("strong", {}, ic("coin"), "+" + e.pay[i]))), sec: 0, next: t("Next"), mid: () => { applause(); hud.order(e.order); s.players.forEach((_, i) => hud.refresh(i)); } }, this.session.seats[0]); this.mark(); this.feel(e.ranks.indexOf(1), "fire", s); break; }
       case "turn": {
-        await this.flush(); this.skip = false; this.pace(); this.cur = e.p; this.later = []; this.riding = false; const k = [...hud.hotNow].sort((a, b) => walk(v.pos, placeId(a)) - walk(v.pos, placeId(b)))[0], n = k ? walk(v.pos, placeId(k)) : 0;
+        await this.flush(); this.skip = false; this.pace(); this.cur = e.p; this.riding = false; const k = [...hud.hotNow].sort((a, b) => walk(v.pos, placeId(a)) - walk(v.pos, placeId(b)))[0], n = k ? walk(v.pos, placeId(k)) : 0;
         await this.page({ id: "turn", mood: "turn", over: mine ? "YOUR TURN" : "NEXT", art: hud.facePic(e.p), title: turnOf(pl), sub: mine ? (this.session.seats.length > 1 ? t("Hand the device to {n}.", { n: me }) + " " : "") + (n ? t("{place} is {n} away. Choose 1 card.", { place: placeName(k), n: num(n, "step") }) : t("You are at a hot spot!")) : undefined, parts: mine ? [this.session.seats.length > 1 ? pict(t("Hand the device to {n}.", { n: me }), "@phone", ">", hud.facePic(e.p)) : null, k ? (n ? pict(t("{place} is {n} away. Choose 1 card.", { place: placeName(k), n: num(n, "step") }), flagImg(k), "@walk", n) : pict(t("You are at a hot spot!"), "#sign", icon.check())) : null] : [], sec: mine ? PACE.turn : PACE.cpu, mid: () => { this.mark(); this.hops = 0; hud.played(null); hud.steps(null); board.unmark(); board.ends([]); tokens.settle(); hud.turn(e.p); hud.busy(pl, t("Next up")); tokens.setActive(e.p, pl.chara); this.stand(e.p, SHOT.turn, this.next(v.pos)); void tokens.face(e.p, this.next(v.pos) ?? SPOT[NEXT[v.pos][0]]); st.cut(); } }); break; }
       case "draw": v.hand.push(...e.cards); if (mine) sfx.deal(); break;
       case "job": { const j = jobOf(e.id); await this.page({ id: "job", mood: "event", over: "ODD JOB", glyph: "coin", title: t(j.title), sub: t(j.text), parts: [pict(num(j.pay, "coin"), "#coin", "+" + j.pay)], sec: PACE.event }); void tokens.cheer(e.p, 1.2); break; }
@@ -151,7 +148,7 @@ export class Director {
         v.hand.splice(e.i, 1); const c = e.card, V = isVehicle(c) ? VEHICLE[c] : null; (V ? sfx.card : sfx.flip)(); board.ends([]); board.unmark(); hud.busy(pl, e.to ? t("Off to {n}", { n: placeName(e.to) }) : t("Moves {n}", { n: num(e.n, "step") })); hud.played(c); await st.wait(PACE.card); hud.played(null);
         if (V?.lot) await this.page({ id: "wind", mood: "event", over: "HOW FAR?", art: cardPic(c, "big"), title: num(e.n, "step"), sub: `${me}: ${t(V.name)}`, sec: PACE.wind }); this.walk = e.n; this.hops = 0; if (V && !e.to) { this.riding = true; await tokens.mount(e.p, V.mode); } if (!e.to) hud.steps(e.n); this.stand(e.p, SHOT.walk); break; }
       case "fork": { this.stand(e.p, SHOT.fork, this.next(v.pos)); hud.steps(e.left); await st.wait(0.5); break; }
-      case "step": { v.pos = e.to; this.seen(pl, e.to); board.unmark(); board.ends([]); const far = (() => { let p = e.from, q = e.to; for (let i = 0; i < 2 && !BOARD[q].place; i++) { const n = NEXT[q].find((x) => x !== p)!; p = q; q = n; } return SPOT[q]; })(); this.stand(e.p, SHOT.walk, far); this.hops++; await tokens.hop(e.p, e.from, e.to, this.hops - 1, (k) => board.bump(e.to, k), stepTime(this.walk)); board.bump(e.to, 0); hud.steps(e.left); hud.where(e.to); break; }
+      case "step": { v.pos = e.to; board.unmark(); board.ends([]); const far = (() => { let p = e.from, q = e.to; for (let i = 0; i < 2 && !BOARD[q].place; i++) { const n = NEXT[q].find((x) => x !== p)!; p = q; q = n; } return SPOT[q]; })(); this.stand(e.p, SHOT.walk, far); this.hops++; await tokens.hop(e.p, e.from, e.to, this.hops - 1, (k) => board.bump(e.to, k), stepTime(this.walk)); board.bump(e.to, 0); hud.steps(e.left); hud.where(e.to); break; }
       case "land": { hud.steps(null); board.unmark(); if (this.riding) { this.riding = false; await tokens.mount(e.p, null); } tokens.settle(); hud.where(v.pos); if (BOARD[e.at].place) await this.town(e.p, s); else if (e.kind === "shop") await this.page({ id: "shop", mood: "calm", over: "SHOP", glyph: "market", title: t("Shop"), sub: t("Vehicle cards for sale"), parts: [pict(t("Vehicle cards for sale"), "#coin", ">", "@card")], sec: PACE.shop }); break; }
       case "coins": { v.coins += e.delta; up(); if (e.src === "photo") break; (e.delta > 0 ? sfx.plus : sfx.minus)(); this.coming.push({ p: e.p, d: e.delta }); if (e.src === "surprise" && e.delta < 0) void tokens.slump(e.p); break; }
       case "photo": {
@@ -163,7 +160,7 @@ export class Director {
       case "ticket": v.ticket = true; this.note(e.p, 3, t("Free photo"), { icon: "camera", text: t("The next souvenir photo costs nothing."), say: ["@coin", 0], tone: "good" }); break;
       case "surprise": { const x = surpriseOf(e.id); await this.page({ id: "surprise", voice: x.good ? "good" : "bad", mood: x.good ? "event" : "bad", over: "SURPRISE", glyph: "chance", title: t(x.title), sub: t(x.text, { n: giftOf(s.players.length) }), parts: [effect(x.id, t(x.text, { n: giftOf(s.players.length) }), giftOf(s.players.length))], sec: PACE.event }); void (x.good ? tokens.cheer(e.p, 0.9) : tokens.slump(e.p)); break; }
       case "swap": { this.closeUp(e.p, v.pos); sfx.jet(); await tokens.swap(e.p, e.to, e.a, e.b); v.pos = e.b; this.shown[e.to].pos = e.a; hud.where(v.pos); this.note(this.human(e.to) && !mine ? e.to : e.p, 3, t("Trade places"), { icon: "swap", text: t("{a} and {b} trade places", { a: me, b: this.who(e.to, s) }), say: [hud.facePic(e.p), "@swap", hud.facePic(e.to)], tone: "" }); await st.wait(0.6); break; }
-      case "ride": { await this.flush(); board.unmark(); board.ends([]); hud.steps(null); const paid = this.had[e.p] > v.coins; hud.busy(pl, paid ? t("To {place} for {n} coins", { place: placeName(BOARD[e.to].place!.key), n: JUMP_COST }) : t("On the way to {place}", { place: placeName(BOARD[e.to].place!.key) })); await tokens.ride(e.p, e.mode, e.from, e.to); v.pos = e.to; this.mark(); this.seen(pl, e.to); hud.where(e.to); await this.town(e.p, s); break; }
+      case "ride": { await this.flush(); board.unmark(); board.ends([]); hud.steps(null); const paid = this.had[e.p] > v.coins; hud.busy(pl, paid ? t("To {place} for {n} coins", { place: placeName(BOARD[e.to].place!.key), n: JUMP_COST }) : t("On the way to {place}", { place: placeName(BOARD[e.to].place!.key) })); await tokens.ride(e.p, e.mode, e.from, e.to); v.pos = e.to; this.mark(); hud.where(e.to); await this.town(e.p, s); break; }
       case "win": await this.ending(e, s);
     }
   }
