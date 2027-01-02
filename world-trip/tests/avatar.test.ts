@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { ASYM, CLOTH, clothe, dress, dye, become, choices, CROWD, HEAD_PARTS, isPerson, people, sexOf, HATS, SUITS, fromConfig, lookKey, PARTS, PRESETS, quirk, sameLook, SCHEMA, SKIN, SKINS, toConfig, type Look } from "../src/avatar.ts";
+import { ASYM, CLOTH, clothe, dress, dye, choices, COSTUMES, hire, jobOf, JOBS, HATS, SUITS, fromConfig, lookKey, PARTS, PRESETS, quirk, sameLook, SCHEMA, SKIN, SKINS, toConfig, type Look } from "../src/avatar.ts";
 import { CHARA, limbs, makeTraveler } from "../src/view/travelers.ts";
 import { HEAD } from "../src/view/figure.ts";
 
@@ -22,7 +22,7 @@ test("avatars: older and damaged data", () => {
 });
 test("avatars: every skin color can be picked once", () => assert.deepEqual([...SKINS].sort((a, b) => a - b), SKIN.map((_, i) => i)));
 test("avatars: every part and many mixes can be built, chibi: 2.2 to 2.8 heads tall", () => {
-  assert.ok(1 / HEAD >= 2.2 && 1 / HEAD <= 2.8); const all = PARTS.flatMap((k) => Array.from({ length: 26 }, (_, i) => fromConfig({ ...PRESETS[0], [k]: i })!)), mixes = Array.from({ length: 40 }, () => anyLook());
+  assert.ok(1 / HEAD >= 2.2 && 1 / HEAD <= 2.8); const all = PARTS.flatMap((k) => Array.from({ length: 40 }, (_, i) => fromConfig({ ...PRESETS[0], [k]: i })!)), mixes = Array.from({ length: 40 }, () => anyLook());
   for (const l of [...all, ...mixes]) { const g = makeTraveler(0, l), b = limbs(g); assert.equal(b.arms.length + b.legs.length + b.knees.length + b.elbows.length, 8); g.traverse((o) => { const q = (o as THREE.Mesh).geometry; if (q) for (const v of q.attributes.position.array) assert.ok(Number.isFinite(v)); }); }
   const g = makeTraveler(0, { ...PRESETS[0], hair: 10, body: 1 }), box = new THREE.Box3().setFromObject(g), h = box.max.y - box.min.y; assert.ok(h > 0.92 && h < 1.05, String(h)); assert.ok(box.min.y > -0.02 && box.min.y < 0.02, String(box.min.y));
 });
@@ -40,9 +40,7 @@ test("avatars: one choice dresses the whole body", () => {
   const own = dye({ ...dress(me, 2), hat: 1, hatColor: 5 }, 9); assert.equal(own.hatColor, 5); assert.equal(dye(me, 3).outfitColor, 3);
 });
 
-test("avatars: the people to choose from are all somebody else, not the same face in another mood", () => {
-  for (const sex of ["woman", "man"] as const) for (let page = 0; page < 40; page++) { const all = people(sex, page); assert.equal(all.length, CROWD); assert.deepEqual(all, people(sex, page));
-    for (const p of all) { for (const k of HEAD_PARTS) assert.ok(Number.isInteger(p[k]) && p[k] >= 0 && p[k] < choices(k), k); const l = become(PRESETS[3], p); assert.ok(isPerson(l, p)); assert.equal(sexOf(l), sex); assert.equal(l.outfit, PRESETS[3].outfit); assert.ok([0, 2].includes(p.mouth) && p.eyes !== 2); }
-    for (let i = 0; i < CROWD; i++) for (let j = 0; j < i; j++) { const n = (["skin", "hair", "hairColor", "face"] as const).filter((k) => all[i][k] !== all[j][k]).length; assert.ok(n >= 3, `${sex} ${page}: ${i} ${j}`); } }
-  for (const p of PRESETS) assert.ok(people(sexOf(p), 0).some((q) => isPerson(p, q)));
+test("avatars: a job is a whole person, and all of them are different", () => {
+  const faces = new Set<string>(), suits = new Set<number>(); JOBS.forEach((j, i) => { for (const [k, v] of Object.entries(j.look)) assert.ok(Number.isInteger(v) && v >= 0 && v < choices(k as keyof typeof j.look), j.name + " " + k); const me = { ...PRESETS[1], height: 7, weight: 1 }, l = hire(me, i); assert.equal(jobOf(l), i); assert.deepEqual([l.height, l.weight], [7, 1]); assert.deepEqual(fromConfig(JSON.parse(JSON.stringify(toConfig(l)))), l); assert.equal(SUITS[l.suit].name, j.name); faces.add([l.skin, l.face, l.hair, l.hairColor, l.eyes, l.brows].join()); suits.add(l.suit); const c = clothe(l, 2); assert.deepEqual([c.suit, jobOf(c)], [0, -1]); });
+  assert.equal(faces.size, JOBS.length); assert.equal(suits.size, JOBS.length); assert.equal(SUITS.length, COSTUMES + JOBS.length - 1); for (const p of PRESETS) assert.equal(jobOf(p), -1);
 });

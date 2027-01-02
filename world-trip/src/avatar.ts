@@ -17,11 +17,11 @@ export const BROWS = [{ name: "Soft" }, { name: "Straight" }, { name: "Thick" },
 export const MOUTHS = [{ name: "Smile" }, { name: "Laugh" }, { name: "Calm" }, { name: "Surprised" }, { name: "Smirk" }, { name: "Tongue out" }];
 export const BEARDS = [{ name: "Nothing" }, { name: "Beard" }, { name: "Moustache" }];
 export const EYEWEAR = [{ name: "Nothing" }, { name: "Glasses" }, { name: "Square glasses" }, { name: "Sunglasses" }, { name: "Aviators" }, { name: "Round shades" }, { name: "Heart shades" }, { name: "Star shades" }, { name: "Pixel shades" }, { name: "3D glasses" }, { name: "Ski goggles" }, { name: "Eye patch" }];
-export const GEAR = [{ name: "Nothing" }, { name: "Scarf" }, { name: "Camera" }, { name: "Headphones" }, { name: "Expedition pack" }, { name: "Cape" }, { name: "Gold medal" }];
+export const GEAR = [{ name: "Nothing" }, { name: "Scarf" }, { name: "Camera" }, { name: "Headphones" }, { name: "Expedition pack" }, { name: "Cape" }, { name: "Gold medal" }, { name: "Stethoscope" }];
 export const OUTFITS = [{ name: "Dress" }, { name: "Dungarees" }, { name: "Poncho" }, { name: "Jacket" }, { name: "T-shirt" }, { name: "Hoodie" }];
 /** A costume is worn from head to foot: choosing a suit brings its own hood (dress, below). */
-export const SUITS = [{ name: "No costume" }, { name: "Plain suit" }, { name: "Bear" }, { name: "Rabbit" }, { name: "Frog" }, { name: "Dinosaur" }, { name: "Penguin" }, { name: "Astronaut" }, { name: "Cat" }, { name: "Panda" }, { name: "Tiger" }, { name: "Shark" }, { name: "Chick" }, { name: "Unicorn" }, { name: "Robot" }, { name: "Ninja" }, { name: "Skeleton" }, { name: "Pumpkin" }, { name: "Santa" }];
-export const HATS = [{ name: "Nothing" }, { name: "Party hat" }, { name: "Crown" }, { name: "Chef's hat" }, { name: "Top hat" }, { name: "Woolly hat" }, { name: "Flowers" }, { name: "Traffic cone" }, { name: "Bear hood" }, { name: "Rabbit hood" }, { name: "Frog hood" }, { name: "Dinosaur hood" }, { name: "Penguin hood" }, { name: "Space helmet" }, { name: "Cat hood" }, { name: "Panda hood" }, { name: "Tiger hood" }, { name: "Shark hood" }, { name: "Chick hood" }, { name: "Unicorn hood" }, { name: "Robot helmet" }, { name: "Ninja hood" }, { name: "Skeleton hood" }, { name: "Pumpkin hood" }, { name: "Santa hat" }];
+export const SUITS = [{ name: "No costume" }, { name: "Plain suit" }, { name: "Bear" }, { name: "Rabbit" }, { name: "Frog" }, { name: "Dinosaur" }, { name: "Penguin" }, { name: "Astronaut" }, { name: "Cat" }, { name: "Panda" }, { name: "Tiger" }, { name: "Shark" }, { name: "Chick" }, { name: "Unicorn" }, { name: "Robot" }, { name: "Ninja" }, { name: "Skeleton" }, { name: "Pumpkin" }, { name: "Santa" }, { name: "Doctor" }, { name: "Nurse" }, { name: "Chef" }, { name: "Police officer" }, { name: "Firefighter" }, { name: "Pilot" }, { name: "Builder" }, { name: "Farmer" }, { name: "Artist" }, { name: "Musician" }, { name: "Photographer" }, { name: "Detective" }, { name: "Scientist" }, { name: "Office worker" }, { name: "Football player" }, { name: "Flight attendant" }, { name: "Mechanic" }];
+export const HATS = [{ name: "Nothing" }, { name: "Party hat" }, { name: "Crown" }, { name: "Chef's hat" }, { name: "Top hat" }, { name: "Woolly hat" }, { name: "Flowers" }, { name: "Traffic cone" }, { name: "Bear hood" }, { name: "Rabbit hood" }, { name: "Frog hood" }, { name: "Dinosaur hood" }, { name: "Penguin hood" }, { name: "Space helmet" }, { name: "Cat hood" }, { name: "Panda hood" }, { name: "Tiger hood" }, { name: "Shark hood" }, { name: "Chick hood" }, { name: "Unicorn hood" }, { name: "Robot helmet" }, { name: "Ninja hood" }, { name: "Skeleton hood" }, { name: "Pumpkin hood" }, { name: "Santa hat" }, { name: "Surgical cap" }, { name: "Police cap" }, { name: "Fire helmet" }, { name: "Pilot cap" }, { name: "Hard hat" }, { name: "Straw hat" }, { name: "Beret" }, { name: "Felt hat" }, { name: "Pillbox hat" }, { name: "Work cap" }];
 /** Colors of hats, glasses and costumes. The first one means: as it was designed. */
 export const TINTS = ["", "#f6f2ea", "#2b2f38", "#8b8f98", "#d8443a", "#ef7f2e", "#f4c430", "#8fbf4a", "#3c8d57", "#35a79c", "#4aa3df", "#2f5fb3", "#7b4fc9", "#c65bb0", "#f2a0b5", "#8b6248", "#d9b98a"];
 /** Size and place of the features, in five steps around the middle */
@@ -44,27 +44,32 @@ const L = (seed: number, ...v: number[]): Look => ({ ...(Object.fromEntries(PART
 /** Rosa, Finn, Nia and Otto */
 export const PRESETS: Look[] = [L(11, 1, 0, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0), { ...L(23, 0, 2, 1, 0, 1, 4, 0, 1, 1, 0, 1, 1), eyewear: 1 }, L(37, 0, 0, 3, 0, 2, 0, 4, 0, 3, 0, 2, 2), L(53, 2, 1, 2, 1, 3, 6, 0, 0, 2, 0, 3, 3)];
 
-/* ---- people to choose from: each one is somebody else, with another skin, hair, face and eyes. They all look friendly or calm, so they never differ by the mood alone. ---- */
-export type Sex = "woman" | "man";
-/** What a person brings. Clothes, hat, glasses and build stay as they are. */
-export const HEAD_PARTS = ["skin", "face", "hair", "hairColor", "eyes", "eyeColor", "brows", "mouth", "beard", ...TUNES] as const;
-type Head = Record<(typeof HEAD_PARTS)[number], number>;
-export const CROWD = 12;
-/** Hair styles that come with a hat are left to the hair tab */
-const KIND = { woman: { hair: [6, 5, 2, 0, 8, 4], eyes: [0, 1, 4, 4], brows: [0, 3] }, man: { hair: [4, 1, 7, 0, 10], eyes: [0, 0, 3, 5, 1], brows: [1, 2] } };
-const headOf = (l: Look) => Object.fromEntries(HEAD_PARTS.map((k) => [k, l[k]])) as Head;
-/** Twelve people. The same page always shows the same ones; the first page begins with the travelers of the game. */
-export function people(sex: Sex, page: number): Head[] {
-  let n = (page * 7919 + (sex === "woman" ? 101 : 577)) % 2147483647; const r = () => (n = (n * 48271) % 2147483647) / 2147483647, K = KIND[sex]; for (let i = 0; i < 5; i++) r();
-  /** every value once before any comes again */ const deck = (all: number[]) => { let d: number[] = []; return () => { if (!d.length) { d = [...all]; for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } } return d.pop()!; }; };
-  const skin = deck(Array.from({ length: NATURAL }, (_, i) => i)), hair = deck(K.hair), color = deck([0, 1, 1, 2, 3, 4, 5, 0, 2, 7, 8, 9, 10, 11]), face = deck(FACES.map((_, i) => i)), eyes = deck(K.eyes), iris = deck([0, 0, 1, 1, 2, 3, 4]), brows = deck(K.brows), mouth = deck([0, 0, 0, 2]), beard = deck(sex === "man" ? [0, 0, 0, 1, 2] : [0]);
-  const all = page ? [] : PRESETS.filter((p) => sexOf(p) === sex).map(headOf), other = (a: Head, b: Head) => (["skin", "hair", "hairColor", "face"] as const).filter((k) => a[k] !== b[k]).length;
-  for (let go = 0; all.length < CROWD; go++) { const p = { skin: skin(), face: face(), hair: hair(), hairColor: color(), eyes: eyes(), eyeColor: iris(), brows: brows(), mouth: mouth(), beard: beard(), ...Object.fromEntries(TUNES.map((k) => [k, Math.floor(r() * STEPS)])) } as Head; if (go > 200 || all.every((q) => other(p, q) >= 3)) all.push(p); } return all;
-}
-export const become = (l: Look, head: Head): Look => ({ ...l, ...head });
-export const isPerson = (l: Look, head: Head) => HEAD_PARTS.every((k) => l[k] === head[k]);
-/** Which list to open with */
-export const sexOf = (l: Look): Sex => (!l.beard && (l.brows === 0 || l.brows === 3) ? "woman" : "man");
+/* ---- jobs: one choice is a whole person with a face, hair, uniform, hat and tools. Only the build stays. ---- */
+/** The costumes end here; the uniforms of the jobs come after them */
+export const COSTUMES = 19;
+const job = (name: string, suit: number, hat: number, wear: number, eyewear: number, [skin, face, hair, hairColor, eyes, eyeColor, brows, mouth, beard]: number[]) => ({ name, look: { suit, suitColor: 0, hat, hatColor: 0, wear, eyewear, eyewearColor: 0, skin, face, hair, hairColor, eyes, eyeColor, brows, mouth, beard, ...(Object.fromEntries(TUNES.map((k) => [k, MIDDLE])) as Record<(typeof TUNES)[number], number>) } });
+export const JOBS = [
+  job("Doctor", 19, 0, 7, 0, [1, 0, 2, 2, 4, 1, 3, 0, 0]),
+  job("Nurse", 20, 25, 0, 0, [3, 1, 4, 0, 0, 0, 1, 0, 0]),
+  job("Chef", 21, 3, 0, 0, [9, 1, 4, 1, 0, 1, 2, 0, 2]),
+  job("Police officer", 22, 26, 0, 0, [10, 5, 5, 0, 0, 0, 0, 0, 0]),
+  job("Firefighter", 23, 27, 0, 0, [6, 4, 4, 0, 5, 0, 2, 0, 1]),
+  job("Pilot", 24, 28, 0, 4, [8, 2, 2, 3, 0, 2, 0, 4, 0]),
+  job("Astronaut", 7, 13, 0, 0, [11, 0, 4, 1, 1, 1, 1, 0, 0]),
+  job("Builder", 25, 29, 0, 0, [0, 3, 5, 4, 1, 3, 0, 0, 0]),
+  job("Farmer", 26, 30, 0, 0, [2, 4, 4, 5, 0, 2, 2, 0, 1]),
+  job("Artist", 27, 31, 0, 0, [4, 1, 8, 1, 1, 0, 3, 0, 0]),
+  job("Musician", 28, 0, 3, 0, [7, 2, 7, 10, 5, 0, 1, 4, 0]),
+  job("Photographer", 29, 0, 2, 0, [9, 5, 2, 4, 1, 3, 0, 0, 0]),
+  job("Detective", 30, 32, 0, 0, [1, 2, 4, 2, 5, 4, 2, 4, 2]),
+  job("Scientist", 31, 0, 0, 1, [5, 1, 0, 7, 1, 0, 0, 0, 0]),
+  job("Office worker", 32, 0, 0, 2, [2, 0, 4, 0, 0, 0, 1, 2, 0]),
+  job("Football player", 33, 0, 0, 0, [10, 4, 10, 0, 5, 0, 2, 0, 0]),
+  job("Flight attendant", 34, 33, 0, 0, [3, 5, 8, 1, 4, 1, 3, 0, 0]),
+  job("Mechanic", 35, 34, 0, 0, [11, 0, 5, 0, 0, 1, 0, 0, 0]),
+];
+export const hire = (l: Look, i: number): Look => ({ ...l, ...JOBS[i].look });
+export const jobOf = (l: Look) => JOBS.findIndex((j) => j.look.suit === l.suit);
 
 /* ---- saved form. Grouped, with a version number, so later versions can still read it. ---- */
 export const SCHEMA = 3;
@@ -85,7 +90,7 @@ export const lookKey = (l: Look) => PARTS.map((k) => l[k]).join("-") + "/" + l.q
 /** The hats that belong to no costume */
 export const LOOSE = [1, 2, 3, 4, 5, 6, 7];
 /** The hood of a costume. The plain suit has none. */
-export const hoodOf = (suit: number) => (suit > 1 ? suit + 6 : 0);
+export const hoodOf = (suit: number) => (suit > 1 && suit < COSTUMES ? suit + 6 : 0);
 /** One choice for the whole body: a costume with its hood, in its own colors … */
 export const dress = (l: Look, suit: number): Look => ({ ...l, suit, suitColor: 0, hat: hoodOf(suit) || loose(l.hat), hatColor: hoodOf(suit) ? 0 : loose(l.hat) && l.hatColor });
 /** … or clothes. A hood goes with its costume, a hat of one's own stays. */
