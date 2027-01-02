@@ -98,7 +98,6 @@ function land(s: GameState, ev: GameEvent[]) {
     case "country": if (s.hot.includes(b.place!.key)) { if (canPay(p)) { s.phase = "photo"; return; } ev.push({ t: "poor", p: p.id, place: b.place!.key }); } break;
     case "airport": case "seaport": if (p.coins >= JUMP_COST) { s.phase = "port"; return; } break;
     case "job": { const j = pick(s, JOBS); ev.push({ t: "job", p: p.id, id: j.id, pay: j.pay }); coins(p, j.pay, "job", ev); break; }
-    case "train": gain(p, "train", ev); break;
     case "duel": if (s.players.length > 1) { s.phase = "duel"; s.mini = nextMini(s); ev.push({ t: "duelstart", p: p.id, id: s.mini }); return; } break;
     case "shop": { const V = [...VEHICLES]; s.goods = []; while (s.goods.length < GOODS) s.goods.push(V.splice(Math.floor(next(s) * V.length), 1)[0]); s.phase = "shop"; return; }
     case "surprise": surprise(s, pick(s, SURPRISES).id, ev); return;

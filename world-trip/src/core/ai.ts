@@ -11,7 +11,7 @@ function field(hot: string[], ports: boolean) {
   if (memo.size > 400) memo.clear(); memo.set(key, d); return d;
 }
 /** Small numbers decide between equal ways: the use of the space at the end */
-const TASTE = { start: 0.6, country: 0, plain: 0, airport: 0.1, seaport: 0.1, job: 0.8, surprise: 0.4, shop: 0.3, train: 0.7, duel: 0.4 } as const;
+const TASTE = { start: 0.6, country: 0, plain: 0, airport: 0.1, seaport: 0.1, job: 0.8, surprise: 0.4, shop: 0.3, duel: 0.4 } as const;
 /** How far it still is after a walk of exactly n steps. Standing beside a hot spot is worth more than having run past it. */
 function best(D: number[], pos: number, from: number | null, n: number): number { if (!n) return D[pos] ? D[pos] + 1.2 - TASTE[BOARD[pos].kind] : 0; let v = Infinity; for (const to of NEXT[pos]) if (to !== from) v = Math.min(v, best(D, to, pos, n - 1)); return v; }
 const mean = (a: number, b: number, f: (n: number) => number) => { let t = 0; for (let n = a; n <= b; n++) t += f(n); return t / (b - a + 1); };

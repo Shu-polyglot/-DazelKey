@@ -1,7 +1,7 @@
 import type { SurpriseId } from "./surprise.ts";
 /* Game types. core/ knows nothing about the screen or the network, so it can run on a server unchanged. */
 /** plain: an ordinary space, nothing happens there. start, country, airport and seaport are named places, where roads meet. The rest are the spaces along the roads. */
-export type SpaceKind = "start" | "country" | "airport" | "seaport" | "job" | "surprise" | "shop" | "train" | "duel" | "plain";
+export type SpaceKind = "start" | "country" | "airport" | "seaport" | "job" | "surprise" | "shop" | "duel" | "plain";
 /** Things that carry a traveler, as models on the map */
 export type Mode = "bus" | "train" | "ferry" | "balloon" | "plane" | "taxi" | "heli";
 

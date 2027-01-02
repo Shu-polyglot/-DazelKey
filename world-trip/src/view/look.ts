@@ -7,7 +7,7 @@ export const KIND: Record<SpaceKind, { label: string; color: string; dark: strin
   start: { label: "START", color: "#C8553A", dark: "#8f4f34", ink: "#ffffff", icon: "start" }, country: { label: "COUNTRY", color: "#DACDA6", dark: "#8d8262", ink: "#6b6046", icon: "camera" },
   airport: { label: "AIRPORT", color: "#C8372D", dark: "#9c1f1f", ink: "#ffffff", icon: "plane" }, seaport: { label: "SEAPORT", color: "#1E8890", dark: "#14545b", ink: "#ffffff", icon: "ferry" },
   job: { label: "ODD JOB", color: "#B9713A", dark: "#5d3f2c", ink: "#ffffff", icon: "coin" }, surprise: { label: "SURPRISE", color: "#7257A6", dark: "#5f34c4", ink: "#ffffff", icon: "chance" }, shop: { label: "SHOP", color: "#548C43", dark: "#3c613a", ink: "#ffffff", icon: "market" },
-  train: { label: "TRAIN", color: "#1D3F47", dark: "#12191a", ink: "#ffffff", icon: "train" }, duel: { label: "1 VS ALL", color: "#A8324F", dark: "#79271f", ink: "#ffffff", icon: "ranks" },
+  duel: { label: "1 VS ALL", color: "#A8324F", dark: "#79271f", ink: "#ffffff", icon: "ranks" },
   plain: { label: "ORDINARY", color: "#DACDA6", dark: "#8d8262", ink: "#6b6046", icon: "walk" },
 };
 export const MODE: Record<Mode, { color: string; dark: string }> = { bus: { color: "#FFB52E", dark: "#8f5f1c" }, train: { color: "#355F8C", dark: "#1D3A5A" }, ferry: { color: "#2d8791", dark: "#206e77" }, balloon: { color: "#e25346", dark: "#6c3d39" }, plane: { color: "#E8453C", dark: "#73302a" }, taxi: { color: "#FFC22E", dark: "#7a4f18" }, heli: { color: "#4e8a49", dark: "#3c613a" } };
