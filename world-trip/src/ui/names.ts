@@ -1,6 +1,6 @@
 import { BOARD, place } from "../core/board.ts";
 import type { PlayerSetup } from "../core/types.ts";
-import { character, PRESETS, SPARES } from "../characters.ts";
+import { character, plain, PRESETS, SPARES } from "../characters.ts";
 import { t } from "../i18n.ts";
 import { profile } from "../store.ts";
 
@@ -12,6 +12,6 @@ export const nameOf = (p: PlayerSetup) => p.name || (p.you ? t("You") : t(charac
 export const worn = (seat: number) => profile(seat).look;
 export const lookOf = (p: Who) => (p.kind === "human" ? worn(p.id) : cpuLook(p.id, p.chara));
 /** The computer on a seat: its own character, unless somebody before it wears the same */
-export const cpuLook = (seat: number, chara: number) => (Array.from({ length: seat }, (_, i) => worn(i)).includes(PRESETS[chara]) ? SPARES[chara] : undefined);
+export const cpuLook = (seat: number, chara: number) => (Array.from({ length: seat }, (_, i) => plain(worn(i) ?? "")).includes(PRESETS[chara]) ? SPARES[chara] : undefined);
 export const turnOf = (p: PlayerSetup) => (isYou(p) ? t("Your turn") : t("{n}'s turn", { n: nameOf(p) }));
 export const placeName = (k: string | number) => t(typeof k === "number" ? BOARD[k].place!.name : place(k).name);

@@ -1,17 +1,17 @@
 import * as THREE from "three";
-import { applause, setMusic, sfx, sting, type Word } from "./audio.ts";
+import { applause, chime, setMusic, sfx, sting, type Word } from "./audio.ts";
 import { BOARD, leadsTo, NEXT, placeId, walk } from "./core/board.ts";
 import { duelOf, exits, giftOf, EXTRA, JUMP_COST, MINI_PAY, PHOTO_COST, reachable, ROUNDS, standing } from "./core/game.ts";
 import { jobOf } from "./core/jobs.ts";
 import { miniOf } from "./core/mini.ts";
 import { surpriseOf } from "./core/surprise.ts";
 import type { Action, GameEvent, GameState, Result } from "./core/types.ts";
-import { isVehicle, VEHICLE } from "./core/vehicles.ts";
+import { isGold, isVehicle, VEHICLE } from "./core/vehicles.ts";
 import { photoOf, SOUVENIRS, THEMES } from "./core/world.ts";
 import type { Session } from "./session/session.ts";
 import type { Look } from "./characters.ts";
 import { PACE, resultTime, stepTime } from "./pace.ts";
-import { cardName, cardPic } from "./ui/cards.ts";
+import { cardName, cardPic, rare } from "./ui/cards.ts";
 import { curtain, type Scene } from "./ui/curtain.ts";
 import { h, ic, icon } from "./ui/dom.ts";
 import { prop } from "./ui/prop.ts";
@@ -145,7 +145,7 @@ export class Director {
         const g = miniOf(e.id), was = this.shown.map((x) => x.coins), order = [e.p, ...s.players.map((p) => p.id).filter((i) => i !== e.p)]; this.shown.forEach((x, i) => (x.coins += e.pay[i])); (e.won ? sfx.goal : sfx.plus)();
         await this.page({ id: "duelresult", mood: "gold", over: "ONE AGAINST ALL", art: this.steps(s, s.players.map((p) => ((p.id === e.p) === e.won ? 1 : 2))), title: e.won ? t("{n} wins!", { n: me }) : s.players.length === 2 ? t("{n} wins!", { n: nameOf(s.players[1 - e.p]) }) : t("The others win!"), sub: s.players.length === 2 ? undefined : t("{n} beat {k} of {r}. {need} needed.", { n: me, k: e.beaten, r: s.players.length - 1, need: e.need }), parts: order.map((i) => h("div", { class: "line pod", role: "img", "aria-label": `${nameOf(s.players[i])}: ${scoreText(g, e.scores[i])}, +${e.pay[i]} (${was[i]} → ${this.shown[i].coins})`, style: `--c:${CHARA[s.players[i].chara].color}`, "data-seat": i }, hud.facePic(i), h("span", {}, scoreText(g, e.scores[i])), h("strong", {}, ic("coin"), "+" + e.pay[i]))), sec: 0, next: t("Next"), mid: () => { applause(); s.players.forEach((_, i) => hud.refresh(i)); tokens.settle(); } }, this.session.seats[0]); this.mark(); break; }
       case "card": {
-        v.hand.splice(e.i, 1); const c = e.card, V = isVehicle(c) ? VEHICLE[c] : null; (V ? sfx.card : sfx.flip)(); board.ends([]); board.unmark(); hud.busy(pl, e.to ? t("Off to {n}", { n: placeName(e.to) }) : t("Moves {n}", { n: num(e.n, "step") })); hud.played(c); await st.wait(PACE.card); hud.played(null);
+        v.hand.splice(e.i, 1); const c = e.card, V = isVehicle(c) ? VEHICLE[c] : null; (V ? sfx.card : sfx.flip)(); board.ends([]); board.unmark(); hud.busy(pl, e.to ? t("Off to {n}", { n: placeName(e.to) }) : t("Moves {n}", { n: num(e.n, "step") })); hud.played(c); if (isGold(c)) { chime("gold"); this.flash(); this.burst(SPOT[v.pos], 50); } await st.wait(isGold(c) ? PACE.card * 1.9 : PACE.card); hud.played(null);
         if (V?.lot) await this.page({ id: "wind", mood: "event", over: "HOW FAR?", art: cardPic(c, "big"), title: num(e.n, "step"), sub: `${me}: ${t(V.name)}`, sec: PACE.wind }); this.walk = e.n; this.hops = 0; if (V && !e.to) { this.riding = true; await tokens.mount(e.p, V.mode); } if (!e.to) hud.steps(e.n); this.stand(e.p, SHOT.walk); break; }
       case "fork": { this.stand(e.p, SHOT.fork, this.next(v.pos)); hud.steps(e.left); await st.wait(0.5); break; }
       case "step": { v.pos = e.to; board.unmark(); board.ends([]); const far = (() => { let p = e.from, q = e.to; for (let i = 0; i < 2 && !BOARD[q].place; i++) { const n = NEXT[q].find((x) => x !== p)!; p = q; q = n; } return SPOT[q]; })(); this.stand(e.p, SHOT.walk, far); this.hops++; await tokens.hop(e.p, e.from, e.to, this.hops - 1, (k) => board.bump(e.to, k), stepTime(this.walk)); board.bump(e.to, 0); hud.steps(e.left); hud.where(e.to); break; }
@@ -155,7 +155,9 @@ export class Director {
         await this.flush(); v.photos.push(e.photo); if (e.free && !e.bonus) v.ticket = false; if (!e.bonus) { this.closeUp(e.p, v.pos); await st.wait(0.7); await tokens.strike(e.p, photoOf(e.photo).theme); this.flash(); sfx.photo(); applause(); this.burst(SPOT[v.pos], 40); await st.wait(0.9); tokens.free(); }
         await this.page({ id: "photo", mood: "gold", over: e.bonus ? "BONUS PHOTO" : "SOUVENIR PHOTO", art: hud.photoPic(e.p, e.photo), title: e.bonus ? t("Bonus photo!") : t("Photo!"), sub: e.bonus ? t("A photo in overtime counts twice.") : `${t("{n} got the photo!", { n: me })} ${placeName(e.place)} · ${souvenirName(e.photo)}`, parts: [pict(t("Photos: {n}", { n: v.photos.length }), "#camera", `×${v.photos.length}`, e.free && !e.bonus ? chip("coin", "0", "go") : null), this.sums(e.p)], sec: mine ? 0 : PACE.reveal, mid: up }); this.mark(); this.feel(s.players.find((x) => x.kind === "cpu" && x.id !== e.p)?.id ?? -1, "clap", s); break; }
       case "poor": this.note(e.p, 4, t("Not enough coins"), { icon: "camera", text: t("A photo costs {n} coins. {a} has {b}.", { n: PHOTO_COST, a: me, b: v.coins }), say: ["@coin", `${v.coins}/${PHOTO_COST}`], tone: "bad" }); break;
-      case "gain": { v.hand.push(e.card); sfx.card(); this.note(e.p, 3, t("Vehicle card!"), { icon: "card", text: `${cardName(e.card)}. ${t(VEHICLE[e.card].note)}`, say: does(e.card), tone: "good" }, cardPic(e.card, "big")); break; }
+      case "gain": { v.hand.push(e.card);
+        if (isGold(e.card)) { await this.flush(); await this.page({ id: "golden", mood: "gold", art: h("div", { class: "golden" }, cardPic(e.card, "big"), rare(e.card)), title: t("Golden ticket!"), sub: `${t("{n} has a golden ticket!", { n: me })} ${t(VEHICLE[e.card].note)}`, parts: [does(e.card)], sec: mine ? 0 : PACE.reveal, mid: () => { applause(); this.burst(SPOT[v.pos], 60); } }); void tokens.cheer(e.p, 1.4); break; }
+        sfx.card(); this.note(e.p, 3, t("Vehicle card!"), { icon: "card", text: `${cardName(e.card)}. ${t(VEHICLE[e.card].note)}`, say: does(e.card), tone: "good" }, cardPic(e.card, "big")); break; }
       case "hand": { v.hand = [...e.hand]; this.note(e.p, 3, e.why === "three" ? t("New shoes") : t("A blister"), { icon: "card", text: t("All face-down cards of {n} are now {k}s.", { n: me, k: e.why === "three" ? 3 : 1 }), say: ["@card", ">", e.why === "three" ? 3 : 1], tone: e.why === "one" ? "bad" : "good" }, cardPic(e.why === "three" ? 3 : 1, "big")); break; }
       case "ticket": v.ticket = true; this.note(e.p, 3, t("Free photo"), { icon: "camera", text: t("The next souvenir photo costs nothing."), say: ["@coin", 0], tone: "good" }); break;
       case "surprise": { const x = surpriseOf(e.id); await this.page({ id: "surprise", voice: x.good ? "good" : "bad", mood: x.good ? "event" : "bad", over: "SURPRISE", glyph: "chance", title: t(x.title), sub: t(x.text, { n: giftOf(s.players.length) }), parts: [effect(x.id, t(x.text, { n: giftOf(s.players.length) }), giftOf(s.players.length))], sec: PACE.event }); void (x.good ? tokens.cheer(e.p, 0.9) : tokens.slump(e.p)); break; }

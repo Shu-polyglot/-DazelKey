@@ -4,7 +4,7 @@ import { CHARA } from "../view/travelers.ts";
 import { sfx, soundOn, toggle, unlock } from "../audio.ts";
 import { lang, t, type Lang } from "../i18n.ts";
 import { profile, saved, trip } from "../store.ts";
-import { character, PRESETS, type Look } from "../characters.ts";
+import { character, plain, PRESETS, type Look } from "../characters.ts";
 import type { Booth } from "../view/booth.ts";
 import { characterSheet, type Shoot } from "./character.ts";
 import { h, ic } from "./dom.ts";
@@ -26,7 +26,7 @@ export function titleScreen(root: HTMLElement, desk: Desk) {
   const group = <T,>(name: string, opts: [T, (Node | string)[], string?, boolean?][], get: () => T, set: (v: T) => void, cls = "") => { const g = h("div", { class: "opts " + cls, role: "group", "aria-label": name }), all = opts.map(([v, kids, c, off]) => { const b = h("button", { type: "button", style: c ? `--c:${c}` : undefined, disabled: off, onclick: () => { unlock(); sfx.tap(); set(v); draw(); } }, ...kids); return [v, b] as const; }), draw = () => all.forEach(([v, b]) => b.setAttribute("aria-pressed", String(get() === v))); g.append(...all.map(([, b]) => b)); draw(); return g; };
   const whole = (l: Look | undefined, c: number) => { const k = l ?? PRESETS[c]; let v = bodies.get(k); if (!v) bodies.set(k, (v = desk.shoot(l ?? PRESETS[c], "body", 0.12, 300))); return v; };
   /** People without a name of their own go by their character; two of the same are told apart by their number */
-  const called = (i: number, c: number) => { const own = profile(i).name.trim(); if (own || pick.people === 1) return own; const all = order().slice(0, pick.people).map((x, j) => worn(j) ?? PRESETS[x]), me = worn(i) ?? PRESETS[c]; return all.filter((x) => x === me).length > 1 ? `P${i + 1}` : t(character(me).name); };
+  const called = (i: number, c: number) => { const own = profile(i).name.trim(); if (own || pick.people === 1) return own; const all = order().slice(0, pick.people).map((x, j) => worn(j) ?? PRESETS[x]), me = worn(i) ?? PRESETS[c]; return all.filter((x) => plain(x) === plain(me)).length > 1 ? `P${i + 1}` : t(character(me).name); };
   const start = () => { desk.start(order().map((c, i) => ({ chara: c, kind: i < pick.people ? "human" : "cpu", name: i < pick.people ? called(i, c) : "", you: i === 0 && pick.people === 1 ? true : undefined }))); };
   const go = () => { unlock(); if (saved.seen("tutorial")) start(); else tutorial(root, start); };
   // the four travelers stand side by side in front of the globe: a tap makes one of them the first player. Under each one: who plays it (P1, P2 … or the robot) and the pen for face and name.

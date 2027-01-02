@@ -3,7 +3,7 @@ import { JOBS } from "./jobs.ts";
 import { cpuScore, miniOf, order as miniOrder } from "./mini.ts";
 import { SURPRISES, type SurpriseId } from "./surprise.ts";
 import type { Action, Card, GameEvent, GameState, Num, Player, PlayerSetup, Result, Source, Vehicle } from "./types.ts";
-import { isVehicle, VEHICLE, VEHICLES } from "./vehicles.ts";
+import { COMMON, GOLD_GIFT, GOLD_SHOP, isVehicle, VEHICLE } from "./vehicles.ts";
 import { COUNTRIES, photoId, THEMES } from "./world.ts";
 
 /* The rules. A round: a mini-game gives coins and the order of play, then everybody plays one card and does what the space at the end says, nothing more.
@@ -77,6 +77,8 @@ function finish(s: GameState, early: boolean, ev: GameEvent[]) { s.phase = "over
 
 /* ---- small steps ---- */
 function coins(p: Player, n: number, src: Source, ev: GameEvent[]) { const d = Math.max(-p.coins, n); if (!d) return 0; p.coins += d; p.ledger[src] += d; ev.push({ t: "coins", p: p.id, delta: d, src }); return d; }
+/** A vehicle card as a gift */
+const lucky = (s: GameState): Vehicle => (next(s) < GOLD_GIFT ? "coach" : pick(s, COMMON));
 function gain(p: Player, card: Vehicle, ev: GameEvent[]) { p.hand.push(card); ev.push({ t: "gain", p: p.id, card }); }
 const change = (p: Player, to: Card, why: "three" | "one", ev: GameEvent[]) => { p.hand = p.hand.map((c) => (typeof c === "number" ? to : c)); ev.push({ t: "hand", p: p.id, hand: [...p.hand], why }); };
 
@@ -94,12 +96,12 @@ function step(s: GameState, to: number, ev: GameEvent[]) { const p = s.players[s
 function land(s: GameState, ev: GameEvent[]) {
   const p = s.players[s.turn], b = BOARD[p.pos], quiet = s.walk?.quiet ?? false; s.walk = null; p.from = null; ev.push({ t: "land", p: p.id, at: p.pos, kind: b.kind, quiet }); if (quiet) { endTurn(s, ev); return; }
   switch (b.kind) {
-    case "start": gain(p, pick(s, VEHICLES), ev); break;
+    case "start": gain(p, lucky(s), ev); break;
     case "country": if (s.hot.includes(b.place!.key)) { if (canPay(p)) { s.phase = "photo"; return; } ev.push({ t: "poor", p: p.id, place: b.place!.key }); } break;
     case "airport": case "seaport": if (p.coins >= JUMP_COST) { s.phase = "port"; return; } break;
     case "job": { const j = pick(s, JOBS); ev.push({ t: "job", p: p.id, id: j.id, pay: j.pay }); coins(p, j.pay, "job", ev); break; }
     case "duel": if (s.players.length > 1) { s.phase = "duel"; s.mini = nextMini(s); ev.push({ t: "duelstart", p: p.id, id: s.mini }); return; } break;
-    case "shop": { const V = [...VEHICLES]; s.goods = []; while (s.goods.length < GOODS) s.goods.push(V.splice(Math.floor(next(s) * V.length), 1)[0]); s.phase = "shop"; return; }
+    case "shop": { const V = [...COMMON]; s.goods = []; while (s.goods.length < GOODS) s.goods.push(V.splice(Math.floor(next(s) * V.length), 1)[0]); if (next(s) < GOLD_SHOP) s.goods[1] = "coach"; s.phase = "shop"; return; }
     case "surprise": surprise(s, pick(s, SURPRISES).id, ev); return;
   }
   endTurn(s, ev);
@@ -125,7 +127,7 @@ function surprise(s: GameState, id: SurpriseId, ev: GameEvent[]) {
     case "round": for (const q of others) { const n = -coins(p, -giftOf(s.players.length), "surprise", ev); coins(q, n, "surprise", ev); } break;
     case "rain": coins(p, -3, "surprise", ev); break;
     case "repair": coins(p, -5, "surprise", ev); break;
-    case "parcel": gain(p, pick(s, VEHICLES), ev); break;
+    case "parcel": gain(p, lucky(s), ev); break;
     case "ticket": p.ticket = true; ev.push({ t: "ticket", p: p.id }); break;
     case "swap": if (to) { ev.push({ t: "swap", p: p.id, to: to.id, a: p.pos, b: to.pos }); [p.pos, to.pos] = [to.pos, p.pos]; } break;
     case "wind": { const at = BOARD[p.pos].place?.key; ride(p, "plane", pick(s, AIRPORTS.filter((k) => k !== at)), ev); break; }

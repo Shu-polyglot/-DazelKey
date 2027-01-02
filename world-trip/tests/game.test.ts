@@ -138,3 +138,8 @@ test("a trip saved on the board of 117 spaces goes on at the same places", () =>
   const all = Array.from({ length: 117 }, (_, i) => fromOld(i)); all.forEach((id, i) => { assert.ok(id >= 0 && id < SIZE, String(i)); if (i < PLACES.length) assert.equal(id, i); else assert.ok(!BOARD[id].place); }); assert.equal(new Set(all).size, 117);
   const s = createGame(crew(1, 1), 3).state; delete s.size; s.players[0].pos = 60; s.players[1].pos = placeId("egypt"); const m = modern(s)!; assert.equal(m.size, SIZE); assert.deepEqual(m.players.map((p) => p.pos), [fromOld(60), placeId("egypt")]); assert.equal(s.players[0].pos, 60); assert.equal(modern(m), m);
 });
+test("golden ticket: ultra rare as a gift and in shops, and it leads to any hot spot", () => {
+  let shops = 0, gold = 0; for (let seed = 1; seed <= 250; seed++) { let s = createGame(setup(), seed).state; while (s.phase !== "over") { const was = s.phase; s = reduce(s, s.turn, chooseAction(s)).state; if (s.phase !== "shop" || was === "shop") continue; shops++; assert.equal(new Set(s.goods).size, 3); if (s.goods.includes("coach")) gold++; } }
+  assert.ok(shops > 500); assert.ok(gold / shops > 0.04 && gold / shops < 0.12, `${gold} of ${shops}`);
+  const s = ready(4), p = s.players[s.turn]; p.hand = ["coach", 1, 1, 1, 1]; for (const k of targets(s, "coach")) { const r = reduce(s, p.id, { type: "card", i: 0, to: k }); assert.equal(r.state.players[p.id].pos, placeId(k)); assert.equal(s.hot.includes(k), true); }
+});

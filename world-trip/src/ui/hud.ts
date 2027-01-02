@@ -2,7 +2,7 @@ import { AIRPORTS, BOARD, leadsTo, linksAt, NEXT, PATHS, placeId, SEAPORTS, walk
 import { canPhoto, EXTRA, exits, JUMP_COST, PHOTO_COST, ROUNDS, standing, targets } from "../core/game.ts";
 import { miniOf } from "../core/mini.ts";
 import type { Action, Card, GameState, Mode, Player } from "../core/types.ts";
-import { isVehicle, VEHICLE } from "../core/vehicles.ts";
+import { isGold, isVehicle, VEHICLE } from "../core/vehicles.ts";
 import { photoOf, SOUVENIRS, THEMES } from "../core/world.ts";
 import { num, t } from "../i18n.ts";
 import { L } from "../mini/engines.ts";
@@ -13,7 +13,7 @@ import { BRANCH, KIND, type Glyph } from "../view/look.ts";
 import { CHARA } from "../view/travelers.ts";
 import { sfx, soundOn, toggle } from "../audio.ts";
 import type { Look } from "../characters.ts";
-import { CARD_ICON, cardBack, cardFace, cardName, cardPic, cardStyle } from "./cards.ts";
+import { CARD_ICON, cardBack, cardFace, cardName, cardPic, cardStyle, rare } from "./cards.ts";
 import { h, ic, icon, type Child } from "./dom.ts";
 import { chip, help } from "./guide.ts";
 import { miniList, SHORT } from "./minigame.ts";
@@ -82,7 +82,7 @@ export class Hud {
   /** The spaces that are left on this walk, huge */
   steps(n: number | null) { this.count.replaceChildren(...(n ? [h("b", {}, String(n)), ic("walk")] : [])); this.count.classList.toggle("on", !!n); if (n) this.kick(this.count); }
   /** The card that is played: a face-down card turns over first */
-  played(c: Card | null) { const old = this.field.querySelector(".playedc"); if (old) { old.classList.add("gone"); setTimeout(() => old.remove(), 520); } if (c !== null) this.field.append(h("div", { class: "playedc" + (isVehicle(c) ? "" : " flip"), role: "status", "aria-label": cardName(c) }, h("div", { class: "turner" }, h("i", { class: "turnin" }, ...(isVehicle(c) ? [] : [cardBack("big")]), ...[-4, -2, 0, 2].map((z) => h("i", { class: "edge", style: `transform:translateZ(${z}px)` })), cardPic(c, "big"))))); }
+  played(c: Card | null) { const old = this.field.querySelector(".playedc"); if (old) { old.classList.add("gone"); setTimeout(() => old.remove(), 520); } if (c !== null) this.field.append(h("div", { class: "playedc" + (isVehicle(c) ? "" : " flip") + (isGold(c) ? " golden" : ""), role: "status", "aria-label": cardName(c) }, h("div", { class: "turner" }, h("i", { class: "turnin" }, ...(isVehicle(c) ? [] : [cardBack("big")]), ...[-4, -2, 0, 2].map((z) => h("i", { class: "edge", style: `transform:translateZ(${z}px)` })), cardPic(c, "big"))))); }
   /** Coins that come and go, huge, in the middle of the picture */
   pops(list: { p: number; d: number }[]) { this.field.querySelector(".pops")?.remove(); const one = list.length === 1; if (list.length) this.field.append(h("div", { class: "pops" + (one ? " one" : ""), role: "status" }, ...list.map(({ p, d }) => h("div", { class: "popc " + (d > 0 ? "up" : "down") }, this.img(p), h("strong", {}, (d > 0 ? "+" : "−") + Math.abs(d)), ic("coin"), one ? h("small", {}, `${this.shown[p].coins - d} → ${this.shown[p].coins}`) : null)))); }
   /** Only the picture of the world, for the flight at the start */
@@ -109,7 +109,7 @@ export class Hud {
         else { a = { type: "card", i: sel }; label = V.steps ? t("Move {n}", { n: V.steps[0] }) : t("Set off"); face = V.steps ? [ic("walk"), String(V.steps[0])] : [ic(CARD_ICON[c]), t("Go")]; this.wish.ends(V.steps ?? Array.from({ length: V.lot![1] - V.lot![0] + 1 }, (_, i) => V.lot![0] + i)); } }
       main.disabled = !a; main.setAttribute("aria-label", label); main.replaceChildren(...(face as Node[]));
     };
-    hand.append(...p.hand.map((c, i) => btn("card" + (isVehicle(c) ? " veh" : " back"), () => { if (sel === i && a) { main.click(); return; } if (sel !== i) { sel = i; sfx.lift(); draw(); } }, [h("i", { class: "k3", style: cardFace(isVehicle(c) ? c : null) })], { style: `--i:${i - (p.hand.length - 1) / 2};--n:${i}`, "aria-label": isVehicle(c) ? cardName(c) : t("Face-down card: 1, 2 or 3 steps"), "data-card": isVehicle(c) ? c : "back", "aria-pressed": "false" })));
+    hand.append(...p.hand.map((c, i) => btn("card" + (isVehicle(c) ? " veh" : " back"), () => { if (sel === i && a) { main.click(); return; } if (sel !== i) { sel = i; sfx.lift(); draw(); } }, [h("i", { class: "k3" + (isGold(c) ? " gold" : ""), style: cardFace(isVehicle(c) ? c : null) })], { style: `--i:${i - (p.hand.length - 1) / 2};--n:${i}`, "aria-label": isVehicle(c) ? cardName(c) : t("Face-down card: 1, 2 or 3 steps"), "data-card": isVehicle(c) ? c : "back", "aria-pressed": "false" })));
     this.set("move", this.bubble(t("Pick 1"), shoot ? null : t("Tap to see where it leads. Tap again to play it."), h("span", { class: "chip ink" }, ic("card"))), shoot ? btn("photo", () => { this.wish.ends(null); send({ type: "photo", yes: true }); }, [ic("camera"), h("b", {}, t("Shoot")), this.fee(p)], { "aria-label": `${t("Take the photo first")}. ${t("You still play a card after it.")}` }) : null, hand, sub, bar); draw();
   }
   private fee(p: Player) { return p.ticket ? chip("coin", "0", "go") : chip("coin", "−" + PHOTO_COST, "pay"); }
@@ -122,7 +122,7 @@ export class Hud {
       this.set("offer port", this.bubble(t("Ride?"), t("Jump to another port for {n} coins, or stay here.", { n: JUMP_COST }), chip("coin", "−" + JUMP_COST, "pay")), list, h("div", { class: "act" }, btn("second", () => send({ type: "jump", to: null }), [ic("cross"), t("Stay")], { "aria-label": t("Stay here") }), main)); draw(); this.wish.ride(L0[0].mode, L0.map((l) => l.to)); });
   }
   shop(s: GameState, send: Send) {
-    const p = s.players[s.turn]; this.wares("offer shop", t("Buy 1?"), t("Tap a card to see what it does."), s.goods.map((g) => { const V = VEHICLE[g], no = V.price > p.coins; return { pic: h("i", { class: "k3", style: cardFace(g) }), name: t(V.name), note: does(g), tag: chip("coin", String(V.price), no ? "bad" : "pay"), off: no, more: { "data-good": g } }; }), (i) => [ic("coin"), "−" + VEHICLE[s.goods[i]].price], (i) => send({ type: "buy", i }), chip("coin", String(p.coins), "gold"), btn("second", () => send({ type: "buy", i: null }), [ic("cross"), t("Skip")], { "aria-label": t("Buy nothing") }));
+    const p = s.players[s.turn]; this.wares("offer shop", t("Buy 1?"), t("Tap a card to see what it does."), s.goods.map((g) => { const V = VEHICLE[g], no = V.price > p.coins; return { pic: h("i", { class: "k3" + (isGold(g) ? " gold" : ""), style: cardFace(g) }), name: t(V.name), note: isGold(g) ? h("span", {}, rare(g), does(g)) : does(g), tag: chip("coin", String(V.price), no ? "bad" : "pay"), off: no, more: { "data-good": g } }; }), (i) => [ic("coin"), "−" + VEHICLE[s.goods[i]].price], (i) => send({ type: "buy", i }), chip("coin", String(p.coins), "gold"), btn("second", () => send({ type: "buy", i: null }), [ic("cross"), t("Skip")], { "aria-label": t("Buy nothing") }));
   }
   /** From round 8 on, last place picks the mini-game */
   pick(s: GameState, send: Send) {

@@ -1,11 +1,12 @@
 import * as THREE from "three";
+import { note } from "./dye.ts";
 import { Kit } from "./kit.ts";
 
 /* The soft shapes every character is made of */
 export type V3 = [number, number, number];
 /** Fewer points for the figures on the globe, all of them for portraits */
 export let FINE = 1; export const detail = (q: number) => { FINE = q; }; export const less = (n: number, min = 6) => Math.max(min, Math.round(n * FINE));
-export const mixc = (a: string, b: string, t: number) => "#" + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
+export const mixc = (a: string, b: string, t: number) => note("#" + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString(), a, b, t);
 export const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** A closed tube through rings [height, half width, half depth, forward]. Clothes are made of these, a little wider than the body, with a rolled edge. */
 export function loft(rings: number[][], open = false, seg = 24, square = 0) {

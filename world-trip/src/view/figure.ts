@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { CHARACTERS, character, PRESETS, type Look } from "../characters.ts";
+import { CHARACTERS, character, hueOf, PRESETS, type Look } from "../characters.ts";
+import { dyed } from "./dye.ts";
 import { Kit } from "./kit.ts";
 import { painted } from "./paint.ts";
 import { cord, egg, less, lock, loft, limb, mixc, pair, Skull, slab, smooth, type Shape, type V3 } from "./shapes.ts";
@@ -137,4 +138,4 @@ export class Doll {
   }
 }
 /** The figure of a seat: the character that was chosen, or the one the seat starts with */
-export function makeTraveler(seat: number, look: Look = PRESETS[seat]): THREE.Group { const c = character(look), d = new Doll(); CAST[c.id](d); return d.done(11 + CHARACTERS.indexOf(c) * 12 + seat); }
+export function makeTraveler(seat: number, look: Look = PRESETS[seat]): THREE.Group { const c = character(look), d = new Doll(); dyed(c.id, hueOf(look)?.hex, () => d.skin, () => CAST[c.id](d)); return d.done(11 + CHARACTERS.indexOf(c) * 12 + seat); }

@@ -6,7 +6,7 @@ import { VEHICLE, VEHICLES } from "../core/vehicles.ts";
 import { nth, num, t } from "../i18n.ts";
 import { saved } from "../store.ts";
 import { drawFace, KIND, type Glyph } from "../view/look.ts";
-import { cardBack, cardPic } from "./cards.ts";
+import { cardBack, cardPic, rare } from "./cards.ts";
 import { h, ic, icon, type Child } from "./dom.ts";
 import { does, medal, pict, type Tok } from "./pict.ts";
 import { prop } from "./prop.ts";
@@ -34,7 +34,7 @@ export function help(root: HTMLElement, tab: Tab = "Basics") {
   const pages: Record<Tab, () => Child[]> = {
     Basics: () => [h("ul", { class: "rules" }, ...RULES().map(([g, a, b, say]) => line(g, a, b, ...say))), pay(), h("p", { class: "row looks" }, pict(t("Drag to look around, pinch or scroll to zoom. Tap the small map to see the whole globe."), "#hand", "@swap", "#globe"), btn("second", () => { m.remove(); tutorial(root); }, [ic("play"), t("Tutorial")])), read(...RULES().map(([, a, b]) => [a, b] as [string, string]), [t("Mini-game prizes"), t("Ties get the same, and the next place is skipped.")])],
     Spaces: () => [h("ul", { class: "spaces" }, ...KINDS.map(row)), read(...KINDS.map((k) => [t(KIND[k].label), kindText(k)] as [string, string]))],
-    Cards: () => [h("ul", { class: "rules vehs" }, h("li", {}, cardBack(), h("span", {}, does(1)), chip("coin", "0", "go")), ...VEHICLES.map((v) => h("li", {}, cardPic(v), h("span", {}, does(v)), chip("coin", String(VEHICLE[v].price), "pay")))), h("p", { class: "note" }, pict(t("You pay in the shop. Playing the card is free. You start with the cards 1, 1, 2, 2 and 3."), "@start", ">", "@card", "1·1·2·2·3")), read([t("Cards"), t("Walking cards lie face down: 1, 2 or 3 spaces. You see the number when you play one. Vehicle cards lie face up.")], ...VEHICLES.map((v) => [t(VEHICLE[v].name), t(VEHICLE[v].note)] as [string, string]), [t("Shop"), t("You pay in the shop. Playing the card is free. You start with the cards 1, 1, 2, 2 and 3.")])],
+    Cards: () => [h("ul", { class: "rules vehs" }, h("li", {}, cardBack(), h("span", {}, does(1)), chip("coin", "0", "go")), ...VEHICLES.map((v) => h("li", {}, cardPic(v), h("span", {}, rare(v), does(v)), chip("coin", String(VEHICLE[v].price), "pay")))), h("p", { class: "note" }, pict(t("You pay in the shop. Playing the card is free. You start with the cards 1, 1, 2, 2 and 3."), "@start", ">", "@card", "1·1·2·2·3")), read([t("Cards"), t("Walking cards lie face down: 1, 2 or 3 spaces. You see the number when you play one. Vehicle cards lie face up.")], ...VEHICLES.map((v) => [t(VEHICLE[v].name), t(VEHICLE[v].note)] as [string, string]), [t("Shop"), t("You pay in the shop. Playing the card is free. You start with the cards 1, 1, 2, 2 and 3.")])],
   };
   const { m, redraw } = sheet(root, t("How to play"), "how", (b) => { b.append(h("div", { class: "tabs" }, ...(Object.keys(pages) as Tab[]).map((k) => btn("tab text", () => { tab = k; redraw(); }, [t(k)], { "aria-pressed": String(k === tab), style: "--m:#457176" }))), ...pages[tab]().filter((x): x is Node => !!x)); }); return m;
 }
