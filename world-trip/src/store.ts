@@ -2,7 +2,7 @@ import { readLook, type Look } from "./characters.ts";
 import { modern } from "./core/game.ts";
 import type { GameState } from "./core/types.ts";
 
-/* Everything that is kept on this device. Nothing is ever sent. If the browser refuses to save, it lives until the page is closed. */
+/* Everything that is kept on this device. Nothing is sent, except that somebody who plays together shows name and character to the others in the room. If the browser refuses to save, it lives until the page is closed. */
 const PRE = "hotspothunt.", mem = new Map<string, string>();
 function read<T>(k: string, or: T, ok: (x: unknown) => boolean): T { try { const s = mem.get(k) ?? localStorage.getItem(PRE + k), x: unknown = s === null ? undefined : JSON.parse(s); return ok(x) ? (x as T) : or; } catch { return or; } }
 /** false = kept in memory only */
@@ -18,7 +18,7 @@ export const saved = {
 export const minis = { auto: () => read("mini.auto", false, (x) => typeof x === "boolean"), setAuto: (on: boolean) => write("mini.auto", on), recent: () => read<string[]>("mini.recent", [], (x) => isList(x) && (x as unknown[]).every(isText)), played: (id: string) => write("mini.recent", [...minis.recent().filter((x) => x !== id), id].slice(-30)) };
 
 /** How the 3D games are played on this device */
-export const rig = { sense: () => read<number>("rig.sense", 1, (x) => x === 0.6 || x === 1 || x === 1.6), setSense: (x: number) => write("rig.sense", x), quality: () => read<"auto" | "high" | "low">("rig.quality", "auto", (x) => x === "auto" || x === "high" || x === "low"), setQuality: (x: "auto" | "high" | "low") => write("rig.quality", x) };
+export const rig = { sense: () => read<number>("rig.sense", 1, (x) => x === 0.6 || x === 1 || x === 1.6), setSense: (x: number) => write("rig.sense", x), quality: () => read<"auto" | "high" | "low">("rig.quality", "auto", (x) => x === "auto" || x === "high" || x === "low"), setQuality: (x: "auto" | "high" | "low") => write("rig.quality", x), /** empty places of a room are filled by the computer */ bots: () => read<boolean>("rig.bots", true, (x) => typeof x === "boolean"), setBots: (x: boolean) => write("rig.bots", x) };
 
 /** look is missing as long as nobody has chosen: then the seat plays with its own character */
 export interface Profile { name: string; look?: Look }

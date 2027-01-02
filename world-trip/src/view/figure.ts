@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CHARACTERS, character, hueOf, PRESETS, type Look } from "../characters.ts";
+import { CHARACTERS, character, hexOf, paintOf, PRESETS, type Look } from "../characters.ts";
 import { dyed } from "./dye.ts";
 import { Kit } from "./kit.ts";
 import { painted } from "./paint.ts";
@@ -28,7 +28,7 @@ export interface Eye { x?: number; y?: number; /** half width and height */ w?: 
 /** One character while it is being built. The recipes in cast.ts call these tools one after the other. */
 export class Doll {
   /** torso and what hangs on it; upper arms, forearms, thighs, shins (right, left); head, hair and hat, irises, closed lids */
-  b = new Kit(); u = [new Kit(), new Kit()]; f = [new Kit(), new Kit()]; a = [new Kit(), new Kit()]; s = [new Kit(), new Kit()]; k = new Kit(); h = new Kit(); ir = new Kit(); li = new Kit(); hind: { kit: Kit; x: number; y: number; z: number }[] = [];
+  b = new Kit(); u = [new Kit(), new Kit()]; f = [new Kit(), new Kit()]; a = [new Kit(), new Kit()]; s = [new Kit(), new Kit()]; k = Kit.top(); h = Kit.top(); ir = Kit.top(); li = Kit.top(); hind: { kit: Kit; x: number; y: number; z: number }[] = [];
   sk = new Skull({ w: 0.735, jaw: 0.1, cheek: 0.03, chin: 0.05, long: 1 }); skin = "#f3c9a5";
   /** size of the whole figure; of the head; where the head sits */
   size = 1; big = 1; lift = 0; rest = 0.28; swing = 0.62;
@@ -137,5 +137,7 @@ export class Doll {
     root.userData.size = this.size; root.userData.limbs = { inner, chest, arms, elbows, legs, knees, hind, head, eyes, lids, seed, rest: this.rest, swing: this.swing } satisfies Limbs; arms.forEach((a, i) => (a.rotation.z = (i ? 1 : -1) * this.rest)); elbows.forEach((e) => (e.rotation.x = -0.22)); return root;
   }
 }
+/** The skin a recipe gives to its head, asked once */
+const SKINS = new Map<string, string>(), skinOf = (id: string) => { let s = SKINS.get(id); if (!s) { const d = new Doll(); CAST[id](d); SKINS.set(id, (s = d.skin)); } return s; };
 /** The figure of a seat: the character that was chosen, or the one the seat starts with */
-export function makeTraveler(seat: number, look: Look = PRESETS[seat]): THREE.Group { const c = character(look), d = new Doll(); dyed(c.id, hueOf(look)?.hex, () => d.skin, () => CAST[c.id](d)); return d.done(11 + CHARACTERS.indexOf(c) * 12 + seat); }
+export function makeTraveler(seat: number, look: Look = PRESETS[seat]): THREE.Group { const c = character(look), d = new Doll(); const p = paintOf(look); dyed(c.id, { skin: hexOf(p.skin), outfit: hexOf(p.outfit), body: hexOf(p.body) }, () => skinOf(c.id), () => CAST[c.id](d)); return d.done(11 + CHARACTERS.indexOf(c) * 12 + seat); }

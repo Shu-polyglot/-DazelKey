@@ -10,7 +10,7 @@ A world-trip party board game on a globe, for 2 to 4 travelers on one device: on
 - Airports (Finland, US West Coast, Hong Kong) and seaports (Panama, New Zealand, South Africa): 5 coins for a jump
 - 176 spaces: ordinary (nothing happens; also every country that is no hot spot), shop, odd job, surprise, 1 against 3, airport, seaport, country, start
 - Most photos win, then most coins. If the lead is shared after round 10, up to 10 extra rounds follow; the first photo there ends the game and counts as two
-- Japanese and English, names, 192 characters in six groups (jobs and sports as men and women, 217 figures in all), photo album, automatic saving
+- Japanese and English, names, 192 characters (217 figures with men and women): humanoids with a skin color and an outfit color of their own, creatures with one body color and no clothes, photo album, automatic saving
 
 Live: https://hot-spot-hunt.vercel.app
 
@@ -25,7 +25,9 @@ Live: https://hot-spot-hunt.vercel.app
 - `src/ui` title, HUD, cards, help, tutorial, mini-game window, results; `src/poster.css` the final look
 - `src/platform` PLATFORM SURVIVAL: `rules.ts` all numbers, `sim.ts` the match without pictures (made to run on a server unchanged), `bots.ts` computer travelers, `island.ts`, `hero.ts`, `play.ts` the picture, camera and display
 - `src/ja.ts` Japanese; English text is the key, and `tests/i18n.test.ts` fails when one is missing
-- `src/store.ts` everything kept in localStorage; nothing is sent anywhere
+- `src/store.ts` everything kept in localStorage. Only an online room sends something: name, character and the moves of a match, to the server below; nothing is stored there
+- "Play together": rooms for 2-4 people on phones and computers, joined with a code of four letters or a link (`/?room=CODE`). `src/platform/room.ts` is the room, `wire.ts` the messages, `net.ts` the line of a device, `drive.ts` the prediction on the screen. `server/` puts the same room on Cloudflare (Worker `hot-spot-island`, one Durable Object for each room); the server alone decides about time, tiles, falls and places
+- Try it on your own computer: `npx wrangler dev -c server/wrangler.jsonc --port 8787`, then open the game with `?island=ws://localhost:8787`. After a change in `src/platform` or `src/characters.ts` the server has to be deployed again
 
 ```bash
 npm ci

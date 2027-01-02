@@ -44,7 +44,7 @@ export class Skull {
 export const LINE = (a: number) => (a < 0.55 ? 0.6 - a * 0.1 : a < 1.05 ? 0.545 - (a - 0.55) * 0.62 : a < 1.5 ? 0.235 - (a - 1.05) * 0.1 : a < 2 ? 0.19 - (a - 1.5) * 0.9 : -0.26 - (a - 2) * 0.3);
 
 /** Builds something on the left side (+x) and its mirror image on the right */
-export function pair(k: Kit, f: (q: Kit) => void) { const q = new Kit(); f(q); for (const g of q.parts) { k.parts.push(g, mirror(g)); } return k; }
+export function pair(k: Kit, f: (q: Kit) => void) { const q = new Kit(); q.head = k.head; f(q); for (const g of q.parts) { k.parts.push(g, mirror(g)); } return k; }
 export function mirror(g: THREE.BufferGeometry) { const m = g.clone(); for (const n of ["position", "normal"]) { const a = m.attributes[n]; for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i)); } for (const a of Object.values(m.attributes)) { const v = a.array, n = a.itemSize; for (let i = 0; i < a.count; i += 3) for (let j = 0; j < n; j++) { const p = (i + 1) * n + j, q = (i + 2) * n + j, t = v[p]; v[p] = v[q]; v[q] = t; } } return m; }
 const vec = (P: V3[]) => P.map((p) => new THREE.Vector3(...p));
 /** A round cord through points; r may change from r0 to r1 */
