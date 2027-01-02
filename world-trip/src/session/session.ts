@@ -1,5 +1,5 @@
 import type { Action, GameState, Result } from "../core/types.ts";
-import type { Drive } from "../platform/drive.ts";
+import type { AnyDrive } from "../mini/index.ts";
 
 /* The only way between the screen and the game. The screen does not know who calculates, and where:
    LocalSession = this device, with its computer travelers. RemoteSession = the room on the server; every person has a screen of their own. */
@@ -18,7 +18,7 @@ export interface Session {
 }
 export interface Together {
   /** The next mini-game match, or null if this one is over already */
-  match(): Promise<{ drive: Drive; me: number } | null>;
+  match(): Promise<{ drive: AnyDrive; me: number } | null>;
   react(e: string): void;
   /** too far behind: show the trip as it is now */
   resync(): void;

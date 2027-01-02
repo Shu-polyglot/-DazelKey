@@ -7,9 +7,12 @@ import "./poster.css";
 import "./craft.css";
 import "./cut.css";
 import "./platform.css";
+import "./potato.css";
 import { fetchSounds, audioLog, level, setMusic } from "./audio.ts";
 import { runMini, setArena } from "./ui/minigame.ts";
-import { poster } from "./platform/poster.ts";
+import { poster as platformPoster } from "./platform/poster.ts";
+import { poster as potatoPoster } from "./potato/poster.ts";
+import { MINIS } from "./core/mini.ts";
 import { chooseAction } from "./core/ai.ts";
 import { placeId, START } from "./core/board.ts";
 import { PLACES } from "./core/world.ts";
@@ -64,7 +67,7 @@ async function boot() {
   const board = new BoardView(stage), tokens = new Tokens(stage), store = new Map<string, string>(), once = (k: string, f: () => string) => { let v = store.get(k); if (!v) store.set(k, (v = fine(f))); return v; }; await done(); // 6: the towns
   const faces: string[] = []; CHARA.forEach((_, i) => { const make = () => once("chara" + i, () => { return figure(PRESETS[i], "head", 0.3, 224); }); Object.defineProperty(faces, i, { get: make, enumerable: true }); later.push(() => { make(); }); }); // the title shows whole figures, so the heads can wait
   const portrait = (l: Look) => once("face" + l, () => figure(l, "head", 0.3, 224)), figure = (l: Look, part: "head" | "body", turn: number, N: number) => { const g = makeTraveler(0, l); g.rotation.y = turn; const z = sizeOf(g), H = Math.max(0.6, z.head - z.low + 0.04, Math.min(1.1, z.half * 1.9)), B = Math.max(1.2, z.top + 0.13, z.wide * 2 + 0.1); return part === "head" ? shoot([g], { w: N, y: z.low + H / 2, size: H, tip: 0.08, lens: 20 }) : shoot([g], { w: N, y: B / 2 - 0.07, size: B, tip: 0.08, lens: 20 }); };
-  setArena(stage, (id) => once("poster" + id, () => poster(stage, CHARA.map((c, i) => ({ chara: i, color: c.color }))))); later.push(() => { once("posterplatform_survival", () => poster(stage, CHARA.map((c, i) => ({ chara: i, color: c.color })))); });
+  const poster = (id: string) => once("poster" + id, () => (id === "hot_potato" ? potatoPoster : platformPoster)(stage, CHARA.map((c, i) => ({ chara: i, color: c.color })))); setArena(stage, poster); for (const g of MINIS) later.push(() => { poster(g.id); });
   await done(); dropAvatars(); // 7: the travelers
   const view: View = { stage, board, tokens, show: (who) => openShow(stage, fine(() => who.map((w) => ({ ...w, body: makeTraveler(w.chara, w.look), color: CHARA[w.chara].color, place: nth(w.rank) })))), pic: { faces, sight: (k) => once(k, () => { const g = landmark(PLACES.find((p) => p.key === k)!.toy); g.rotation.y = 0.4; return shoot([g], { w: 256, y: 0.7, size: 2.15, tip: 0.3, lens: 20 }); }), goods: (id) => once("goods" + id, () => souvenir(null, id)), portrait, podium: (who, ranks) => fine(() => podium(who.map((w) => makeTraveler(w.chara, w.look)), ranks, who.map((w) => CHARA[w.chara].color))), snap: (c, k, l) => { const id = c + k + (l ?? ""), old = album.get(id); if (old) return old; if (!hasPlate(k)) return souvenir(c, k, l); return once(id, () => { const p = souvenir(c, k, l); album.keep(id, p); return p; }); } } };
   const invitation = [invited()]; let d0 = false, now: Director | null = null; const title = () => { now?.stop(); now = null; setMusic("title"); board.signsOn = false; const wide = innerWidth > innerHeight; stage.sunny = true; if (!d0) { d0 = true; SUNNY.value = 1; } stage.inset(0, innerHeight * (wide ? 0.13 : 0.17), 0, wide ? innerHeight * 0.24 : innerHeight * 0.4); stage.cruise({ view: wide ? 15.4 : 14.6, pitch: 1.2, sink: 1 }); stage.renderer.domElement.setAttribute("aria-label", t("3D globe. Drag to look around, pinch or scroll to zoom.")); titleScreen(ui, { stage, room: invitation.splice(0)[0] ?? "", faces, portrait, shoot: figure, booth: openBooth, dress: (who, looks) => tokens.setup(who, who.map(() => START), looks), start: play, sail, title, resume: () => { const s = trip.load(); if (s) play(s); }, setLang }); }, setLang = (l: Lang) => { useLang(l); saved.setLang(l); wear(); board.relabel(); title(); }, play = (p: PlayerSetup[] | GameState, seed?: number): Director => { rest(); stage.sunny = false; const again = Array.isArray(p) ? p : p.players.map(({ name, chara, kind, you }) => ({ name, chara, kind, you })), d = new Director(ui, view, new LocalSession(p, minis.recent(), seed), title, () => { play(again); }); if (debug) (window as any).G.director = d; return d; },

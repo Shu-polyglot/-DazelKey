@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { applause, chime, setMusic, sfx, sting, type Word } from "./audio.ts";
 import { BOARD, leadsTo, NEXT, placeId, walk } from "./core/board.ts";
-import { duelOf, exits, giftOf, EXTRA, JUMP_COST, MINI_PAY, PHOTO_COST, reachable, ROUNDS, standing } from "./core/game.ts";
+import { duelOf, giftOf, EXTRA, JUMP_COST, MINI_PAY, PHOTO_COST, reachable, ROUNDS, standing } from "./core/game.ts";
 import { jobOf } from "./core/jobs.ts";
 import { miniOf } from "./core/mini.ts";
 import { surpriseOf } from "./core/surprise.ts";
@@ -9,7 +9,7 @@ import type { Action, GameEvent, GameState, Result } from "./core/types.ts";
 import { isGold, isVehicle, VEHICLE } from "./core/vehicles.ts";
 import { photoOf, SOUVENIRS, THEMES } from "./core/world.ts";
 import type { Session, Together } from "./session/session.ts";
-import { show } from "./platform/play.ts";
+import { live } from "./mini/index.ts";
 import type { Look } from "./characters.ts";
 import { PACE, resultTime, stepTime } from "./pace.ts";
 import { cardName, cardPic, rare } from "./ui/cards.ts";
@@ -42,7 +42,7 @@ type Tone = "good" | "bad" | "gold" | "note" | "";
 interface Line { icon: Glyph; text: string; tone: Tone; say: Tok[] | HTMLElement }
 /** Replays what the session reports, one event at a time, moves the camera, then waits for the next choice. Every change of scene is a page of the curtain. */
 export class Director {
-  private q: Result[] = []; private busy = false; private hud: Hud; private shown: Shown[]; private hops = 0; private fast = false; private skip = false; private v: View; private session: Session; private exit: () => void; private again: () => void; over = false; private cur = 0; private off: () => void; private root: HTMLElement; private walk = 1; private riding = false; private picked = ""; private now: GameState; private net: Together | undefined; private asked = 0; private clear: (() => void) | null = null;
+  private q: Result[] = []; private busy = false; private hud: Hud; private shown: Shown[]; private hops = 0; private fast = false; private skip = false; private v: View; private session: Session; private exit: () => void; private again: () => void; over = false; private cur = 0; private root: HTMLElement; private walk = 1; private riding = false; private picked = ""; private now: GameState; private net: Together | undefined; private asked = 0; private clear: (() => void) | null = null;
   constructor(root: HTMLElement, v: View, session: Session, exit: () => void, again: () => void) {
     this.root = root; this.v = v; this.session = session; this.exit = exit; this.again = again; const s = session.state, { stage, tokens, board } = v; this.now = s; this.net = session.net; stage.speed = 1; curtain.speed = () => stage.speed;
     this.hud = new Hud(root, v.pic, {
@@ -53,7 +53,7 @@ export class Director {
       look: (k) => { if (k === null) this.stand(this.state.turn, SHOT.turn); else stage.map(true, typeof k === "number" ? tokens.list[k].position : SPOT[placeId(k)]); },
     });
     this.shown = s.players.map((p) => ({ coins: p.coins, photos: [...p.photos], hand: [...p.hand], ticket: p.ticket, wins: p.wins, pos: p.pos })); this.mark(); this.hud.onLayout = (l, t, r, b) => stage.inset(l, t, r, b);
-    tokens.setup(s.players.map((p) => p.chara), s.players.map((p) => p.pos), s.players.map(lookOf)); board.signsOn = true; board.avoid = () => this.hud.zones(); this.hud.mount(s, this.shown, session.seats); this.off = stage.every(() => { this.hud.ringArrows((id) => stage.screen(SPOT[id]), this.state.players[this.state.turn].pos); });
+    tokens.setup(s.players.map((p) => p.chara), s.players.map((p) => p.pos), s.players.map(lookOf)); board.signsOn = true; board.avoid = () => this.hud.zones(); this.hud.mount(s, this.shown, session.seats);
     session.onResult = (r) => { if (!this.net) { if (r.state.phase === "over") trip.clear(); else trip.save(r.state); } this.q.push(r); this.pace(); this.behind(); void this.drain(); }; if (this.net) { const on = this.net.on; on.react = (p, e) => this.hud.react(p, e); on.away = (L) => this.hud.away(L); on.weak = (x) => this.hud.weak(x); document.addEventListener("visibilitychange", this.behind); } void this.opening(s);
   }
   /** what the screen has reached; over the net the game may be a few moves ahead */
@@ -64,7 +64,7 @@ export class Director {
   stop() { if (!this.over) this.shut(); }
   private leave() { this.shut(); this.net?.leave(); this.exit(); }
   private close: (() => void) | null = null;
-  private shut() { this.over = true; this.clear?.(); this.clear = null; document.removeEventListener("visibilitychange", this.behind); if (this.net) this.net.on = {}; this.close?.(); this.close = null; this.root.classList.remove("showtime"); curtain.clear(); this.off(); this.hud.free(); const { stage, board } = this.v; stage.map(false); board.links(false); stage.speed = 1; board.unmark(); board.ends([]); board.hot([]); }
+  private shut() { this.over = true; this.clear?.(); this.clear = null; document.removeEventListener("visibilitychange", this.behind); if (this.net) this.net.on = {}; this.close?.(); this.close = null; this.root.classList.remove("showtime"); curtain.clear(); this.hud.free(); const { stage, board } = this.v; stage.map(false); board.links(false); stage.speed = 1; board.unmark(); board.ends([]); board.hot([]); }
   /** Everybody plays at the same speed. Faster only if the player asks for it: x2 in the menu, or the button during a computer turn. */
   private pace() { this.v.stage.speed = (this.fast ? 2 : 1) * (this.skip ? 3 : 1) * (this.net && this.q.length > 1 ? 2.5 : 1); }
   private human(p: number) { return this.session.seats.includes(p); }
@@ -93,7 +93,7 @@ export class Director {
       case "photo": this.closeUp(p.id, p.pos); this.hud.photo(s, send); break;
       case "port": this.hud.port(s, send); break;
       case "shop": this.closeUp(p.id, p.pos); this.hud.shop(s, send); break;
-      case "fork": this.stand(p.id, SHOT.fork, this.next(p.pos)); board.roadsTo(exits(s).map((to, i) => ({ ids: leadsTo(p.pos, to).ids, color: BRANCH[i % 6] }))); board.ends(exits(s), exits(s).map((_, i) => BRANCH[i % 6])); this.hud.fork(s, send);
+      case "fork": board.unmark(); board.ends([]); this.stand(p.id, SHOT.fork, this.next(p.pos)); this.hud.fork(s, send);
     }
   }
   /** The start of a round: everyone on this device plays the same mini-game, or lets it play itself */
@@ -109,7 +109,7 @@ export class Director {
     const net = this.net!, field = this.hud.rivals(), me = this.session.seats[0], past = () => this.over || this.q.length > 0 || this.session.state.seq > seq; this.busy = true; let wait = false;
     while (!past()) {
       const box = lobby(this.root, id, field, me, head, () => this.session.ready(seq), wait); if (wait) this.session.ready(seq); net.on.set = (L) => box.set(L); this.clear = () => box.close(); const go = await net.match(); box.close(); this.clear = null; net.on.set = undefined; if (!go || this.over) break;
-      const end = () => { go.drive.close(); }; this.clear = end; await show(this.root, this.v.stage, field, go.me, go.drive); this.clear = null; wait = true;
+      const end = () => { go.drive.close(); }; this.clear = end; await live(this.root, this.v.stage, field, go.me, go.drive); this.clear = null; wait = true;
     }
     this.busy = false; if (!this.over) void this.drain();
   }

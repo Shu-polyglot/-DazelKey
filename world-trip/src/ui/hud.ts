@@ -1,4 +1,4 @@
-import { AIRPORTS, BOARD, leadsTo, linksAt, NEXT, PATHS, placeId, SEAPORTS, walk } from "../core/board.ts";
+import { aims, AIRPORTS, BOARD, leadsTo, linksAt, NEXT, PATHS, placeId, SEAPORTS, walk } from "../core/board.ts";
 import { canPhoto, EXTRA, exits, JUMP_COST, PHOTO_COST, ROUNDS, standing, targets } from "../core/game.ts";
 import { miniOf } from "../core/mini.ts";
 import type { Action, Card, GameState, Mode, Player } from "../core/types.ts";
@@ -22,6 +22,7 @@ import { prop } from "./prop.ts";
 import { btn, modal, sheet, toast } from "./modal.ts";
 import { lookOf, nameOf, placeName, turnOf } from "./names.ts";
 import { does, pict } from "./pict.ts";
+import { wayMap } from "./ways.ts";
 import { whereIs } from "./where.ts";
 
 /** What has been replayed on screen so far, not the live game state */
@@ -41,13 +42,13 @@ export class Hud {
   /* Top left: who plays, photos and coins, round. Right: the three hot spots. Bottom: what to do, the cards, the order of play. Bottom right: the small map. */
   private banner = h("div", { class: "banner", role: "status" }); private stats = h("div", { class: "stats" }); private round = h("div", { class: "round" }); private tl = h("div", { class: "tl" }); private tool = btn("tool", () => this.menu(), [icon.menu()], { "data-link": "menu", "aria-label": t("Menu") });
   private spots = h("div", { class: "spots", "aria-label": t("Hot spots") }); private field = h("div", { class: "field" }); private dock = h("section", { class: "dock", "aria-label": t("Your choices") }); private top = h("div", { class: "order", "aria-label": t("Turn order") }); private bottom = h("div", { class: "bottom" }); private canvas = document.createElement("canvas"); private plate = btn("chart", () => this.map(!this.mapOn), []); private count = h("div", { class: "count", "aria-hidden": "true" });
-  private arrows: { b: HTMLElement; to: number; bar: HTMLElement | null }[] = []; private keep: (() => void) | null = null; private mapOn = false; private fast = false; onLayout: (l: number, t: number, r: number, b: number) => void = () => {}; private ro: ResizeObserver;
+   private keep: (() => void) | null = null; private mapOn = false; private fast = false; onLayout: (l: number, t: number, r: number, b: number) => void = () => {}; private ro: ResizeObserver;
   constructor(root: HTMLElement, pic: Pictures, wish: Wish) { this.root = root; this.pic = pic; this.wish = wish; this.tl.append(this.banner, h("div", { class: "under" }, this.stats, this.round)); this.canvas.width = 320; this.canvas.height = 160; this.field.append(this.count); this.bottom.append(this.dock, this.top); this.ro = new ResizeObserver(() => this.layout()); addEventListener("resize", this.relayout); }
   /** The person the bars talk about: whoever plays now, or played last on this device */
   private me = 0; focus() { return this.me; }
   face(p: number) { const l = lookOf(this.players[p]); return l ? this.pic.portrait(l) : this.pic.faces[this.players[p].chara]; }
   private img(p: number, cls = "") { return h("img", { src: this.face(p), alt: "", class: cls || undefined }); }
-  private relayout = () => this.layout();
+  private relayout = () => { this.layout(); if (this.root.classList.contains("forking")) this.keep?.(); };
   free() { this.ro.disconnect(); removeEventListener("resize", this.relayout); }
   mount(s: GameState, shown: Shown[], seats: readonly number[]) {
     this.players = s.players; this.shown = shown; this.seats = seats; this.me = seats[0] ?? 0; this.active = this.me; this.cards = s.players.map((p) => btn("who", () => this.ranks(), [h("i", { class: "no" }, ""), this.img(p.id), h("span", { class: "tx" }, h("b", { class: "nm" }, nameOf(p)), h("span", { class: "co" }, h("span", { class: "ph" }, ic("camera"), h("i", {}, "0")), h("span", { class: "cn" }, ic("coin"), h("i", {}, "0"))))], { style: `--c:${tint(p)}`, "data-seat": p.id }));
@@ -89,7 +90,7 @@ export class Hud {
   quiet(on: boolean, text?: Node) { this.root.classList.toggle("quiet", on); this.root.querySelector(".cap")?.remove(); if (on && text) this.root.append(h("p", { class: "cap" }, text)); this.layout(); }
 
   /* ---- dock ---- */
-  private set(cls: string, ...kids: Child[]) { this.clearArrows(); this.dock.className = "dock " + cls; const K = kids.filter((x): x is HTMLElement => !!x), top = K[0]?.classList.contains("bubble") ? K.shift()! : null; this.dock.replaceChildren(...(top ? [top] : []), ...(K.length ? [h("div", { class: "body" }, ...K)] : [])); this.dock.scrollTop = 0; }
+  private set(cls: string, ...kids: Child[]) { const bare = cls === "fork"; if (bare !== this.root.classList.contains("forking")) { this.root.classList.toggle("forking", bare); this.zoneAt = 0; } if (!bare) this.root.querySelector(".waymap")?.remove(); this.dock.className = "dock " + cls; const K = kids.filter((x): x is HTMLElement => !!x), top = K[0]?.classList.contains("bubble") ? K.shift()! : null; this.dock.replaceChildren(...(top ? [top] : []), ...(K.length ? [h("div", { class: "body" }, ...K)] : [])); this.dock.scrollTop = 0; }
   /** The speech bubble: a word or two and a picture. A text is only read out, a picture is shown. */
   private bubble(title: string | null, text: string | HTMLElement | null, ...right: Child[]) { return h("header", { class: "bubble" }, h("i", { class: "host", "aria-hidden": "true" }), h("div", {}, title ? h("h2", {}, title) : null, text ? h("p", { class: typeof text === "string" ? "sr" : "next" }, text) : null), right.some(Boolean) ? h("span", { class: "right" }, ...right) : null); }
   /** While the game is moving: who, and what they do. For the computer the button makes this turn go faster. */
@@ -132,21 +133,21 @@ export class Hud {
   private wares(cls: string, title: string, hint: string, W: { pic: HTMLElement; name: string; note: HTMLElement; title?: boolean; tag: HTMLElement | null; off: boolean; more: Record<string, unknown> }[], label: (i: number) => Child[], take: (i: number) => void, right: HTMLElement | null, no: HTMLElement | null) {
     this.show(() => { let sel = -1; const top = h("div", { class: "top" }), main = btn("main", () => take(sel), []), B = W.map((w, i) => btn("answer ware" + (w.off ? " poor" : ""), () => { if (sel === i && !w.off) { take(i); return; } sel = i; sfx.lift(); draw(); }, [w.pic, w.title ? h("b", {}, w.name) : null, w.tag], { "aria-label": w.name, ...w.more })), draw = () => { B.forEach((b, i) => b.setAttribute("aria-pressed", String(i === sel))); top.replaceChildren(this.bubble(sel < 0 ? title : W[sel].title ? W[sel].name : null, sel < 0 ? hint : W[sel].note, sel >= 0 && W[sel].off ? h("span", { class: "chip bad", role: "img", "aria-label": t("Not enough coins.") }, ic("cross"), ic("coin")) : right)); main.hidden = sel < 0 || W[sel].off; if (sel >= 0) main.replaceChildren(...(label(sel) as Node[])); }; draw(); this.set(cls, top, h("div", { class: "goods three" }, ...B), h("div", { class: "act" }, no, main)); });
   }
-  /** One button per road. The dots on the globe, the button on the next space and the one in the list have the same color. */
+  /** Which way? One card for every road that leads to a hot spot: which one, and every space up to there as a bead; the filled ones are this walk. All other roads are detours and stay small. The colors are those of the ways on the globe. */
   fork(s: GameState, send: Send) {
     this.show(() => {
-      const p = s.players[s.turn], w = s.walk!, hot = [...s.hot].sort((x, y) => walk(p.pos, placeId(x)) - walk(p.pos, placeId(y)))[0], here = walk(p.pos, placeId(hot)), E = exits(s).map((to, i) => ({ to, i, end: leadsTo(p.pos, to) }));
-      this.set("fork", this.bubble(t("Which way?"), null, h("span", { class: "chip ink", "aria-label": t("{n} left", { n: num(w.left, "step") }) }, ic("walk"), String(w.left))), h("div", { class: "ways" }, ...E.map((e) => btn("way", () => send({ type: "go", to: e.to }), [h("i", { class: "ar", style: `--b:${BRANCH[e.i % 6]}` }, icon.arrow(0)), h("span", {}, h("b", {}, placeName(e.end.place.key)), h("small", { "aria-label": num(e.end.steps, "step") }, ic("walk"), String(e.end.steps), here && 1 + walk(e.to, placeId(hot)) === here ? h("u", { "aria-label": t("to {n}", { n: placeName(hot) }) }, icon.arrow(90), flagImg(hot)) : null)), s.hot.includes(e.end.place.key) ? h("i", { class: "bd hot", title: t("Hot spot") }, ic("hot")) : null], { "data-way": e.to }))));
-      this.arrows = E.map((e) => { const b = btn("arrow", () => send({ type: "go", to: e.to }), [icon.arrow(0)], { style: `--b:${BRANCH[e.i % 6]}`, "aria-label": t("Go to {n}", { n: placeName(e.end.place.key) }) }); this.field.append(b); return { b, to: e.to, bar: this.dock.querySelector(`[data-way="${e.to}"] .ar svg`) as HTMLElement | null }; });
+      const p = s.players[s.turn], left = s.walk!.left, E = exits(s).map((to, i) => ({ to, i, end: leadsTo(p.pos, to), aims: aims(p.pos, to, s.hot) })), good = E.filter((e) => e.aims.length).sort((a, b) => a.aims[0].steps - b.aims[0].steps), rest = E.filter((e) => !e.aims.length), ar = (i: number) => h("i", { class: "ar", style: `--b:${BRANCH[i % 6]}` }, icon.arrow(0)), go = (to: number) => () => send({ type: "go", to });
+      this.set("fork", this.bubble(t("Which way?"), null, h("span", { class: "chip ink" }, t("{n} to go", { n: num(left, "step") }))),
+        h("div", { class: "ways" }, ...good.map((e) => btn("way", go(e.to), [ar(e.i), h("span", { class: "aims" }, ...e.aims.map((a) => h("span", { class: "aim" }, flagImg(a.key), h("b", {}, placeName(a.key)), h("span", { class: "beads", style: `--b:${BRANCH[e.i % 6]}`, "aria-hidden": "true" }, ...Array.from({ length: a.steps }, (_, k) => h("i", { class: k < left ? "on" : "" }))), h("em", {}, num(a.steps, "step")))))], { "data-way": e.to, "aria-label": e.aims.map((a) => `${placeName(a.key)}: ${num(a.steps, "step")}`).join(", ") }))),
+        rest.length ? h("div", { class: "detours" }, h("small", {}, t("Detour")), ...rest.map((e) => btn("way", go(e.to), [ar(e.i), h("b", {}, placeName(e.end.place.key))], { "data-way": e.to }))) : null);
+      // above the cards on a phone that stands, beside them on a wide screen
+      const d = this.bottom.getBoundingClientRect(), tall = innerHeight > innerWidth, m = wayMap(p.pos, left, good.map((e) => ({ to: e.to, color: BRANCH[e.i % 6], aims: e.aims })), this.face(p.id), tint(p), tall ? innerWidth : Math.max(200, d.left), tall ? Math.max(160, d.top + 14) : innerHeight, innerWidth, innerHeight); this.root.querySelector(".waymap")?.remove(); this.root.prepend(m.box); for (const e of E) { const g = this.dock.querySelector<HTMLElement>(`[data-way="${e.to}"] .ar svg`); if (g) g.style.transform = `rotate(${m.turn(e.to)}deg)`; }
     });
   }
-  /** Keeps the arrows on the next space of every road; at = screen position of a space */
-  ringArrows(at: (id: number) => [number, number], me: number) { if (!this.arrows.length) return; const f = this.field.getBoundingClientRect(), [x0, y0] = at(me), done: number[][] = []; for (const { b, to, bar } of this.arrows) { let [x, y] = at(to); const a = (Math.atan2(x - x0, -(y - y0)) * 180) / Math.PI; x = Math.max(28, Math.min(f.width - 28, x - f.left)); y = Math.max(28, Math.min(f.height - 28, y - f.top)); for (let i = 0; i < 6; i++) for (const [p, q] of done) { const d = Math.hypot(x - p, y - q); if (d < 54) { const k = (54 - d) / (d || 1); x += (x - p || 1) * k; y += (y - q) * k; } } done.push([x, y]); b.style.transform = `translate(${x - 26}px,${y - 26}px)`; for (const s of [b.querySelector("svg"), bar]) if (s) (s as unknown as HTMLElement).style.transform = `rotate(${a}deg)`; } }
-  private clearArrows() { for (const { b } of this.arrows) b.remove(); this.arrows = []; }
 
   /* ---- map ---- */
   map(on: boolean) {
-    if (on === this.mapOn) return; this.mapOn = on; this.clearArrows(); this.wish.map(on); if (!on) { this.keep?.(); return; } const me = this.shown[this.active];
+    if (on === this.mapOn) return; this.mapOn = on; this.wish.map(on); if (!on) { this.keep?.(); return; } const me = this.shown[this.active];
     this.set("map", this.bubble(null, pict(t("Drag to turn the globe."), "#hand", "@swap", "#globe"), btn("back", () => this.map(false), [icon.close()], { "aria-label": t("Close map") })), h("div", { class: "dests" }, ...this.hotNow.map((k) => btn("dest hotd", () => this.wish.look(k), [flagImg(k), placeName(k), h("small", {}, String(walk(me.pos, placeId(k))))])), ...this.players.map((p) => btn("dest", () => this.wish.look(p.id), [this.img(p.id), nameOf(p)]))), h("div", { class: "act" }, btn("main", () => this.map(false), [ic("play"), t("Back")], { "aria-label": t("Back to the game") })));
   }
 

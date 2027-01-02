@@ -36,7 +36,7 @@ export function lobby(root: HTMLElement, id: string, field: Rival[], me: number,
 /** What is not known yet, for a game where everybody is in the picture */
 export const workOut = (id: string, chara: number | null) => cpuScore(miniOf(id), chara, Math.random);
 /** All games: to look at or to practice. With only one, it opens at once. */
-export function miniList(root: HTMLElement, field: () => Rival[]) {
+export function miniList(root: HTMLElement, field: () => Rival[]): HTMLElement | undefined {
   if (MINIS.length === 1) { void runMini(root, MINIS[0].id, field(), "", true); return; }
-  return sheet(root, t("Mini-games"), "minis", (b) => { b.append(h("div", { class: "gamelist" }, ...MINIS.map((g) => btn("posterbtn", () => void runMini(root, g.id, field(), "", true), [poster(g, 4)])))); }).m;
+  const box: HTMLElement = sheet(root, t("Mini-games"), "minis", (b) => { b.append(h("div", { class: "gamelist" }, ...MINIS.map((g) => btn("posterbtn", () => { box.remove(); void runMini(root, g.id, field(), "", true).then(() => miniList(root, field)); }, [poster(g, 4)])))); }).m; return box;
 }

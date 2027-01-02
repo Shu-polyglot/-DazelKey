@@ -43,6 +43,10 @@ export const walk = (from: number, to: number) => { let d = flooded.get(to); if 
 /** The spaces of the shortest way on foot */
 export function route(from: number, to: number) { const out = [from]; for (let at = from; at !== to; ) out.push((at = NEXT[at].reduce((a, b) => (walk(b, to) < walk(a, to) ? b : a)))); return out; }
 
+/** What a road is good for: the hot spots it is the shortest way to, nearest first, with the spaces up to there. None = a detour */
+export interface Lead { key: string; steps: number; ids: number[] }
+export const aims = (from: number, to: number, hot: readonly string[]): Lead[] => hot.map((key) => ({ key, at: placeId(key) })).filter(({ at }) => 1 + walk(to, at) === walk(from, at)).map(({ key, at }) => ({ key, steps: walk(from, at), ids: [from, ...route(to, at)] })).sort((a, b) => a.steps - b.steps);
+
 /** Every airport is linked with every other airport, every seaport with every other seaport */
 export const AIRPORTS = PLACES.filter((p) => p.kind === "airport").map((p) => p.key);
 export const SEAPORTS = PLACES.filter((p) => p.kind === "seaport").map((p) => p.key);

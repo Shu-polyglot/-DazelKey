@@ -13,7 +13,7 @@ const plate = (name: string, color: string) => { const c = document.createElemen
 /** a little larger than life, so faces can be read on a phone */
 const SIZE = 1.34;
 export class Hero {
-  root = new THREE.Group(); private body: THREE.Group; private ring: THREE.Mesh; private shade: THREE.Mesh; private tag: THREE.Sprite; private phase = 0; private t = Math.random() * 9; private run = 0; private air = 0; private squash = 0; private squashV = 0; private tilt = 0; private stun = 0; private trash: { dispose(): void }[] = []; cheer = false;
+  root = new THREE.Group(); readonly body: THREE.Group; private ring: THREE.Mesh; private shade: THREE.Mesh; readonly tag: THREE.Sprite; private phase = 0; private t = Math.random() * 9; private run = 0; private air = 0; private squash = 0; private squashV = 0; private tilt = 0; private stun = 0; private trash: { dispose(): void }[] = []; cheer = false;
   constructor(seat: number, look: Look | undefined, name: string, color: string, me: boolean) {
     this.body = makeTraveler(seat, look); outline(this.body); this.body.traverse((o) => { o.frustumCulled = false; const g = (o as THREE.Mesh).geometry; if (g) this.trash.push(g); }); this.root.add(this.body);
     const rg = new THREE.RingGeometry(0.46, me ? 0.6 : 0.54, 36).rotateX(-Math.PI / 2), rm = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3 }); this.ring = new THREE.Mesh(rg, rm);

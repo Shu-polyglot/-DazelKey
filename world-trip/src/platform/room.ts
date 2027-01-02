@@ -1,21 +1,21 @@
 import { PRESETS, readLook } from "../characters.ts";
 import type { Result } from "../core/types.ts";
-import { mind, steer, type Mind } from "./bots.ts";
+import { FIRST, GAMES, type Game, type Live } from "./games.ts";
 import { HZ, SEATS } from "./rules.ts";
-import { create, IDLE, lasted, step, type Input, type Match } from "./sim.ts";
+import { IDLE, type Input } from "./sim.ts";
 import { Voyage, veil, type Log } from "./voyage.ts";
-import { packShow, readHands, SHOW, VERSION, type Entrant, type Member, type ToDevice, type ToRoom } from "./wire.ts";
+import { readHands, SHOW, VERSION, type Entrant, type Member, type ToDevice, type ToRoom } from "./wire.ts";
 
 /* One room: who is there, and the match or the trip they play. It knows nothing about Cloudflare, so the tests run it as it is. The room alone decides about time, tiles, falls and places.
    A device can only say what its hands do, one step of the match at a time; whatever else it claims is not listened to. */
 export interface Line { send: (x: string | ArrayBuffer) => void; close: () => void }
-interface Seat extends Member { key: string; line: Line | null; /** hands that arrived and wait for their step */ wait: { seq: number; i: Input }[]; ack: number; last: Input; /** since when the line is gone, during a trip */ gone?: number; spoke?: number }
+interface Seat extends Member { key: string; line: Line | null; /** hands that arrived and wait for their step */ wait: { seq: number; i: Input }[]; ack: number; last: Input; /** the step of the match this device shows the others at */ view?: number; /** since when the line is gone, during a trip */ gone?: number; spoke?: number }
 /** A trip as it is written down, with everybody who belongs to it */
 export interface Saved { people: (Omit<Kept, "host"> & { gone?: number })[]; log: Log }
 export interface Kept { id: number; name: string; look: string; key: string; host: boolean }
 const text = (x: unknown, n: number) => (typeof x === "string" ? [...x.replace(/[\u0000-\u001f\u007f<>]/g, "").trim()].slice(0, n).join("") : "");
 export class Room {
-  seats: Seat[] = []; match: Match | null = null; private field: Entrant[] = []; private minds: (Mind | null)[] = []; private t0 = 0; private nextId = 1; readonly code: string; private news: Extract<ToDevice, { t: "ev" }>["L"] = [];
+  seats: Seat[] = []; match: Live | null = null; /** which mini-game */ game = FIRST; private field: Entrant[] = []; private minds: unknown[] = []; private t0 = 0; private nextId = 1; readonly code: string; private news: Extract<ToDevice, { t: "ev" }>["L"] = [];
   trip: Voyage | null = null; /** the trip has changed and wants to be written down */ dirty = false;
   constructor(code: string) { this.code = code; }
   /** somebody is connected; away = their line is gone but the match goes on */
@@ -43,9 +43,9 @@ export class Room {
   /** What a device says. now = milliseconds */
   hear(line: Line, x: string | ArrayBuffer, now: number) {
     const s = this.seats.find((q) => q.line === line); if (!s) return;
-    if (typeof x !== "string") { const p = readHands(x); if (!p || !this.playing) return; for (const [n, i] of p.L.entries()) { const seq = p.seq + n; if (seq > Math.max(s.ack, s.wait.at(-1)?.seq ?? 0) && seq < s.ack + 600) s.wait.push({ seq, i }); } while (s.wait.length > 24) { const a = s.wait.shift()!; s.ack = a.seq; if (a.i.jump && s.wait.length) s.wait[0].i = { ...s.wait[0].i, jump: true }; } return; }
+    if (typeof x !== "string") { const p = readHands(x); if (!p || !this.playing) return; s.view = p.view; for (const [n, i] of p.L.entries()) { const seq = p.seq + n; if (seq > Math.max(s.ack, s.wait.at(-1)?.seq ?? 0) && seq < s.ack + 600) s.wait.push({ seq, i }); } while (s.wait.length > 24) { const a = s.wait.shift()!; s.ack = a.seq; if (a.i.jump && s.wait.length) s.wait[0].i = { ...s.wait[0].i, jump: true }; } return; }
     let j: ToRoom; try { j = JSON.parse(x) as ToRoom; } catch { return; } if (!j || typeof j !== "object") return;
-    if (j.t === "ping") this.say(line, { t: "pong", at: Number(j.at) || 0 }); else if (j.t === "start" && s.host && !this.playing && !this.sailing) this.start(!!j.bots, now); else if (j.t === "sail" && s.host && !this.playing && !this.sailing) this.sail(!!j.bots, now);
+    if (j.t === "ping") this.say(line, { t: "pong", at: Number(j.at) || 0 }); else if (j.t === "start" && s.host && !this.playing && !this.sailing) this.start(!!j.bots, now, text(j.game, 30)); else if (j.t === "sail" && s.host && !this.playing && !this.sailing) this.sail(!!j.bots, now);
     const v = this.trip, p = v ? v.seat(s.id) : -1; if (!v) return;
     if (j.t === "take" && this.sailing && p < 0 && Number.isInteger(j.p)) { const old = this.seats.find((q) => q.id === v.who[j.p] && q.id); if (old && !old.line && old !== s) { v.take(j.p, s.id); this.seats = this.seats.filter((q) => q !== old); this.field.forEach((f) => { if (f.member === old.id) f.member = s.id; }); this.dirty = true; this.tell(); this.say(line, { t: "trip", me: j.p, r: veil({ state: v.s, events: [] }) }); if (this.playing) this.go(s, j.p); } return; }
     if (p < 0) return;
@@ -63,28 +63,31 @@ export class Room {
   /** When the room has to look at the clock again, or null */
   due(): number | null { return this.sailing && !this.playing ? this.trip!.due(this.away) : null; }
   /** Moves the computer travelers, and everybody who is not there. Starts the mini-game when all are ready. */
-  tick(now: number) { if (!this.sailing || this.playing) return; const r = this.trip!.tick(this.away, now); if (r === "play") { const v = this.trip!; this.begin(v.s.players.map((p, i) => ({ name: p.name, look: p.look ?? "", human: p.kind === "human", member: v.who[i] })), now); } else if (r) this.did(r); }
-  private start(bots: boolean, now: number) {
-    const people = this.seats.filter((s) => s.line); if (!people.length) return; if (!bots && people.length < 2) bots = true;
+  tick(now: number) { if (!this.sailing || this.playing) return; const r = this.trip!.tick(this.away, now); if (r === "play") { const v = this.trip!; this.game = GAMES[v.s.mini ?? ""] ? v.s.mini! : FIRST; this.begin(v.s.players.map((p, i) => ({ name: p.name, look: p.look ?? "", human: p.kind === "human", member: v.who[i] })), now); } else if (r) this.did(r); }
+  private get rules(): Game { return GAMES[this.game]; }
+  private start(bots: boolean, now: number, game: string) {
+    const people = this.seats.filter((s) => s.line); if (!people.length) return; if (!bots && people.length < 2) bots = true; this.game = GAMES[game] ? game : FIRST;
     this.field = people.map((s) => ({ name: s.name, look: s.look, human: true, member: s.id })); if (bots) for (const look of PRESETS) { if (this.field.length >= SEATS) break; if (!this.field.some((f) => f.look.split(/[#@]/)[0] === look)) this.field.push({ name: "", look, human: false, member: 0 }); }
     this.begin(this.field, now);
   }
   private begin(field: Entrant[], now: number) {
-    this.field = field; const seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1; this.match = create(this.field.length, seed); this.minds = this.field.map((f, i) => mind(0.34 + ((seed >>> (i * 3)) % 5) * 0.08, seed + i * 977 + (f.human ? 5 : 0))); this.t0 = now; this.news = []; for (const s of this.seats) { s.wait = []; s.ack = 0; s.last = IDLE; }
+    this.field = field; const seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1; const G = this.rules; this.match = G.create(this.field.length, seed); this.minds = this.field.map((f, i) => G.mind(0.34 + ((seed >>> (i * 3)) % 5) * 0.08, seed + i * 977 + (f.human ? 5 : 0))); this.t0 = now; this.news = []; for (const s of this.seats) { s.wait = []; s.ack = 0; s.last = IDLE; s.view = undefined; }
     this.tell(); this.field.forEach((f, i) => { const s = this.seats.find((q) => q.id === f.member); if (s) this.go(s, i); });
   }
-  private go(s: Seat, me: number) { const m = this.match!; if (s.line) this.say(s.line, { t: "go", field: this.field, me, tiles: m.tiles.flatMap((t, i): [number, number, number][] => (t.state ? [[i, t.from, t.at]] : [])), outs: m.bodies.map((b) => b.out) }); if (s.line) s.line.send(packShow(m, s.ack)); }
+  private go(s: Seat, me: number) { const m = this.match!; if (s.line) this.say(s.line, { t: "go", game: this.game, field: this.field, me, tiles: this.rules.tiles(m), outs: m.bodies.map((b) => b.out) }); if (s.line) s.line.send(this.rules.show(m, s.ack)); }
+  /** Every person who is here has fallen, and has seen it: the computer travelers finish the match at once, with the same rules */
+  private watched(m: Live) { const P = this.field.flatMap((f, p) => (f.human && this.seats.some((s) => s.id === f.member && s.line) ? [m.bodies[p].out] : [])); return P.length > 0 && P.every((o) => o >= 0) && m.tick > Math.max(...P) + LOOK * HZ; }
   /** Brings the match up to now. Called about twenty times a second. false = nothing to do any more */
   run(now: number): boolean {
-    const m = this.match; if (!m || m.over) return false; const due = Math.floor(((now - this.t0) / 1000) * HZ); let n = 0;
-    while (m.tick < due && !m.over && n++ < HZ * 3) {
-      const H = this.field.map((f, p): Input => { const s = f.human ? this.seats.find((q) => q.id === f.member) : undefined; if (!s || !s.line) return steer(m, p, this.minds[p]!); if (s.wait.length > 12) { const a = s.wait.shift()!; s.ack = a.seq; if (a.i.jump) s.wait[0].i = { ...s.wait[0].i, jump: true }; } const w = s.wait.shift(); if (!w) return { ...s.last, jump: false }; s.ack = w.seq; s.last = w.i; return w.i; });
-      for (const e of step(m, H)) this.news.push(e.t === "warn" ? { ...e, at: m.tiles[e.i].at } : e);
+    const m = this.match; if (!m || m.over) return false; const G = this.rules, due = Math.floor(((now - this.t0) / 1000) * HZ), idle = this.watched(m); let n = 0;
+    while ((m.tick < due || idle) && !m.over && (n++ < HZ * 3 || idle)) {
+      const H = this.field.map((f, p): Input => { const s = f.human ? this.seats.find((q) => q.id === f.member) : undefined; if (!s || !s.line) return G.steer(m, p, this.minds[p]); if (s.wait.length > 12) { const a = s.wait.shift()!; s.ack = a.seq; if (a.i.jump) s.wait[0].i = { ...s.wait[0].i, jump: true }; } const w = s.wait.shift(); if (!w) return { ...s.last, jump: false }; s.ack = w.seq; s.last = w.i; return w.i; });
+      for (const e of G.step(m, H, this.field.map((f) => (f.human ? this.seats.find((s) => s.id === f.member && s.line)?.view : undefined)))) if (!idle) this.news.push(e);
     }
     if (m.tick < due - HZ) this.t0 = now - (m.tick / HZ) * 1000; // the room itself was asleep: go on from here instead of racing
     const ev = this.news.length ? JSON.stringify({ t: "ev", L: this.news } satisfies ToDevice) : null; this.news = [];
-    for (const s of this.seats) { if (!s.line || !this.field.some((f) => f.member === s.id)) continue; if (ev) this.put(s.line, ev); this.put(s.line, packShow(m, s.ack)); if (m.over) this.say(s.line, { t: "end", lasted: lasted(m) }); }
-    if (m.over && this.sailing) { const r = this.trip!.score(lasted(m).map((x) => Math.round((x / HZ) * 1000)), now); this.tell(); if (r) this.did(r); return false; }
+    for (const s of this.seats) { if (!s.line || !this.field.some((f) => f.member === s.id)) continue; if (ev) this.put(s.line, ev); this.put(s.line, G.show(m, s.ack)); if (m.over) this.say(s.line, { t: "end", lasted: G.lasted(m) }); }
+    if (m.over && this.sailing) { const r = this.trip!.score(G.lasted(m).map((x) => Math.round((x / HZ) * 1000)), now); this.tell(); if (r) this.did(r); return false; }
     if (m.over) { this.seats = this.seats.filter((s) => s.line); this.seats.forEach((s) => (s.away = false)); this.heir(); this.tell(); return false; } return true;
   }
   private heir() { const L = this.seats; if (!L.some((s) => s.host && s.line)) { L.forEach((s) => (s.host = false)); const n = L.find((s) => s.line); if (n) n.host = true; } }
@@ -92,4 +95,6 @@ export class Room {
   private put(l: Line, x: string | ArrayBuffer) { try { l.send(x); } catch { /* the line is gone; its end will be reported */ } }
   private say(l: Line, x: ToDevice) { this.put(l, JSON.stringify(x)); }
 }
+/** seconds to see how somebody fell */
+const LOOK = 3;
 export const PULSE = (SHOW / HZ) * 1000;

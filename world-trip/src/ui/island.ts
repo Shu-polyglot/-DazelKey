@@ -1,11 +1,10 @@
 import { character, colorsOf, type Look } from "../characters.ts";
 import { MINI_PAY, ROUNDS } from "../core/game.ts";
-import { MINIS } from "../core/mini.ts";
+import { miniOf, MINIS } from "../core/mini.ts";
 import type { Result } from "../core/types.ts";
 import { t } from "../i18n.ts";
-import type { Rival } from "../mini/index.ts";
+import { live, type AnyDrive, type Rival } from "../mini/index.ts";
 import { Islander, seatOf, type Why } from "../platform/net.ts";
-import { show } from "../platform/play.ts";
 import { cleanCode, isCode, type Crew, type Member } from "../platform/wire.ts";
 import { RemoteSession } from "../session/remote.ts";
 import type { Session } from "../session/session.ts";
@@ -13,7 +12,7 @@ import { berth, profile, rig } from "../store.ts";
 import type { Stage } from "../view/stage.ts";
 import { CHARA } from "../view/travelers.ts";
 import { h, ic } from "./dom.ts";
-import { ranking } from "./minigame.ts";
+import { L, ranking } from "./minigame.ts";
 import { btn, modal, toast } from "./modal.ts";
 
 /* Playing together: everybody with a phone or a computer of their own, in a room with a code of four letters. Only friends who know the code find it; there is no other way in. */
@@ -42,10 +41,10 @@ class Party {
   constructor(d: Dock, code: string) {
     this.d = d; const old = berth.load(); this.attach(d);
     this.line = new Islander(profile(0).name.trim(), d.look, {
-      room: (c, me, L, on, trip) => { this.code = c; this.me = me; this.members = L; this.playing = on; this.trip = trip; this.note(); this.voyage?.net.on.away?.(trip ? trip.seats.map((s) => s.away) : []); this.draw(); },
+      room: (c, me, who, on, trip) => { this.code = c; this.me = me; this.members = who; this.playing = on; this.trip = trip; this.note(); this.voyage?.net.on.away?.(trip ? trip.seats.map((s) => s.away) : []); this.draw(); },
       weak: (on) => { if (this.voyage) this.voyage.net.on.weak?.(on); else if (!this.busy && on && this.code) this.head.textContent = t("Connecting…"); },
-      no: (why) => this.lost(why), go: (field, me, drive) => { const v = this.next ?? this.voyage; if (v) v.go(drive, me); else void this.match(field, me, drive); },
-      trip: (me, r) => this.sail(me, r), did: (r) => { (this.next ?? this.voyage)?.did(r); this.note(); }, set: (L) => this.voyage?.net.on.set?.(L), react: (p, e) => this.voyage?.net.on.react?.(p, e), seq: () => { const v = this.next ?? this.voyage; return v && v.state.phase !== "over" ? v.state.seq : undefined; },
+      no: (why) => this.lost(why), go: (field, me, drive, game) => { const v = this.next ?? this.voyage; if (v) v.go(drive, me); else void this.match(field, me, drive, game); },
+      trip: (me, r) => this.sail(me, r), did: (r) => { (this.next ?? this.voyage)?.did(r); this.note(); }, set: (who) => this.voyage?.net.on.set?.(who), react: (p, e) => this.voyage?.net.on.react?.(p, e), seq: () => { const v = this.next ?? this.voyage; return v && v.state.phase !== "over" ? v.state.seq : undefined; },
     }, old && old.code === code ? old.key : undefined); this.line.open(code);
   }
   /** remembers the place on this device */
@@ -60,7 +59,7 @@ class Party {
     const bye = btn("second quiet", () => this.quit(), [t("Leave the room")], { "data-close": true }), alone = here.length < 2;
     // a trip without this device: perhaps it was here before, in another browser
     if (trip) { const free = trip.seats.flatMap((s, i) => (s.away ? [[s, i] as const] : [])); this.body.replaceChildren(code, h("p", { class: "wait" }, t("They are on a trip: round {n}.", { n: `${trip.round}/${ROUNDS}` })), ...(free.length ? [h("p", { class: "note" }, t("Is one of them you? Then go on from there.")), ...free.map(([s, i]) => btn("second", () => this.line.take(i), [h("img", { class: "tiny", src: d.portrait(s.look), alt: "" }), t("Go on as {n}", { n: called(s.name, s.look) })]))] : []), bye); return; }
-    this.body.replaceChildren(code, btn("second", () => void this.send(), [t("Send the link")]), h("ul", { class: "crowd" }, ...seats), ...(this.playing ? [h("p", { class: "wait" }, t("They are playing. You join the next match."))] : host ? [sw, btn("main", () => this.line.sail(this.bots), [ic("plane"), t("Start the trip")], { disabled: alone }), alone ? h("p", { class: "note" }, t("The trip starts with two friends or more.")) : "", btn("second", () => this.line.start(this.bots), [ic("play"), t("Only the mini-game")], { disabled: alone && !this.bots })] : [h("p", { class: "wait" }, t("{n} starts the game.", { n: boss ? called(boss.name, boss.look) : "…" }))]), bye);
+    this.body.replaceChildren(code, btn("second", () => void this.send(), [t("Send the link")]), h("ul", { class: "crowd" }, ...seats), ...(this.playing ? [h("p", { class: "wait" }, t("They are playing. You join the next match."))] : host ? [sw, btn("main", () => this.line.sail(this.bots), [ic("plane"), t("Start the trip")], { disabled: alone }), alone ? h("p", { class: "note" }, t("The trip starts with two friends or more.")) : "", h("div", { class: "onlymini", role: "group", "aria-label": t("Only the mini-game") }, h("b", {}, t("Only the mini-game")), ...MINIS.map((g) => btn("second", () => this.line.start(this.bots, g.id), [ic("play"), L(g.name)], { disabled: alone && !this.bots })))] : [h("p", { class: "wait" }, t("{n} starts the game.", { n: boss ? called(boss.name, boss.look) : "…" }))]), bye);
   }
   private async send() { const url = invite(this.code), text = t("Play HOT SPOT HUNT with me! Code: {c}", { c: this.code }); try { if (navigator.share && matchMedia("(pointer:coarse)").matches) { await navigator.share({ text, url }); return; } } catch { return; } try { await navigator.clipboard.writeText(url); toast(this.d.root, t("Link copied")); } catch { toast(this.d.root, url); } }
   private sail(me: number, r: Result) {
@@ -70,9 +69,9 @@ class Party {
     this.box.hidden = true; this.busy = false; this.voyage = s; this.note(); this.d.sail(s); if (this.trip) s.net.on.away?.(this.trip.seats.map((x) => x.away));
   }
   /** the mini-game without a trip */
-  private async match(field: { name: string; look: string; human: boolean }[], me: number, drive: Parameters<typeof show>[4]) {
-    const { d } = this, hue = colorsOf(field.map((f) => f.look)); this.busy = true; this.box.hidden = true; const F: Rival[] = field.map((f, i) => ({ name: called(f.name, f.look), face: d.portrait(f.look), color: CHARA[hue[i]].color, chara: seatOf(f.look, i), look: f.look, human: f.human })), r = await show(d.root, d.stage, F, me, drive); if (this.gone) return; if (!r.length) { this.busy = false; this.quit(); toast(d.root, t(SAYS.line)); return; }
-    const m: HTMLElement = ranking(d.root, MINIS[0], F, r, me, h("p", { class: "note" }, t("Prizes in a trip: {n}", { n: MINI_PAY.slice(0, F.length).join(" · ") })), btn("second", () => { m.remove(); this.busy = false; this.quit(); }, [t("Leave the room")]), btn("main", () => { m.remove(); this.busy = false; if (this.voyage) return; this.box.hidden = false; this.draw(); }, [t("Back to the room")], { "data-close": true }));
+  private async match(field: { name: string; look: string; human: boolean }[], me: number, drive: AnyDrive, game: string) {
+    const { d } = this, hue = colorsOf(field.map((f) => f.look)); this.busy = true; this.box.hidden = true; const F: Rival[] = field.map((f, i) => ({ name: called(f.name, f.look), face: d.portrait(f.look), color: CHARA[hue[i]].color, chara: seatOf(f.look, i), look: f.look, human: f.human })), r = await live(d.root, d.stage, F, me, drive); if (this.gone) return; if (!r.length) { this.busy = false; this.quit(); toast(d.root, t(SAYS.line)); return; }
+    const m: HTMLElement = ranking(d.root, miniOf(game), F, r, me, h("p", { class: "note" }, t("Prizes in a trip: {n}", { n: MINI_PAY.slice(0, F.length).join(" · ") })), btn("second", () => { m.remove(); this.busy = false; this.quit(); }, [t("Leave the room")]), btn("main", () => { m.remove(); this.busy = false; if (this.voyage) return; this.box.hidden = false; this.draw(); }, [t("Back to the room")], { "data-close": true }));
   }
   private lost(why: Why) {
     const sea = !!this.voyage, code = this.code, d = this.d; if (why === "none" || why === "lost") berth.clear(); this.gone = true; this.box.remove(); if (party === this) party = null; const back = () => { m.remove(); if (sea) d.title(); };

@@ -2,7 +2,7 @@ import type { Action, Result } from "../core/types.ts";
 import type { Body, Happening, Input, Match } from "./sim.ts";
 
 /* What goes over the line between a device and the room. Small things many times a second are bytes, everything else is JSON. Used by both sides. */
-export const VERSION = 2, /** steps in one packet of the hands, and steps between two pictures of the match */ BATCH = 3, SHOW = 3;
+export const VERSION = 3, /** steps in one packet of the hands, and steps between two pictures of the match */ BATCH = 3, SHOW = 3;
 /** Codes are easy to say and to type: no I, O, 0 or 1 */
 export const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ", CODE = 4;
 export const cleanCode = (x: string) => x.toUpperCase().replace(/[^A-Z]/g, "").slice(0, CODE);
@@ -16,7 +16,7 @@ export type ToRoom =
   /** seq: the last move this device has seen, if its trip is still on the screen */
   | { t: "hi"; v: number; name: string; look: string; key: string; seq?: number }
   /** the mini-game alone; the whole trip */
-  | { t: "start"; bots: boolean } | { t: "sail"; bots: boolean }
+  | { t: "start"; bots: boolean; game?: string } | { t: "sail"; bots: boolean }
   /** a move of the trip; everything up to this move was shown; all of it again; go on for somebody who is gone; a reaction */
   | { t: "act"; seq: number; a: Action } | { t: "seen"; seq: number } | { t: "again" } | { t: "take"; p: number } | { t: "react"; e: string }
   | { t: "ping"; at: number };
@@ -28,15 +28,15 @@ export type ToDevice =
   /** who is ready for the mini-game */
   | { t: "set"; who: number[] }
   | { t: "react"; p: number; e: string }
-  | { t: "go"; field: Entrant[]; me: number; /** tiles that are not firm any more, for somebody who comes back: index, tick of the warning, tick of the fall */ tiles: [number, number, number][]; outs: number[] }
+  | { t: "go"; /** which mini-game */ game: string; field: Entrant[]; me: number; /** tiles that are not firm any more, for somebody who comes back: index, tick of the warning, tick of the fall */ tiles: [number, number, number][]; outs: number[] }
   | { t: "ev"; L: (Happening & { at?: number })[] }
   | { t: "end"; lasted: number[] }
   | { t: "no"; why: "full" | "none" | "old" | "busy" | "lost" }
   | { t: "pong"; at: number };
 
-/** Hands: number of the first step, then for every step the stick in two bytes and the button */
-export function packHands(seq: number, L: readonly Input[]): ArrayBuffer { const b = new ArrayBuffer(6 + L.length * 3), v = new DataView(b); v.setUint8(0, 1); v.setUint32(1, seq); v.setUint8(5, L.length); L.forEach((i, n) => { v.setInt8(6 + n * 3, Math.round(i.x * 127)); v.setInt8(7 + n * 3, Math.round(i.z * 127)); v.setUint8(8 + n * 3, i.jump ? 1 : 0); }); return b; }
-export function readHands(b: ArrayBuffer): { seq: number; L: Input[] } | null { if (b.byteLength < 9) return null; const v = new DataView(b), n = v.getUint8(5); if (v.getUint8(0) !== 1 || n < 1 || n > 12 || b.byteLength !== 6 + n * 3) return null; return { seq: v.getUint32(1), L: Array.from({ length: n }, (_, i) => round({ x: v.getInt8(6 + i * 3) / 127, z: v.getInt8(7 + i * 3) / 127, jump: v.getUint8(8 + i * 3) === 1 })) }; }
+/** Hands: number of the first step, then for every step the stick in two bytes and the button. view = the step of the match at which this device shows the others, if the game asks for it */
+export function packHands(seq: number, L: readonly Input[], view?: number): ArrayBuffer { const b = new ArrayBuffer(6 + L.length * 3 + (view === undefined ? 0 : 4)), v = new DataView(b); v.setUint8(0, 1); v.setUint32(1, seq); v.setUint8(5, L.length); if (view !== undefined) v.setUint32(6 + L.length * 3, view); L.forEach((i, n) => { v.setInt8(6 + n * 3, Math.round(i.x * 127)); v.setInt8(7 + n * 3, Math.round(i.z * 127)); v.setUint8(8 + n * 3, i.jump ? 1 : 0); }); return b; }
+export function readHands(b: ArrayBuffer): { seq: number; L: Input[]; view?: number } | null { if (b.byteLength < 9) return null; const v = new DataView(b), n = v.getUint8(5); if (v.getUint8(0) !== 1 || n < 1 || n > 12 || (b.byteLength !== 6 + n * 3 && b.byteLength !== 10 + n * 3)) return null; return { ...(b.byteLength === 10 + n * 3 ? { view: v.getUint32(6 + n * 3) } : {}), seq: v.getUint32(1), L: Array.from({ length: n }, (_, i) => round({ x: v.getInt8(6 + i * 3) / 127, z: v.getInt8(7 + i * 3) / 127, jump: v.getUint8(8 + i * 3) === 1 })) }; }
 /** A stick as it arrives on the other side; the device calculates with the same numbers as the room */
 export const round = (i: Input): Input => { const x = Math.round(i.x * 127) / 127, z = Math.round(i.z * 127) / 127, d = Math.hypot(x, z); return d > 1 ? { x: x / d, z: z / d, jump: i.jump } : { x, z, jump: i.jump }; };
 const F = ["x", "y", "z", "vx", "vy", "vz", "yaw", "coyote", "buffer", "stun"] as const, SIZE = F.length * 4 + 7;

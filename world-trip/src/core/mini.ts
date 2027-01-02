@@ -11,6 +11,7 @@ export interface Mini {
 }
 export const MINIS: Mini[] = [
   { id: "platform_survival", name: ["PLATFORM SURVIVAL", "プラットフォーム・サバイバル"], short: ["Stay up. Don't fall!", "落ちずに最後まで残ろう"], rule: ["Run and jump on a floating island. Red tiles shake and fall. Whoever falls is out. The last one standing wins; after 3 minutes everybody who is left shares first place.", "空に浮かぶ島の上で走ってジャンプ。赤くなってゆれた足場はくずれます。落ちたら脱落。最後まで残った人の勝ち。3分たったら、残っている全員が1位です。"], unit: "up", better: "high", sec: 180, live: true, range: [90000, 168000] },
+  { id: "hot_potato", name: ["HOT POTATO", "ホットポテト"], short: ["Don't hold the bomb!", "爆弾を持ったまま爆発させるな！"], rule: ["One of you holds a bomb. Touch somebody to pass it on. Whoever holds it when it goes off is out. The holder runs 1.2 times as fast. The last one left wins.", "だれか1人が爆弾を持っています。ほかの人にさわると渡せます。爆発したとき持っていた人が脱落。爆弾を持っている人は1.2倍速く走れます。最後の1人になった人の勝ち。"], unit: "up", better: "high", sec: 300, live: true, range: [14000, 52000] },
 ];
 export const miniOf = (id: string) => MINIS.find((m) => m.id === id) ?? MINIS[0];
 /** A result that is only worked out: the same chances for everybody, with a little difference between the four seats */
