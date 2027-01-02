@@ -39,12 +39,12 @@ h1,h2,.word,.main,.second,.banner,.plank,.count b,.popc strong,.round b,.plate b
 .do{font:400 22px/1.3 var(--pop)!important;margin:6px 0 8px!important}.goalrow{display:grid;justify-items:center;gap:8px;font-size:17px}.goalrow>.pict .p3{width:1.9em;height:1.9em}.minibox details>summary[aria-label]{display:grid;place-items:center}.minibox summary .p3{width:36px;height:36px}.yours em .medal{font-size:20px!important}.dotcat{width:16px;height:16px;border-radius:50%;background:var(--k);box-shadow:inset 0 2px 3px rgba(255,255,255,.5)}.handover .pict{font-size:1.5em}.goods.three .ware .k3{margin:0 auto}
 /* help, tutorial, results */
 .how .rules li>span,.how .spaces li>span{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;flex:1}.how .rules .pict,.how .spaces .pict{font-size:1.08em}.how .rules b,.how .spaces b{font-family:var(--pop);font-weight:400}.how .pict em{font:800 13.5px/1.4 "Noto Sans JP Variable",sans-serif;white-space:normal}.how .vehs li>span{justify-content:center}.how .vehs .pict{font-size:1.35em}.looks{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.fxs{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px;margin:12px 0;padding:0}.fxs li{display:grid;place-items:center;min-height:52px;padding:6px 4px 10px;border:0 solid transparent;border-image:var(--s-paper) 44 fill/14px;border-bottom:3px solid #1b7a4d}.fxs .bad{color:#8c2b22}.fxs .pict{font-size:1em;flex-wrap:nowrap}
+
 .read summary{display:grid;place-items:center;min-height:44px;cursor:pointer}.read summary .ic{width:24px;height:24px}.read ul{padding:0 4px;list-style:none;font-size:14px;line-height:1.5}.chance.pay th .ic{width:20px;height:20px}.chance .medal{font-size:15px!important}
 .tut-art>.pict{font-size:clamp(24px,7vw,34px);flex-wrap:nowrap}.tut-art .pict .p3{width:2.3em;height:2.3em;margin:0}
 .behind .pict{font-size:1.25em}.ledger th .ic{width:20px;height:20px;vertical-align:-.25em;margin-right:5px}.race th[scope=row]{display:flex;align-items:center;gap:6px}.facts summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
 .way small .ic,.dest small .ic,.behind .ic{display:inline-block!important}.dest small{display:inline-flex!important;align-items:center;gap:3px;white-space:nowrap}.way small{flex-wrap:nowrap;white-space:nowrap}.way b{font-size:15px}
-.fxs li{display:flex!important;justify-content:center;align-items:center}.how .vehs .card.back{background-size:cover}.race th[scope=row]{border:0}.race thead .ic{display:inline-block}
+.how .vehs .card.back{background-size:cover}.race th[scope=row]{border:0}.race thead .ic{display:inline-block}
 .minibox details>summary[aria-label]::after,.title .extra summary::after{margin:0}
 
 /* the title: a bright morning, the globe in the middle, the four travelers side by side in front of it, two counters, one big button */
