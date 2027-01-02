@@ -36,9 +36,11 @@ const far = (a: Lab, b: Lab) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]
 /** Where a mixed color came from, so a shade of the main color becomes the same shade of the new one */
 const FROM = new Map<string, [string, string, number]>();
 export const note = (r: string, a: string, b: string, t: number) => { if (now && r !== a) FROM.set(r, [a.toLowerCase(), b.toLowerCase(), t]); return r; };
-let now: ((c: string, head: boolean) => string) | null = null;
+let now: ((c: string, head: boolean) => string) | null = null, still = false;
 /** The color that really goes into the model; without a chosen color always the one of the recipe */
 export const dye = (c: string, head = false) => (now ? now(c.toLowerCase(), head) : c);
+/** for a color that runs into another one on the same piece: it does not step aside */
+export const dyeInto = (c: string, head = false) => { still = true; try { return dye(c, head); } finally { still = false; } };
 
 interface Rule { own: string[]; wild: boolean; where: "h" | "b" | ""; /** the new color, or none: then the part only says what the others must not touch */ to?: string; M: Lab; T: Lab; skin: boolean }
 const hue = (q: Lab) => Math.atan2(q[2], q[1]), chroma = (q: Lab) => Math.hypot(q[1], q[2]);
@@ -52,11 +54,11 @@ export function dyed<T>(id: string, want: { skin?: string; outfit?: string; body
   const near = (q: Lab, { wild, M }: Rule) => wild && chroma(q) > 0.04 && chroma(M) > 0.04 && Math.abs(Math.atan2(Math.sin(hue(q) - hue(M)), Math.cos(hue(q) - hue(M)))) < 0.3 && Math.abs(q[0] - M[0]) < 0.2;
   const fits = (r: Rule, head: boolean) => !r.where || (r.where === "h") === head, owner = (c: string, head: boolean) => R.find((r) => fits(r, head) && r.own.includes(c)) ?? (KEEP.has(c) ? undefined : R.find((r) => fits(r, head) && near(lab(c), r)));
   const turn = (c: string, head: boolean, deep = 0): string => {
-    const k = c + (head ? "h" : "b"), old = done.get(k); if (old) return old; let r = c; const mix = FROM.get(c), mine = R.find((x) => fits(x, head) && x.own.includes(c)) ?? (mix || KEEP.has(c) ? undefined : owner(c, head));
+    const k = c + (head ? "h" : "b") + (still ? "s" : ""), old = done.get(k); if (old) return old; let r = c; const mix = FROM.get(c), mine = R.find((x) => fits(x, head) && x.own.includes(c)) ?? (mix || KEEP.has(c) ? undefined : owner(c, head));
     if (mine) r = !mine.to ? c : c === mine.own[0] ? mine.to : shade(c, mine); else if (KEEP.has(c)) r = c;
     else if (mix && deep < 6) { const scalp = owner(mix[1], head)?.skin && !FROM.has(mix[0]) && !owner(mix[0], head), a = scalp ? mix[0] : turn(mix[0], head, deep + 1), b = owner(mix[1], head) ? turn(mix[1], head, deep + 1) : mix[1]; r = a === mix[0] && b === mix[1] ? c : "#" + new THREE.Color(a).lerp(new THREE.Color(b), mix[2]).getHexString(); }
     // a detail on fur or cloth that would vanish on the new color steps aside; nothing does that for a new skin, and the skin never does
-    else if (c !== bare) for (const x of R) { if (x.skin || !x.to) continue; const q = lab(c); if (far(q, x.M) > 0.09 && far(q, x.T) < 0.08) { r = hex([q[0] + (x.T[0] > 0.6 ? -0.19 : 0.2), q[1], q[2]]); break; } }
+    else if (c !== bare && !still) for (const x of R) { if (x.skin || !x.to) continue; const q = lab(c); if (far(q, x.M) > 0.09 && far(q, x.T) < 0.08) { r = hex([q[0] + (x.T[0] > 0.6 ? -0.19 : 0.2), q[1], q[2]]); break; } }
     if (!deep) done.set(k, r); return r;
   };
   FROM.clear(); now = turn; try { return build(); } finally { now = null; }

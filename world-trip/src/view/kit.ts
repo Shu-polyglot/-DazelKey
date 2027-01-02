@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { dye } from "./dye.ts";
+import { dye, dyeInto } from "./dye.ts";
 import { painted } from "./paint.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -28,7 +28,7 @@ export class Kit {
   /** a round bar from a to b */
   bar(a: number[], b: number[], r: number, c: string, r2 = r, seg = 8) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r2, r, d.length(), seg); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); A.add(B).multiplyScalar(0.5); return this.add(g, c, A.x, A.y, A.z); }
   /** Tints the part added last, point by point: f gives a color and how much of it */
-  tint(f: (x: number, y: number, z: number) => [string, number]) { const g = this.parts.at(-1)!, p = g.attributes.position, c = g.attributes.color, a = new THREE.Color(), b = new THREE.Color(); for (let i = 0; i < p.count; i++) { const [k, t] = f(p.getX(i), p.getY(i), p.getZ(i)); if (t <= 0) continue; a.fromBufferAttribute(c as THREE.BufferAttribute, i).lerp(b.set(dye(k, this.head)), Math.min(1, t)); c.setXYZ(i, a.r, a.g, a.b); } return this; }
+  tint(f: (x: number, y: number, z: number) => [string, number]) { const g = this.parts.at(-1)!, p = g.attributes.position, c = g.attributes.color, a = new THREE.Color(), b = new THREE.Color(); for (let i = 0; i < p.count; i++) { const [k, t] = f(p.getX(i), p.getY(i), p.getZ(i)); if (t <= 0) continue; a.fromBufferAttribute(c as THREE.BufferAttribute, i).lerp(b.set(dyeInto(k, this.head)), Math.min(1, t)); c.setXYZ(i, a.r, a.g, a.b); } return this; }
   /** Puts a finished toy into this one, turned by ry and moved */
   join(o: Kit, x: number, y: number, z: number, ry = 0, s = 1) { const m = new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(s, s, s)).setPosition(x, y, z); for (const g of o.parts) this.parts.push(g.applyMatrix4(m)); return this; }
   get empty() { return !this.parts.length; }

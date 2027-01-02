@@ -18,7 +18,11 @@ export const saved = {
 export const minis = { auto: () => read("mini.auto", false, (x) => typeof x === "boolean"), setAuto: (on: boolean) => write("mini.auto", on), recent: () => read<string[]>("mini.recent", [], (x) => isList(x) && (x as unknown[]).every(isText)), played: (id: string) => write("mini.recent", [...minis.recent().filter((x) => x !== id), id].slice(-30)) };
 
 /** How the 3D games are played on this device */
-export const rig = { sense: () => read<number>("rig.sense", 1, (x) => x === 0.6 || x === 1 || x === 1.6), setSense: (x: number) => write("rig.sense", x), quality: () => read<"auto" | "high" | "low">("rig.quality", "auto", (x) => x === "auto" || x === "high" || x === "low"), setQuality: (x: "auto" | "high" | "low") => write("rig.quality", x), /** empty places of a room are filled by the computer */ bots: () => read<boolean>("rig.bots", true, (x) => typeof x === "boolean"), setBots: (x: boolean) => write("rig.bots", x) };
+export const rig = { sense: () => read<number>("rig.sense", 1, (x) => x === 0.6 || x === 1 || x === 1.6), setSense: (x: number) => write("rig.sense", x), quality: () => read<"auto" | "high" | "low">("rig.quality", "auto", (x) => x === "auto" || x === "high" || x === "low"), setQuality: (x: "auto" | "high" | "low") => write("rig.quality", x), /** what the mouse does in a running game: steer = run toward the cursor, look = turn the view */ mouse: () => read<"steer" | "look">("rig.mouse", "steer", (x) => x === "steer" || x === "look"), setMouse: (x: "steer" | "look") => write("rig.mouse", x), /** empty places of a room are filled by the computer */ bots: () => read<boolean>("rig.bots", true, (x) => typeof x === "boolean"), setBots: (x: boolean) => write("rig.bots", x) };
+
+/** The room this device was in, so that a reload or an empty battery does not lose the place. on = a trip is going on and nobody has left it on purpose */
+export interface Berth { code: string; key: string; at: number; on: boolean }
+export const berth = { load: () => { const b = read<Berth | null>("room", null, (x) => isObj(x) && isText((x as Berth).code) && isText((x as Berth).key) && typeof (x as Berth).at === "number"); return b && Date.now() - b.at < 23 * 3600e3 ? b : null; }, save: (b: Berth) => write("room", b), clear: () => write("room", null) };
 
 /** look is missing as long as nobody has chosen: then the seat plays with its own character */
 export interface Profile { name: string; look?: Look }

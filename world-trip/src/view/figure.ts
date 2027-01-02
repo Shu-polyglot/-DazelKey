@@ -5,6 +5,7 @@ import { Kit } from "./kit.ts";
 import { painted } from "./paint.ts";
 import { cord, egg, less, lock, loft, limb, mixc, pair, Skull, slab, smooth, type Shape, type V3 } from "./shapes.ts";
 import { CAST } from "./cast.ts";
+import type { Face } from "./heads.ts";
 export { detail } from "./shapes.ts";
 
 /* The body every character shares: a chibi figure, 1 unit tall, feet at the origin, looking along +z. The joints are always at the same places, so everybody walks, waves and cheers with the same clips.
@@ -32,8 +33,10 @@ export class Doll {
   sk = new Skull({ w: 0.735, jaw: 0.1, cheek: 0.03, chin: 0.05, long: 1 }); skin = "#f3c9a5";
   /** size of the whole figure; of the head; where the head sits */
   size = 1; big = 1; lift = 0; rest = 0.28; swing = 0.62;
-  /** how much wider and deeper the torso is than a slim person, and its belly */
-  fat = 1; deep = 1; belly = 0; /** a narrower waist */ slim = 0;
+  /** only the other one of a pair (cast/pairs.ts): what it is to become, and what is different about its face */
+  to: "m" | "f" | null = null; twin: Partial<Face> | null = null; /** the recipe itself is through; what comes now is meant as it is said */ dressed = false;
+  /** how much wider and deeper the torso is than a slim person, and its belly. A woman made from the recipe of a man is less broad, a man made from that of a woman has no narrow waist */
+  private body = { fat: 1, deep: 1, slim: 0 }; belly = 0; get fat() { return this.to === "f" ? 1 + (this.body.fat - 1) * 0.6 : this.to === "m" ? Math.max(this.body.fat, 1.05) : this.body.fat; } set fat(v: number) { this.body.fat = v; } get deep() { return this.to === "f" ? 1 + (this.body.deep - 1) * 0.7 : this.body.deep; } set deep(v: number) { this.body.deep = v; } /** a narrower waist */ get slim() { return this.to === "f" ? Math.max(this.body.slim, 0.12) : this.to === "m" ? 0 : this.body.slim; } set slim(v: number) { this.body.slim = v; }
   W(y: number) { return lerp(WIDE, y) * this.fat * (1 + this.belly * 0.5 * Math.exp(-(((y - 0.33) / 0.09) ** 2))) * (1 - this.slim * Math.exp(-(((y - 0.4) / 0.07) ** 2)) - this.slim * 0.4 * smooth(0.46, 0.54, y)); }
   D(y: number) { return lerp(DEEP, y) * this.deep * (1 + this.belly * Math.exp(-(((y - 0.33) / 0.09) ** 2))); }
   /** a point on the front (or back) of the torso, e above it */
@@ -105,10 +108,10 @@ export class Doll {
     if (o.lash) for (const [a, q] of [[0.05, 0.09], [0.32, 0.09], [0.62, 0.07]]) { const A = s > 0 ? a : Math.PI - a, p = rim(A); k.bar(p, [p[0] + Math.cos(A) * q, p[1] + Math.sin(A) * q * 0.7 + 0.03, p[2] + 0.012], 0.01, line, 0.003, 5); }
     this.li.add(egg(w * 1.12, h * 1.1, 0.095, 18), this.skin, x, y, z + 0.022, 0, 0, tilt).add(cord([-1, -0.5, 0, 0.5, 1].map((t) => [...turn(t * w * 1.0, -0.02 + Math.abs(t) * 0.022), z + 0.112 - t * t * 0.045] as V3), 0.012, 0.012, 5), line === "none" ? mixc(this.skin, "#1d1519", 0.5) : line); return this;
   }
-  eyes2(o: Eye = {}) { return this.eye(-1, o).eye(1, o); }
+  eyes2(e: Eye = {}) { const o = this.to === "f" ? { ...e, lash: true, w: (e.w ?? 0.15) * 1.05, h: (e.h ?? 0.19) * 1.07 } : this.to === "m" ? { ...e, lash: false, h: (e.h ?? 0.19) * 0.9 } : e; return this.eye(-1, o).eye(1, o); }
   /** a line on the face; up = lift off the skin */
   draw(P: [number, number][], r: number, col: string, up = 0.006) { this.k.add(cord(P.map(([x, y]) => this.at(x, y, up)), r, r, 6), col); return this; }
-  brows(col: string, o: { r?: number; y?: number; /** angry > 0, worried < 0 */ slope?: number; arch?: number } = {}) { const y = o.y ?? 0.2, a = o.arch ?? 0.03, q = o.slope ?? 0; for (const s of [-1, 1]) this.k.add(lock([[0.17, y - 0.02 - q], [0.32, y + a], [0.45, y + a * 0.75 + q], [0.54, y - 0.03 + q]].map(([x, v]) => this.at(s * x, v, 0.014)), o.r ?? 0.038, 0.55), col); return this; }
+  brows(col: string, o: { r?: number; y?: number; /** angry > 0, worried < 0 */ slope?: number; arch?: number } = {}) { if (this.to) o = { ...o, r: this.to === "f" ? Math.min(0.038, (o.r ?? 0.038) * 0.72) : Math.max(0.05, (o.r ?? 0.038) * 1.25), slope: (o.slope ?? 0) * (this.to === "f" ? 0.6 : 1) }; const y = o.y ?? 0.2, a = o.arch ?? 0.03, q = o.slope ?? 0; for (const s of [-1, 1]) this.k.add(lock([[0.17, y - 0.02 - q], [0.32, y + a], [0.45, y + a * 0.75 + q], [0.54, y - 0.03 + q]].map(([x, v]) => this.at(s * x, v, 0.014)), o.r ?? 0.038, 0.55), col); return this; }
   mouth(kind: "smile" | "calm" | "laugh" | "smirk" | "frown" | "grin" | "o", o: { y?: number; w?: number; col?: string; fangs?: string; up?: number } = {}) {
     const y = o.y ?? -0.56, w = o.w ?? 0.15, c = o.col ?? mixc(this.skin, "#5a1822", 0.72), up = o.up ?? 0.006, arc = (b: number): [number, number][] => Array.from({ length: 9 }, (_, i) => { const t = i / 4 - 1; return [t * w, y + b * t * t]; });
     if (kind === "smile") this.draw(arc(0.055), 0.018, c, up); else if (kind === "calm") this.draw(arc(0.006), 0.018, c, up); else if (kind === "frown") this.draw(arc(-0.05), 0.018, c, up); else if (kind === "smirk") this.draw(arc(0.05).map(([x, v]) => [x, x > 0 ? v + x * 0.3 : v]), 0.018, c, up);

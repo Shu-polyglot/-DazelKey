@@ -8,7 +8,8 @@ import { surpriseOf } from "./core/surprise.ts";
 import type { Action, GameEvent, GameState, Result } from "./core/types.ts";
 import { isGold, isVehicle, VEHICLE } from "./core/vehicles.ts";
 import { photoOf, SOUVENIRS, THEMES } from "./core/world.ts";
-import type { Session } from "./session/session.ts";
+import type { Session, Together } from "./session/session.ts";
+import { show } from "./platform/play.ts";
 import type { Look } from "./characters.ts";
 import { PACE, resultTime, stepTime } from "./pace.ts";
 import { cardName, cardPic, rare } from "./ui/cards.ts";
@@ -18,7 +19,7 @@ import { prop } from "./ui/prop.ts";
 import { chip } from "./ui/guide.ts";
 import { Hud, souvenirName, type Pictures, type Shown } from "./ui/hud.ts";
 import { endScreen } from "./ui/end.ts";
-import { L, result as scoreText, runMini } from "./ui/minigame.ts";
+import { L, lobby, result as scoreText, runMini } from "./ui/minigame.ts";
 import { does, effect, medal, pict, prizeRow, type Tok } from "./ui/pict.ts";
 import { isYou, lookOf, nameOf, placeName, turnOf } from "./ui/names.ts";
 import { nth, num, t } from "./i18n.ts";
@@ -41,11 +42,11 @@ type Tone = "good" | "bad" | "gold" | "note" | "";
 interface Line { icon: Glyph; text: string; tone: Tone; say: Tok[] | HTMLElement }
 /** Replays what the session reports, one event at a time, moves the camera, then waits for the next choice. Every change of scene is a page of the curtain. */
 export class Director {
-  private q: Result[] = []; private busy = false; private hud: Hud; private shown: Shown[]; private hops = 0; private fast = false; private skip = false; private v: View; private session: Session; private exit: () => void; private again: () => void; over = false; private cur = 0; private off: () => void; private root: HTMLElement; private walk = 1; private riding = false; private picked = "";
+  private q: Result[] = []; private busy = false; private hud: Hud; private shown: Shown[]; private hops = 0; private fast = false; private skip = false; private v: View; private session: Session; private exit: () => void; private again: () => void; over = false; private cur = 0; private off: () => void; private root: HTMLElement; private walk = 1; private riding = false; private picked = ""; private now: GameState; private net: Together | undefined; private asked = 0; private clear: (() => void) | null = null;
   constructor(root: HTMLElement, v: View, session: Session, exit: () => void, again: () => void) {
-    this.root = root; this.v = v; this.session = session; this.exit = exit; this.again = again; const s = session.state, { stage, tokens, board } = v; stage.speed = 1; curtain.speed = () => stage.speed;
+    this.root = root; this.v = v; this.session = session; this.exit = exit; this.again = again; const s = session.state, { stage, tokens, board } = v; this.now = s; this.net = session.net; stage.speed = 1; curtain.speed = () => stage.speed;
     this.hud = new Hud(root, v.pic, {
-      hurry: () => { this.skip = true; this.pace(); }, speed: () => { this.fast = !this.fast; this.pace(); return this.fast; }, quit: () => this.leave(), map: (on) => { stage.map(on); board.links(on); },
+      hurry: () => { this.skip = true; this.pace(); }, speed: () => { this.fast = !this.fast; this.pace(); return this.fast; }, quit: () => this.leave(), ...(session.net ? { react: (e: string) => session.net!.react(e) } : {}), map: (on) => { stage.map(on); board.links(on); },
       // where a card can lead: rings on the spaces, dots along the roads
       ends: (n) => { const st = this.state, p = st.players[st.turn]; board.unmark(); if (!n) { board.ends([]); return; } board.roadsTo(NEXT[p.pos].map((to, i) => ({ ids: leadsTo(p.pos, to).ids.slice(0, n.length ? Math.max(...n) + 1 : 3), color: n.length ? "#E5A34D" : BRANCH[i % 6] }))); board.ends([...new Set(n.flatMap((k) => reachable(st, k)))], "#E5A34D"); const m = Math.max(3, ...n); this.stand(p.id, m > 3 ? { view: 4.4 + m * 0.95, pitch: SHOT.turn.pitch } : SHOT.turn, this.next(p.pos)); },
       ride: (mode, to) => { board.ends([]); if (!to) { board.unmark(); return; } const p = this.state.players[this.state.turn].pos; board.rideTo(mode, p, to); const T = [p, ...to.map(placeId)].map((i) => SPOT[i]), c = T.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(T.length), wide = Math.max(...T.map((x) => x.angleTo(c))) * 15; stage.shot(c, { view: Math.min(17, Math.max(8, wide * 1.2)), pitch: SHOT.turn.pitch + 0.25, sink: Math.min(0.8, wide / 30) }); },
@@ -53,21 +54,26 @@ export class Director {
     });
     this.shown = s.players.map((p) => ({ coins: p.coins, photos: [...p.photos], hand: [...p.hand], ticket: p.ticket, wins: p.wins, pos: p.pos })); this.mark(); this.hud.onLayout = (l, t, r, b) => stage.inset(l, t, r, b);
     tokens.setup(s.players.map((p) => p.chara), s.players.map((p) => p.pos), s.players.map(lookOf)); board.signsOn = true; board.avoid = () => this.hud.zones(); this.hud.mount(s, this.shown, session.seats); this.off = stage.every(() => { this.hud.ringArrows((id) => stage.screen(SPOT[id]), this.state.players[this.state.turn].pos); });
-    session.onResult = (r) => { if (r.state.phase === "over") trip.clear(); else trip.save(r.state); this.q.push(r); void this.drain(); }; void this.opening(s);
+    session.onResult = (r) => { if (!this.net) { if (r.state.phase === "over") trip.clear(); else trip.save(r.state); } this.q.push(r); this.pace(); this.behind(); void this.drain(); }; if (this.net) { const on = this.net.on; on.react = (p, e) => this.hud.react(p, e); on.away = (L) => this.hud.away(L); on.weak = (x) => this.hud.weak(x); document.addEventListener("visibilitychange", this.behind); } void this.opening(s);
   }
-  get state() { return this.session.state; }
-  private leave() { this.shut(); this.exit(); }
+  /** what the screen has reached; over the net the game may be a few moves ahead */
+  get state() { return this.now; }
+  /** Somebody who looked away for long does not watch everything again: the trip is shown as it is now */
+  private behind = () => { if (this.net && !document.hidden && this.q.length > 7 && performance.now() - this.asked > 5000) { this.asked = performance.now(); this.net.resync(); } };
+  /** Another picture of the same trip takes over */
+  stop() { if (!this.over) this.shut(); }
+  private leave() { this.shut(); this.net?.leave(); this.exit(); }
   private close: (() => void) | null = null;
-  private shut() { this.over = true; this.close?.(); this.close = null; this.root.classList.remove("showtime"); curtain.clear(); this.off(); this.hud.free(); const { stage, board } = this.v; stage.map(false); board.links(false); stage.speed = 1; board.unmark(); board.ends([]); board.hot([]); }
+  private shut() { this.over = true; this.clear?.(); this.clear = null; document.removeEventListener("visibilitychange", this.behind); if (this.net) this.net.on = {}; this.close?.(); this.close = null; this.root.classList.remove("showtime"); curtain.clear(); this.off(); this.hud.free(); const { stage, board } = this.v; stage.map(false); board.links(false); stage.speed = 1; board.unmark(); board.ends([]); board.hot([]); }
   /** Everybody plays at the same speed. Faster only if the player asks for it: x2 in the menu, or the button during a computer turn. */
-  private pace() { this.v.stage.speed = (this.fast ? 2 : 1) * (this.skip ? 3 : 1); }
+  private pace() { this.v.stage.speed = (this.fast ? 2 : 1) * (this.skip ? 3 : 1) * (this.net && this.q.length > 1 ? 2.5 : 1); }
   private human(p: number) { return this.session.seats.includes(p); }
   /** the nearest hot spot: the camera looks that way */
   private next(pos: number) { const k = [...this.hud.hotNow].sort((a, b) => walk(pos, placeId(a)) - walk(pos, placeId(b)))[0]; return k && placeId(k) !== pos ? SPOT[placeId(k)] : undefined; }
   /** the camera stands behind a player and looks toward a point */
   private stand(p: number, s: Shot, toward?: THREE.Vector3) { const { stage, tokens } = this.v; stage.shot(tokens.pos(p), s, toward); }
   /** One page of the curtain, in the colour of a traveler. During a computer turn it carries the button to go faster. */
-  private async page(s: Scene, p = this.cur) { if (this.over) return; const P = this.state.players[p]; this.v.stage.maxStep = 0.05; await curtain.play({ voice: s.id === "round" && this.state.round >= ROUNDS - 2 ? "last" : s.id === "turn" && !this.human(p) ? undefined : VOICE[s.id ?? ""], me: CHARA[P.chara].color, ...(!this.human(p) && s.sec ? { hurry: () => { this.skip = true; this.pace(); } } : {}), ...s }); }
+  private async page(s: Scene, p = this.cur) { if (this.over) return; const P = this.state.players[p]; this.v.stage.maxStep = 0.05; if (this.net && s.sec === 0) s = this.q.length > 1 ? { ...s, sec: PACE.pick } : { ...s, auto: 10 }; await curtain.play({ voice: s.id === "round" && this.state.round >= ROUNDS - 2 ? "last" : s.id === "turn" && !this.human(p) ? undefined : VOICE[s.id ?? ""], me: CHARA[P.chara].color, ...(!this.human(p) && s.sec ? { hurry: () => { this.skip = true; this.pace(); } } : {}), ...s }); }
   private async opening(s: GameState) {
     const { stage, board } = this.v; this.busy = true; const back = s.seq > 0; setMusic(!back ? "intro" : s.round >= ROUNDS - 2 ? "tense" : "board"); this.hud.setRound(s.round, s.final); this.hud.hotNow = back ? [...s.hot] : []; this.hud.theme = s.theme; this.cur = back ? s.turn : (this.session.seats[0] ?? 0); this.hud.turn(this.cur); this.hud.busy(s.players[this.cur], t("Get ready")); if (back) board.hot(s.hot);
     await this.page({ id: "mission", mood: "calm", over: "HOT SPOT HUNT", glyph: "camera", title: back ? t("Welcome back!") : t("Most photos win!"), sub: back ? t("Your trip goes on where you left it.") : t("Win coins in mini-games. Reach a hot spot and pay {n} coins for a souvenir photo.", { n: PHOTO_COST }), parts: back ? [pict(t("Round {n}", { n: s.round }), "@turn", `${s.round}/${ROUNDS}`)] : [pict(t("Win coins in mini-games. Reach a hot spot and pay {n} coins for a souvenir photo.", { n: PHOTO_COST }), "#die5", ">", "#coin", "10", ">", "#camera"), pict(t("{n} rounds. If the lead is shared, extra rounds follow.", { n: ROUNDS }), "@turn", ROUNDS, ">", "#camera", icon.arrow(0), "=", "#trophy")], sec: PACE.mission, mid: () => { this.v.tokens.setActive(this.cur, s.players[this.cur].chara); if (back) this.stand(this.cur, SHOT.turn, this.next(s.players[this.cur].pos)); else { stage.cruise({ view: 12.5, pitch: 0.85, sink: 0.55 }, 0.32); this.hud.quiet(true, pict(t("12 countries, 3 airports, 3 seaports, one start: Japan"), "@city", 12, "@plane", 3, "@ferry", 3)); } stage.cut(); } }, this.cur);
@@ -76,10 +82,11 @@ export class Director {
   }
   /** Waits, but a tap on the picture goes on */
   private async pause(sec: number) { let on = true; const f = () => { on = false; }, t0 = performance.now(); addEventListener("pointerdown", f); while (!this.over && (performance.now() - t0) / 1000 < sec && (on || (performance.now() - t0) / 1000 < 1.2)) await new Promise((r) => setTimeout(r, 50)); removeEventListener("pointerdown", f); }
-  private async drain() { if (this.busy) return; this.busy = true; let last: Result | undefined; while (this.q.length && !this.over) { last = this.q.shift()!; for (const e of last.events) { if (this.over) break; if (e.t !== "coins") await this.pour(); await this.play(e, last.state); } if (!this.over) await this.pour(); if (!this.over && last.state.phase !== "over" && this.human(last.state.turn)) await this.flush(); } this.busy = false; if (last && !this.over) this.prompt(last.state); }
+  private async drain() { if (this.busy || this.over) return; this.busy = true; this.clear?.(); this.clear = null; let last: Result | undefined; while (this.q.length && !this.over) { last = this.q.shift()!; this.now = last.state; this.pace(); for (const e of last.events) { if (this.over) break; if (e.t !== "coins") await this.pour(); await this.play(e, last.state); } if (!this.over) await this.pour(); if (!this.over && last.state.phase !== "over" && this.human(last.state.turn)) await this.flush(); } this.busy = false; if (last && !this.over) this.prompt(last.state); }
   private prompt(s: GameState) {
-    if (s.phase === "over") return; if (s.phase === "mini" || s.phase === "duel") { void this.mini(s); return; } const p = s.players[s.turn], { board, stage } = this.v, send = (a: Action) => { board.ends([]); board.unmark(); this.hud.busy(p, t("On the way")); this.session.send(p.id, a); }; this.hud.steps(null); if (s.phase === "pick") { this.cur = p.id; this.hud.turn(p.id); }
-    if (!this.human(p.id)) { this.hud.busy(p, t(s.phase === "fork" ? "Choosing a road" : s.phase === "move" ? "Choosing a card" : "Deciding")); void stage.wait(s.phase === "fork" ? 0.6 : 1).then(() => { if (!this.over) this.session.ready(); }); return; }
+    if (s.phase === "over") return; if (s.phase === "mini" || s.phase === "duel") { void this.mini(s); return; } const p = s.players[s.turn], { board, stage } = this.v, send = (a: Action) => { this.clear?.(); this.clear = null; board.ends([]); board.unmark(); this.hud.busy(p, t("On the way")); this.session.send(p.id, a); }; this.hud.steps(null); if (s.phase === "pick") { this.cur = p.id; this.hud.turn(p.id); }
+    if (!this.human(p.id)) { this.hud.busy(p, t(s.phase === "fork" ? "Choosing a road" : s.phase === "move" ? "Choosing a card" : "Deciding")); void stage.wait(s.phase === "fork" ? 0.6 : 1).then(() => { if (!this.over) this.session.ready(s.seq); }); return; }
+    if (this.net) { this.session.ready(s.seq); const late = window.setTimeout(() => this.hud.hint(t("Choose soon, or the computer plays for you.")), 65000); this.clear = () => clearTimeout(late); }
     switch (s.phase) {
       case "pick": this.hud.pick(s, send); break;
       case "move": this.hud.move(s, send); break;
@@ -93,7 +100,18 @@ export class Director {
   private async mini(s: GameState) {
     const id = s.mini!, people = this.session.seats, scores: (number | null)[] = s.players.map(() => null), g = miniOf(id), auto = minis.auto(); this.skip = false; this.pace(); this.v.board.unmark(); this.v.board.ends([]); this.hud.steps(null); this.hud.map(false); this.root.querySelector(".modal")?.remove(); this.hud.busy(s.players[people[0] ?? 0], t("Mini-game time")); if (s.phase === "mini") minis.played(id); const duel = s.phase === "duel", solo = nameOf(s.players[s.turn]), rivals = s.players.length - 1, D = duelOf(s.players.length), others = s.players.map((p) => p.id).filter((i) => i !== s.turn);
     await this.page({ id: "mini", mood: "mini", over: duel ? "ONE AGAINST ALL" : "MINI GAME", art: h("span", {}, prop("trophy", "huge")), title: L(g.name), sub: L(g.rule), parts: duel ? [pict(rivals === 1 ? t("One on one: whoever does better wins.") : t("{n} against {r}. To win, {n} has to beat at least {k} of them.", { n: solo, r: rivals, k: D.need }), this.hud.facePic(s.turn), "VS", ...others.map((i) => this.hud.facePic(i)), rivals > 1 ? h("small", {}, `${D.need}/${rivals}`) : null), h("p", { class: "fx prizes" }, pict(t("{n} wins: +{a}", { n: solo, a: D.one }), this.hud.facePic(s.turn), "@coin", "+" + D.one), pict(rivals === 1 ? t("{n} wins: +{a}", { n: nameOf(s.players[1 - s.turn]), a: D.rest }) : t("The others win: +{a} each", { a: D.rest }), ...others.map((i) => this.hud.facePic(i)), "@coin", "+" + D.rest))] : [prizeRow(MINI_PAY.slice(0, s.players.length))], sec: PACE.mini, mid: () => sfx.intro() }, people[0]); if (this.over) return;
+    if (this.net) { await this.together(id, duel ? t("One against all") : t("Round {n}: mini-game", { n: s.round }), s.seq); return; }
     if (!auto) { const r = await runMini(this.root, id, this.hud.rivals(), duel ? t("One against all") : s.final ? t("Overtime: mini-game") : t("Round {n}: mini-game", { n: s.round })); r.forEach((x, i) => (scores[i] = x)); } if (!this.over) this.session.send(this.human(s.turn) ? s.turn : people[0], { type: "mini", scores });
+  }
+
+  /** The match with everybody's own device. The result comes from the room, like every other move. */
+  private async together(id: string, head: string, seq: number) {
+    const net = this.net!, field = this.hud.rivals(), me = this.session.seats[0], past = () => this.over || this.q.length > 0 || this.session.state.seq > seq; this.busy = true; let wait = false;
+    while (!past()) {
+      const box = lobby(this.root, id, field, me, head, () => this.session.ready(seq), wait); if (wait) this.session.ready(seq); net.on.set = (L) => box.set(L); this.clear = () => box.close(); const go = await net.match(); box.close(); this.clear = null; net.on.set = undefined; if (!go || this.over) break;
+      const end = () => { go.drive.close(); }; this.clear = end; await show(this.root, this.v.stage, field, go.me, go.drive); this.clear = null; wait = true;
+    }
+    this.busy = false; if (!this.over) void this.drain();
   }
 
   /* ---- one page for everything small that happened in a turn ---- */
@@ -182,6 +200,6 @@ export class Director {
   private async ending(e: Extract<GameEvent, { t: "win" }>, s: GameState) {
     const { stage, tokens, board } = this.v, w = s.players[e.ranking[0]], tie = e.ranks.filter((r) => r === 1).length > 1; await this.flush(); this.hud.map(false); board.unmark(); stage.speed = 1; sfx.win(); setMusic("results");
     await this.page({ id: "win", mood: "gold", over: "THE END", art: this.hud.facePic(w.id), title: tie ? t("A shared first place!") : isYou(w) ? t("You win!") : t("{n} wins!", { n: nameOf(w) }), sub: e.early ? t("The deciding photo came in overtime.") : e.over ? t("Nobody took a photo in {n} extra rounds.", { n: EXTRA }) : t("After {n} rounds", { n: ROUNDS }), parts: [h("p", { class: "tally" }, ic("camera"), h("b", {}, String(w.photos.length)), ic("coin"), h("b", {}, String(w.coins)))], sec: PACE.goal, mid: () => { applause(true); tokens.setActive(-1); this.root.classList.add("showtime"); this.close = this.v.show(s.players.map((p) => ({ chara: p.chara, look: lookOf(p), name: nameOf(p), rank: e.ranks[p.id], photos: p.photos.length, coins: p.coins }))); } }, w.id); if (this.over) return; applause(true); await stage.wait(2.4); if (this.over) return;
-    endScreen(this.root, s, e, { face: (p) => this.hud.face(p), snap: (p, k) => this.v.pic.snap(s.players[p].chara, k, lookOf(s.players[p])), again: () => { this.shut(); this.again(); }, title: () => this.leave() });
+    endScreen(this.root, s, e, { face: (p) => this.hud.face(p), me: this.session.seats[0] ?? 0, room: !!this.net, snap: (p, k) => this.v.pic.snap(s.players[p].chara, k, lookOf(s.players[p])), again: () => { this.shut(); this.net?.home(); this.again(); }, title: () => this.leave() });
   }
 }

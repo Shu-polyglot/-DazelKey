@@ -10,7 +10,7 @@ A world-trip party board game on a globe, for 2 to 4 travelers on one device: on
 - Airports (Finland, US West Coast, Hong Kong) and seaports (Panama, New Zealand, South Africa): 5 coins for a jump
 - 176 spaces: ordinary (nothing happens; also every country that is no hot spot), shop, odd job, surprise, 1 against 3, airport, seaport, country, start
 - Most photos win, then most coins. If the lead is shared after round 10, up to 10 extra rounds follow; the first photo there ends the game and counts as two
-- Japanese and English, names, 192 characters (217 figures with men and women): humanoids with a skin color and an outfit color of their own, creatures with one body color and no clothes, photo album, automatic saving
+- Japanese and English, names, 191 characters (298 figures: every humanoid as a man and as a woman): humanoids with a skin color and an outfit color of their own, creatures with one body color and no clothes, photo album, automatic saving
 
 Live: https://hot-spot-hunt.vercel.app
 

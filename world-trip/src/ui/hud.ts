@@ -19,7 +19,7 @@ import { chip, help } from "./guide.ts";
 import { L, miniList } from "./minigame.ts";
 import { flipBook } from "./book.ts";
 import { prop } from "./prop.ts";
-import { btn, modal, sheet } from "./modal.ts";
+import { btn, modal, sheet, toast } from "./modal.ts";
 import { lookOf, nameOf, placeName, turnOf } from "./names.ts";
 import { does, pict } from "./pict.ts";
 import { whereIs } from "./where.ts";
@@ -28,7 +28,7 @@ import { whereIs } from "./where.ts";
 export interface Shown { coins: number; photos: string[]; hand: Card[]; ticket: boolean; wins: number; pos: number }
 export interface Pictures { faces: string[]; sight: (key: string) => string; goods: (id: string) => string; podium: (who: { chara: number; look?: Look }[], ranks: number[]) => string; snap: (chara: number, id: string, look?: Look) => string; portrait: (look: Look) => string }
 /** What the buttons can ask the 3D view to do */
-export interface Wish { hurry: () => void; ends: (n: number[] | null) => void; ride: (mode: Mode, to: string[] | null) => void; look: (key: string | number | null) => void; map: (on: boolean) => void; speed: () => boolean; quit: () => void }
+export interface Wish { hurry: () => void; ends: (n: number[] | null) => void; ride: (mode: Mode, to: string[] | null) => void; look: (key: string | number | null) => void; map: (on: boolean) => void; speed: () => boolean; quit: () => void; /** tells the others; only when people play together over the net */ react?: (e: string) => void }
 type Send = (a: Action) => void;
 /** Reactions are little models: what they show, and how they are read out */
 export const REACT: [string, string][] = [["clap", "Bravo!"], ["laugh", "Haha!"], ["shock", "Oh no!"], ["cry", "Sniff…"], ["fire", "On fire!"], ["please", "Please!"]];
@@ -93,7 +93,7 @@ export class Hud {
   /** The speech bubble: a word or two and a picture. A text is only read out, a picture is shown. */
   private bubble(title: string | null, text: string | HTMLElement | null, ...right: Child[]) { return h("header", { class: "bubble" }, h("i", { class: "host", "aria-hidden": "true" }), h("div", {}, title ? h("h2", {}, title) : null, text ? h("p", { class: typeof text === "string" ? "sr" : "next" }, text) : null), right.some(Boolean) ? h("span", { class: "right" }, ...right) : null); }
   /** While the game is moving: who, and what they do. For the computer the button makes this turn go faster. */
-  busy(p: Player, text: string) { const cpu = !this.seats.includes(p.id); this.show(() => this.set("idle", h("header", { class: "bubble" }, h("div", {}, h("p", { class: "doing", role: "status", "aria-label": `${nameOf(p)}: ${text}` }, h("b", {}, nameOf(p)), h("i", { class: "wait", "aria-hidden": "true" }, h("i"), h("i"), h("i"))))), cpu ? h("div", { class: "act" }, btn("second hurry", () => this.wish.hurry(), [ic("play"), ic("play")], { "aria-label": t("Faster") })) : null)); }
+  busy(p: Player, text: string) { const cpu = !this.seats.includes(p.id); this.show(() => this.set("idle", h("header", { class: "bubble" }, h("div", {}, h("p", { class: "doing", role: "status", "aria-label": `${nameOf(p)}: ${text}` }, h("b", {}, nameOf(p)), h("i", { class: "wait", "aria-hidden": "true" }, h("i"), h("i"), h("i"))))), cpu && this.wish.react ? h("div", { class: "act" }, btn("second react", () => this.reactions(), [prop("laugh"), prop("clap")], { "aria-label": t("Send a reaction") })) : cpu ? h("div", { class: "act" }, btn("second hurry", () => this.wish.hurry(), [ic("play"), ic("play")], { "aria-label": t("Faster") })) : null)); }
   private show(f: () => void) { this.keep = f; if (!this.mapOn) f(); }
 
   /** One card per turn: pick it, see where it can lead, then go. Walking cards show only their back. */
@@ -159,9 +159,9 @@ export class Hud {
     // three switches: a picture and its state
     const sw = (name: string, look: () => [Glyph, string, boolean], f: () => void) => { const b = btn("sw", () => { f(); draw(); }, []), draw = () => { const [g, s, on] = look(); b.replaceChildren(ic(g), ...(s ? [h("em", {}, s)] : [])); b.setAttribute("aria-label", `${t(name)}: ${s || t(on ? "On" : "Off")}`); b.setAttribute("aria-pressed", String(on)); }; draw(); return b; };
     const link = (id: string, name: string, g: string, f: () => void) => btn("cell", () => { m.remove(); f(); }, [prop(g), h("span", {}, t(name))], { "data-link": id });
-    const m = modal(this.root, t("Menu"), "menu", h("header", {}, h("div", { class: "sws" }, sw(t("Sound"), () => [soundOn() ? "sound" : "mute", "", soundOn()], () => { toggle(); }), sw(t("Speed"), () => ["play", this.fast ? "×2" : "×1", this.fast], () => { this.fast = this.wish.speed(); }), sw(t("Mini-games"), () => ["die", t(minis.auto() ? "Auto" : "Play"), !minis.auto()], () => { minis.setAuto(!minis.auto()); })), btn("back", () => m.remove(), [icon.close()], { "aria-label": t("Keep playing"), "data-close": true })),
+    const m = modal(this.root, t("Menu"), "menu", h("header", {}, h("div", { class: "sws" }, sw(t("Sound"), () => [soundOn() ? "sound" : "mute", "", soundOn()], () => { toggle(); }), sw(t("Speed"), () => ["play", this.fast ? "×2" : "×1", this.fast], () => { this.fast = this.wish.speed(); }), this.wish.react ? "" : sw(t("Mini-games"), () => ["die", t(minis.auto() ? "Auto" : "Play"), !minis.auto()], () => { minis.setAuto(!minis.auto()); })), btn("back", () => m.remove(), [icon.close()], { "aria-label": t("Keep playing"), "data-close": true })),
       h("div", { class: "cells" }, link("map", "Map", "globe", () => this.map(true)), link("ranks", "Standings", "podium", () => this.ranks()), link("album", "Album", "album", () => this.album(this.focus())), link("react", "React", "laugh", () => this.reactions()), link("minis", "Games", "die5", () => miniList(this.root, () => this.rivals())), link("help", "Rules", "ask", () => help(this.root)),
-        link("leave", "Leave", "g:home", () => { const q = modal(this.root, t("Leave the game"), "", h("h2", {}, t("Go back to the title?")), h("p", { class: "note" }, pict(t("This trip is saved on this device. You can continue it from the title."), "#suitcase", icon.check())), h("div", { class: "row" }, btn("second", () => q.remove(), [ic("cross"), t("Stay")], { "data-close": true }), btn("main", () => this.wish.quit(), [ic("home"), t("Leave")]))); })));
+        link("leave", "Leave", "g:home", () => { const q = modal(this.root, t("Leave the game"), "", h("h2", {}, t("Go back to the title?")), h("p", { class: "note" }, pict(t(this.wish.react ? "The computer plays for you until you come back with the code of the room." : "This trip is saved on this device. You can continue it from the title."), this.wish.react ? "@person" : "#suitcase", ...(this.wish.react ? ["@swap", ic("robot")] : [icon.check()]))), h("div", { class: "row" }, btn("second", () => q.remove(), [ic("cross"), t("Stay")], { "data-close": true }), btn("main", () => this.wish.quit(), [ic("home"), t("Leave")]))); })));
   }
   /** everybody in this trip, as they take part in a mini-game */
   rivals(): Rival[] { return this.players.map((p, i) => ({ name: nameOf(p), face: this.face(i), color: tint(p), chara: p.chara, look: lookOf(p), human: p.kind === "human" })); }
@@ -173,8 +173,15 @@ export class Hud {
         h("div", { class: "scroll", role: "group", "aria-label": `${t("Race to the hot spots")}. ${t("Steps on foot from where each traveler is now. Ports can be quicker.")}` }, h("table", { class: "ledger race" }, h("thead", {}, h("tr", {}, h("th", { "aria-label": t("Hot spot") }, ic("hot"), ic("walk")), ...order.map((i) => h("th", { scope: "col", "aria-label": nameOf(this.players[i]) }, this.img(i))))), h("tbody", {}, ...H.map((k, j) => h("tr", {}, h("th", { scope: "row" }, flagImg(k), placeName(k)), ...order.map((i) => h("td", { class: D[j][i] === Math.min(...D[j]) ? "best" : "" }, D[j][i] ? String(D[j][i]) : icon.check())))))))); });
   }
 
+  /* ---- the others over the net ---- */
+  /** Whoever is away is moved by the computer until they come back */
+  away(L: boolean[]) { L.forEach((on, i) => { const c = this.cards[i]; if (!c || c.classList.contains("gone") === on) return; c.classList.toggle("gone", on); toast(this.root, t(on ? "{n} lost the connection. The computer plays until they are back." : "{n} is back!", { n: nameOf(this.players[i]) })); }); }
+  /** The own line is down */
+  weak(on: boolean) { const old = this.root.querySelector(".netline"); if (!on) { old?.remove(); return; } if (!old) this.root.append(h("div", { class: "netline", role: "status" }, t("Connecting again…"))); }
+  hint(text: string) { toast(this.root, text); }
+
   /* ---- reactions ---- */
-  private reactions() { const m = modal(this.root, t("Send a reaction"), "", h("h2", { class: "sr" }, t("Send a reaction")), h("div", { class: "emoji" }, ...REACT.map(([e, name]) => btn("", () => { m.remove(); this.react(this.me, e); const C = this.players.filter((p) => p.kind === "cpu"); if (C.length) setTimeout(() => this.react(C[Math.floor(Math.random() * C.length)].id, REACT[Math.floor(Math.random() * REACT.length)][0]), 700); }, [prop(e)], { "aria-label": t(name) }))), btn("link", () => m.remove(), [icon.close()], { "data-close": true, "aria-label": t("Close") })); }
+  private reactions() { const m = modal(this.root, t("Send a reaction"), "", h("h2", { class: "sr" }, t("Send a reaction")), h("div", { class: "emoji" }, ...REACT.map(([e, name]) => btn("", () => { m.remove(); this.react(this.me, e); if (this.wish.react) { this.wish.react(e); return; } const C = this.players.filter((p) => p.kind === "cpu"); if (C.length) setTimeout(() => this.react(C[Math.floor(Math.random() * C.length)].id, REACT[Math.floor(Math.random() * REACT.length)][0]), 700); }, [prop(e)], { "aria-label": t(name) }))), btn("link", () => m.remove(), [icon.close()], { "data-close": true, "aria-label": t("Close") })); }
   react(p: number, e: string) { const c = this.cards[p]; if (!c?.isConnected) return; c.querySelector(".bub")?.remove(); const b = h("span", { class: "bub", role: "status", "aria-label": `${nameOf(this.players[p])}: ${t(REACT.find((x) => x[0] === e)?.[1] ?? e)}` }, prop(e)); c.append(b); setTimeout(() => b.remove(), 2400); }
 
   photoPic(p: number, id: string) { return h("div", { class: "print" }, h("img", { class: "polaroid", src: this.pic.snap(this.players[p].chara, id, lookOf(this.players[p])), alt: souvenirName(id) }), h("span", {}, flagImg(photoOf(id).key), placeName(photoOf(id).key))); }

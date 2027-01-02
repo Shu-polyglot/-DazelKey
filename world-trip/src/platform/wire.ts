@@ -1,7 +1,8 @@
+import type { Action, Result } from "../core/types.ts";
 import type { Body, Happening, Input, Match } from "./sim.ts";
 
 /* What goes over the line between a device and the room. Small things many times a second are bytes, everything else is JSON. Used by both sides. */
-export const VERSION = 1, /** steps in one packet of the hands, and steps between two pictures of the match */ BATCH = 3, SHOW = 3;
+export const VERSION = 2, /** steps in one packet of the hands, and steps between two pictures of the match */ BATCH = 3, SHOW = 3;
 /** Codes are easy to say and to type: no I, O, 0 or 1 */
 export const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ", CODE = 4;
 export const cleanCode = (x: string) => x.toUpperCase().replace(/[^A-Z]/g, "").slice(0, CODE);
@@ -9,9 +10,24 @@ export const isCode = (x: string) => x.length === CODE && [...x].every((c) => LE
 export interface Member { id: number; name: string; look: string; /** whoever opened the room, or the next in line */ host: boolean; away?: boolean }
 /** One who takes part: a member, or a computer traveler */
 export interface Entrant { name: string; look: string; human: boolean; member: number }
-export type ToRoom = { t: "hi"; v: number; name: string; look: string; key: string } | { t: "start"; bots: boolean } | { t: "ping"; at: number };
+/** A trip that goes on in the room, for everybody who looks at the door */
+export interface Crew { round: number; seats: { name: string; look: string; member: number; away: boolean }[] }
+export type ToRoom =
+  /** seq: the last move this device has seen, if its trip is still on the screen */
+  | { t: "hi"; v: number; name: string; look: string; key: string; seq?: number }
+  /** the mini-game alone; the whole trip */
+  | { t: "start"; bots: boolean } | { t: "sail"; bots: boolean }
+  /** a move of the trip; everything up to this move was shown; all of it again; go on for somebody who is gone; a reaction */
+  | { t: "act"; seq: number; a: Action } | { t: "seen"; seq: number } | { t: "again" } | { t: "take"; p: number } | { t: "react"; e: string }
+  | { t: "ping"; at: number };
 export type ToDevice =
-  | { t: "room"; code: string; me: number; members: Member[]; playing: boolean }
+  | { t: "room"; code: string; me: number; members: Member[]; playing: boolean; trip: Crew | null }
+  /** the trip from the start, or as it is now (no events); me = seat in it */
+  | { t: "trip"; me: number; r: Result }
+  | { t: "did"; r: Result }
+  /** who is ready for the mini-game */
+  | { t: "set"; who: number[] }
+  | { t: "react"; p: number; e: string }
   | { t: "go"; field: Entrant[]; me: number; /** tiles that are not firm any more, for somebody who comes back: index, tick of the warning, tick of the fall */ tiles: [number, number, number][]; outs: number[] }
   | { t: "ev"; L: (Happening & { at?: number })[] }
   | { t: "end"; lasted: number[] }

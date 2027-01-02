@@ -4,6 +4,7 @@ import { lang, t } from "../i18n.ts";
 import { PLAY, type Rival } from "../mini/index.ts";
 import type { Stage } from "../view/stage.ts";
 import { h, ic, icon } from "./dom.ts";
+import { howto } from "./howto.ts";
 import { btn, modal, sheet } from "./modal.ts";
 import { medal, pict, prizeRow } from "./pict.ts";
 
@@ -21,10 +22,16 @@ export async function runMini(root: HTMLElement, id: string, field: Rival[], hea
   for (const [k, me] of people.entries()) {
     const who = field[me], body = h("div", { class: "mini" }), m = modal(root, L(g.name), "minibox", body);
     if (people.length > 1) await new Promise<void>((ok) => { body.replaceChildren(h("div", { class: "handover", style: `--c:${who.color}` }, h("img", { src: who.face, alt: "" }), h("h2", {}, who.name), h("p", { class: "note" }, pict(t("Your turn in the mini-game. Hand the device to {n}.", { n: who.name }), "@phone", ">", "@person", `${k + 1}/${people.length}`)), btn("main", ok, [icon.check(), "OK"], { "aria-label": t("I'm ready") }))); body.querySelector<HTMLElement>(".main")!.focus({ preventScroll: true }); });
-    const go = await new Promise<boolean>((ok) => { body.replaceChildren(h("p", { class: "sr" }, practice ? t("Practice: no coins") : head), poster(g, field.length), h("details", {}, h("summary", {}, t("Rules")), h("p", { class: "rule" }, L(g.rule)), practice ? "" : h("p", { class: "note" }, t("Skip = it is worked out for you, with the same prizes."))), h("div", { class: "row" }, btn("second", () => ok(false), [ic("cross"), practice ? t("Close") : t("Skip")], practice ? { "data-close": true } : {}), btn("main", () => ok(true), [ic("play"), t("Play")]))); body.querySelector<HTMLElement>(".main")!.focus({ preventScroll: true }); }); m.remove(); if (!go) continue;
+    const go = await new Promise<boolean>((ok) => { body.replaceChildren(h("p", { class: "sr" }, practice ? t("Practice: no coins") : head), poster(g, field.length), howto(g.id) ?? "", h("details", {}, h("summary", {}, t("Rules")), h("p", { class: "rule" }, L(g.rule)), practice ? "" : h("p", { class: "note" }, t("Skip = it is worked out for you, with the same prizes."))), h("div", { class: "row" }, btn("second", () => ok(false), [ic("cross"), practice ? t("Close") : t("Skip")], practice ? { "data-close": true } : {}), btn("main", () => ok(true), [ic("play"), t("Play")]))); body.querySelector<HTMLElement>(".main")!.focus({ preventScroll: true }); }); m.remove(); if (!go) continue;
     const r = await PLAY[g.id](root, stage, field, me, crypto.getRandomValues(new Uint32Array(1))[0] >>> 1); out[me] = r[me]; if (g.live) field.forEach((f, i) => { if (!f.human && out[i] === null) out[i] = r[i]; });
     if (practice) { const again = await new Promise<boolean>((ok) => { const box: HTMLElement = ranking(root, g, field, r, me, null, btn("second", () => { box.remove(); ok(false); }, [t("Close")], { "data-close": true }), btn("main", () => { box.remove(); ok(true); }, [t("Again")])); }); if (again) return runMini(root, id, field, head, true); }
   } return out;
+}
+/** Before a match with everybody's own device: the rule, and who is ready. wait = the own match is over, the others still play */
+export function lobby(root: HTMLElement, id: string, field: Rival[], me: number, head: string, ready: () => void, wait = false) {
+  const g = miniOf(id), b = btn("main", () => { b.disabled = true; b.replaceChildren(t("Waiting for the others…")); ready(); }, [icon.check(), t("Ready")]) as HTMLButtonElement, faces = h("div", { class: "readyrow", role: "status" }, ...field.map((f) => h("span", { class: f.human ? "" : "on", style: `--c:${f.color}`, "aria-label": f.name }, h("img", { src: f.face, alt: "" }), h("i", {}, icon.check()))));
+  const m = modal(root, L(g.name), "minibox", h("div", { class: "mini" }, h("p", { class: "sr" }, head), poster(g, field.length), howto(g.id), h("details", {}, h("summary", {}, t("Rules")), h("p", { class: "rule" }, L(g.rule))), faces, wait ? h("p", { class: "note" }, t("The others are still playing.")) : b)); if (!wait) b.focus({ preventScroll: true });
+  return { set: (L: number[]) => faces.querySelectorAll("span").forEach((e, i) => { if (field[i].human) e.classList.toggle("on", L.includes(i) || (i === me && b.disabled)); }), close: () => m.remove() };
 }
 /** What is not known yet, for a game where everybody is in the picture */
 export const workOut = (id: string, chara: number | null) => cpuScore(miniOf(id), chara, Math.random);

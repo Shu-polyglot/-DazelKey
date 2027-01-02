@@ -1,18 +1,29 @@
 import type { Action, GameState, Result } from "../core/types.ts";
+import type { Drive } from "../platform/drive.ts";
 
-/**
- * 画面とゲームをつなぐ唯一の窓口。画面は「誰がどこで計算しているか」を知らない。
- *  - いま：LocalSession（この端末で計算、CPUも動かす）
- *  - 将来：RemoteSession（操作をサーバーへ送り、返ってきた Result を onResult に流す）
- */
+/* The only way between the screen and the game. The screen does not know who calculates, and where:
+   LocalSession = this device, with its computer travelers. RemoteSession = the room on the server; every person has a screen of their own. */
 export interface Session {
   readonly state: GameState;
-  /** この端末で操作できる席 */
+  /** seats that are played on this device */
   readonly seats: readonly number[];
   onResult: (r: Result) => void;
   start(): void;
-  /** 人の操作を送る */
+  /** a choice of a person */
   send(by: number, a: Action): void;
-  /** 画面の再生が追いついたことを知らせる。ローカルではここで CPU が次の手を打つ */
-  ready(): void;
+  /** the screen has shown everything up to this move. Here the computer travelers make their next move */
+  ready(seq?: number): void;
+  /** only when people play together over the net */
+  readonly net?: Together;
+}
+export interface Together {
+  /** The next mini-game match, or null if this one is over already */
+  match(): Promise<{ drive: Drive; me: number } | null>;
+  react(e: string): void;
+  /** too far behind: show the trip as it is now */
+  resync(): void;
+  /** back to the room after the end; away from the trip, the computer goes on */
+  home(): void; leave(): void;
+  /** what the screen wants to know */
+  on: { set?: (ready: number[]) => void; react?: (p: number, e: string) => void; away?: (seats: boolean[]) => void; weak?: (on: boolean) => void };
 }

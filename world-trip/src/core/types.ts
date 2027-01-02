@@ -14,7 +14,7 @@ export type Num = 1 | 2 | 3;
 export type Vehicle = "train" | "taxi" | "heli" | "plane" | "balloon" | "coach";
 export type Card = Num | Vehicle;
 /** name "" = the default name. you = the only person on this device, so the screen may say "You". */
-export interface PlayerSetup { name: string; chara: number; kind: "human" | "cpu"; you?: boolean }
+export interface PlayerSetup { name: string; chara: number; kind: "human" | "cpu"; you?: boolean; /** the character, when it does not come from this device */ look?: string }
 /** Where coins came from or went to. The sum of a ledger is always the number of coins in hand. */
 export type Source = "start" | "mini" | "duel" | "job" | "surprise" | "photo" | "port" | "shop";
 export interface Player extends PlayerSetup {

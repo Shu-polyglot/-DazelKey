@@ -1,4 +1,4 @@
-import { T } from "./regions.ts";
+import { T } from "./words.ts";
 /* Odd Job spaces: one of these, all equally likely */
 export interface Job { id: string; title: string; text: string; pay: number }
 const J = (id: string, pay: number, en: string, ja: string, den: string, dja: string): Job => ({ id, pay, title: T(en, ja), text: T(den, dja) });

@@ -16,13 +16,15 @@ export type Part = "skin" | "outfit" | "body"; export type Paint = Partial<Recor
 /** The id of a character and behind a # its colors, if any were chosen: "human.pilot-m#brown.blue" (skin, then outfit; either may be empty), "animal.fox#blue" (body). This is all that is saved. */
 export type Look = string;
 export type Sex = "m" | "f";
-export interface Character { id: Look; kind: 0 | 1; name: string; /** only people */ sex?: Sex }
+export interface Character { id: Look; kind: 0 | 1; name: string; /** humanoids only */ sex?: Sex }
 const CREATURES = new Set("fantasy.dragon animal.cat animal.dog animal.fox animal.bear animal.rabbit animal.penguin animal.shark animal.crocodile animal.monkey animal.owl animal.lion animal.tiger animal.elephant animal.giraffe animal.zebra animal.wolf animal.deer animal.panda animal.koala animal.kangaroo animal.gorilla animal.sloth animal.raccoon animal.squirrel animal.hedgehog animal.bat animal.duck animal.chicken animal.pig animal.cow animal.horse animal.sheep animal.frog animal.snake animal.eagle animal.peacock animal.flamingo animal.dolphin monster.ghost monster.slime monster.blob monster.mimic monster.gargoyle monster.tentacle-monster monster.eyeball-monster monster.swamp-monster monster.shadow-creature monster.lava-monster monster.ice-monster monster.mutant-beast monster.spider-monster monster.three-headed-monster monster.sludge-monster scifi.space-creature scifi.alien-insect scifi.ai-core scifi.space-jellyfish scifi.plasma-creature mythical.phoenix mythical.unicorn mythical.griffin mythical.pegasus mythical.hydra mythical.cerberus mythical.basilisk mythical.kraken mythical.leviathan mythical.chimera mythical.manticore mythical.wyvern mythical.roc mythical.hippogriff mythical.kelpie mythical.baku mythical.kappa mythical.yeti mythical.bigfoot mythical.qilin mythical.kirin mythical.fafnir mythical.fenrir mythical.jormungandr mythical.thunderbird".split(" "));
 const ROYAL: Record<string, Sex> = { King: "m", Queen: "f" };
 /** Two pairs had the same name as long as they stood in different groups */
 const CALLED: Record<string, string> = { "fantasy.knight": "Dark Knight", "scifi.astronaut": "Star Pilot" };
-/** Every job exists as a man and as a woman. The king and the queen are such a pair themselves. */
-export const CHARACTERS: Character[] = SETS.flatMap((g, set) => g.list.flatMap((name): Character[] => { const id = `${g.id}.${name.toLowerCase().replace(/ /g, "-")}`; if (set) return [{ id, kind: CREATURES.has(id) ? 1 : 0, name: CALLED[id] ?? name }]; if (ROYAL[name]) return [{ id, kind: 0, name, sex: ROYAL[name] }]; return [{ id: id + "-m", kind: 0, name, sex: "m" }, { id: id + "-f", kind: 0, name: name === "Cowboy" ? "Cowgirl" : name, sex: "f" }]; }));
+/** Names that change with the person */
+const HER: Record<string, string> = { "fantasy.sorcerer": "Sorceress", "scifi.galactic-emperor": "Galactic Empress", "scifi.robot-butler": "Robot Maid" }, HIM: Record<string, string> = { "fantasy.witch": "Hexer", "fantasy.mermaid": "Merman", "fantasy.fairy-queen": "Fairy King" };
+/** Every humanoid exists as a man and as a woman. The king and the queen are such a pair themselves. */
+export const CHARACTERS: Character[] = SETS.flatMap((g, set) => g.list.flatMap((name): Character[] => { const id = `${g.id}.${name.toLowerCase().replace(/ /g, "-")}`; if (CREATURES.has(id)) return [{ id, kind: 1, name }]; if (set) { const own = CALLED[id] ?? name; return [{ id: id + "-m", kind: 0, name: HIM[id] ?? own, sex: "m" }, { id: id + "-f", kind: 0, name: HER[id] ?? own, sex: "f" }]; } if (ROYAL[name]) return [{ id, kind: 0, name, sex: ROYAL[name] }]; return [{ id: id + "-m", kind: 0, name, sex: "m" }, { id: id + "-f", kind: 0, name: name === "Cowboy" ? "Cowgirl" : name, sex: "f" }]; }));
 const BY = new Map(CHARACTERS.map((c) => [c.id, c]));
 /** the character without its colors; the colors; and both together */
 export const plain = (l: Look): Look => l.split(/[#@]/)[0];
@@ -34,13 +36,15 @@ export const hexOf = (c?: string) => COLORS.find((x) => x.id === c)?.hex;
 /** The same job as the other sex */
 export const partner = (l: Look): Look => { const id = plain(l); return paintLook(id === "human.king" ? "human.queen" : id === "human.queen" ? "human.king" : id.replace(/-[mf]$/, (x) => (x === "-m" ? "-f" : "-m")), paintOf(l)); };
 /** Who the four seats are until somebody chooses */
-export const PRESETS: Look[] = ["human.explorer-f", "scifi.robot", "fantasy.wizard", "animal.fox"];
+export const PRESETS: Look[] = ["human.explorer-f", "scifi.robot-m", "fantasy.wizard-m", "animal.fox"];
 /** What the computer wears instead when somebody has chosen its character, so no two on the board look the same */
-export const SPARES: Look[] = ["human.pirate-m", "scifi.alien", "mythical.unicorn", "animal.bear"];
+export const SPARES: Look[] = ["human.pirate-m", "scifi.alien-m", "mythical.unicorn", "animal.bear"];
+/** Four different seat colors, whoever they are: the own one of a preset character, otherwise the next that is free */
+export const colorsOf = (looks: Look[]): number[] => { const used: number[] = []; looks.forEach((l, i) => { let c = PRESETS.indexOf(plain(l)); if (c < 0) c = i % 4; while (used.includes(c)) c = (c + 1) % 4; used.push(c); }); return used; };
 const exists = (x: string): Look | undefined => (x === "human.athlete" ? "human.sprinter-m" : BY.has(x) ? x : BY.has(x + "-m") ? x + (FIRST.has(x) ? "-f" : "-m") : undefined);
 /** For a few hours there was one color for everybody ("animal.fox@blue"). On these it was the skin, on all other humanoids the clothes. */
 const BARE = new Set("fantasy.goblin fantasy.orc fantasy.troll fantasy.ogre fantasy.genie fantasy.djinn monster.zombie monster.demon monster.skeleton monster.werewolf monster.cyclops monster.pumpkin-monster scifi.alien scifi.mutant scifi.hologram scifi.alien-warrior mythical.kitsune mythical.minotaur mythical.sphinx mythical.oni mythical.gorgon".split(" "));
 /** Anything that is no character (also an avatar of an earlier version) gives nothing, and the seat plays as it is. A color nobody knows is left out; the character stays. */
-export const readLook = (x: unknown): Look | undefined => { if (typeof x !== "string") return undefined; const id = exists(plain(x)); if (!id) return undefined; const old = known(x.split("@")[1]); return paintLook(id, old ? (character(id).kind ? { body: old } : BARE.has(id) ? { skin: old } : { outfit: old }) : paintOf(id + "#" + (x.split("#")[1] ?? ""))); };
-/** People chosen before there were two of each: these were women */
-const FIRST = new Set(["explorer", "doctor", "police-officer", "teacher", "astronaut"].map((k) => "human." + k));
+export const readLook = (x: unknown): Look | undefined => { if (typeof x !== "string") return undefined; const id = exists(plain(x)); if (!id) return undefined; const old = known(x.split("@")[1]); return paintLook(id, old ? (character(id).kind ? { body: old } : BARE.has(id.replace(/-[mf]$/, "")) ? { skin: old } : { outfit: old }) : paintOf(id + "#" + (x.split("#")[1] ?? ""))); };
+/** Chosen before there were two of each: these were women */
+const FIRST = new Set(["explorer", "doctor", "police-officer", "teacher", "astronaut"].map((k) => "human." + k).concat("fantasy.witch fantasy.fairy fantasy.mermaid fantasy.archer fantasy.pixie fantasy.dryad fantasy.genie fantasy.dark-elf fantasy.fairy-queen monster.banshee monster.living-doll scifi.space-pirate scifi.mech-pilot scifi.hologram scifi.space-explorer mythical.kitsune mythical.sphinx mythical.selkie mythical.naga mythical.harpy mythical.gorgon".split(" ")));

@@ -20,7 +20,7 @@ export function alone(n: number, me: number, seed: number): Drive & { one: (i?: 
     rush() { while (!m.over) one(); }, quit() { if (m.bodies[me].out < 0) m.bodies[me].out = Math.max(1, m.tick); } }; return d;
 }
 
-export interface Online extends Drive { hear: (x: string | ArrayBuffer) => void; /** the line was cut and there is a new one: go on with its match in the same picture */ follow: (next: Online) => void }
+export interface Online extends Drive { hear: (x: string | ArrayBuffer) => void; /** the line was cut and there is a new one: go on with its match in the same picture */ follow: (next: Online) => void; /** nobody looks at it any more */ left: () => boolean }
 /** The others are shown this many steps late, so that there is always a next picture to move toward */
 const LATE = 7;
 export function online(send: (x: ArrayBuffer) => void, go: Extract<ToDevice, { t: "go" }>, now: () => number = () => performance.now()): Online {
@@ -37,7 +37,7 @@ export function online(send: (x: ArrayBuffer) => void, go: Extract<ToDevice, { t
   };
   let next: Online | null = null;
   const self: Online = {
-    m, at: m.bodies.map(places3), waits: false, follow(d) { if (next) { next.follow(d); return; } next = d; }, silence: () => (next ? next.silence() : (now() - heard) / 1000), close() { gone = true; next?.close(); }, quit() { gone = true; next?.quit(); },
+    m, at: m.bodies.map(places3), waits: false, left: () => gone, follow(d) { if (next) { next.follow(d); return; } next = d; }, silence: () => (next ? next.silence() : (now() - heard) / 1000), close() { gone = true; next?.close(); }, quit() { gone = true; next?.quit(); },
     time: () => (next ? next.time() : Math.max(tail + LATE, own.out < 0 ? head + rest / STEP : 0)),
     hear(x) {
       heard = now(); if (typeof x !== "string") { const s = readShow(x); if (!s || (shows.length && s.tick < shows.at(-1)!.tick)) return; shows.push(s); if (shows.length > 40) shows.shift(); s.bodies.forEach((b, i) => { if (b.out >= 0) m.bodies[i].out = b.out; }); if (!tail) tail = s.tick - LATE; trust(s); return; }

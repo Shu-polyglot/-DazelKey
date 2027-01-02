@@ -1,9 +1,9 @@
 import { BOARD, far } from "./board.ts";
+import { T } from "./words.ts";
+export { T, WORDS } from "./words.ts";
 
 /* ---- The real world behind the board: regions, climates, seas, deserts and mountains.
    Nothing here changes a space or a road. Every text is written once in both languages; ja.ts picks up WORDS. ---- */
-export const WORDS: Record<string, string> = {};
-export const T = (en: string, ja: string) => { WORDS[en] = ja; return en; };
 
 export type RegionKey = "europe" | "north" | "nafrica" | "safrica" | "sasia" | "easia" | "seasia" | "oceania" | "namerica" | "latin";
 export interface Region { key: RegionKey; name: string; climate: string; places: string[] }

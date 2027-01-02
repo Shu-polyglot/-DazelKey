@@ -16,6 +16,7 @@ const files = ["src/ui", "src/platform", "src"].flatMap((d) => readdirSync(d).fi
 for (const f of files) { const c = readFileSync(f, "utf8"); for (const m of c.matchAll(new RegExp(`(?<![\\w.])(?:t|say|who)\\(\\s*${STR}`, "g"))) add(unq(m[1])); for (const m of c.matchAll(new RegExp(`(?<![\\w.])t\\([^",]*\\? ${STR} : ${STR}`, "g"))) { add(unq(m[1])); add(unq(m[2])); }
   for (const m of c.matchAll(new RegExp(`(?:busy\\([^"]*, |this\\.tool\\([^"]*(?:"[a-z]+")?\\), |link\\((?:"[a-z]+", )?|label: |name: )${STR}`, "g"))) add(unq(m[1])); for (const m of c.matchAll(/const (?:SOURCE)[^=]*= \{([^}]*(?:\{n\}[^}]*)*)\}/g)) for (const x of m[1].matchAll(new RegExp(`: ${STR}`, "g"))) add(unq(x[1])); }
 for (const c of [...CHARACTERS, ...KINDS, ...COLORS]) add(c.name);
+for (const m of readFileSync("src/ui/howto.ts", "utf8").matchAll(/\["[a-z]+", "([^"]+)"\]/g)) add(m[1]);
 for (const x of ["This room is full.", "There is no room with this code.", "There is a new version of the game. Please reload the page.", "They are playing. Try again in a moment.", "The room was closed. Please open a new one.", "No connection to the room. Please check your internet.", "Reload", "Skin", "Outfit", "Body", "Push the others!", "The island is breaking!", "Faster and faster!", "The last tiles!", "Basics", "Spaces", "Cards", "Choosing a road", "Choosing a card", "Deciding", "Start a new trip", "Start the trip"]) add(x);
 
 test("every text has a Japanese version with the same blanks", () => {

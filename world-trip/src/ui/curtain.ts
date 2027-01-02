@@ -9,7 +9,7 @@ import { h, ic, type Child } from "./dom.ts";
 export type Mood = "round" | "turn" | "next" | "event" | "good" | "bad" | "gold" | "mini" | "calm";
 export interface Scene {
   mood: Mood; title: string; /** small line above, in the English of the game */ over?: string; /** the whole sentence, only read out: on the page it is a picture among the parts */ sub?: string; glyph?: Glyph; /** a picture above the words */ art?: Node | null; /** more parts, shown one by one after the title */ parts?: Child[];
-  /** seconds from the first to the last frame. 0 = waits for Next, which appears after the last part */ sec: number; next?: string;
+  /** seconds from the first to the last frame. 0 = waits for Next, which appears after the last part */ sec: number; next?: string; /** sec 0, but after so many seconds it goes on by itself: others are waiting */ auto?: number;
   /** colours: of the traveler, or of the region */ me?: string; /** the view is hidden now: the moment to change it */ mid?: () => void; /** stays closed, because another scene follows at once */ more?: boolean; /** a button to make this turn go faster */ hurry?: () => void; /** what the announcer calls out together with the title */ voice?: Word; /** a name for the measurements */ id?: string;
 }
 const CHIME: Record<Mood, Chime> = { round: "bell", turn: "turn", next: "soft", event: "soft", good: "good", bad: "low", gold: "gold", mini: "bell", calm: "soft" };
@@ -41,7 +41,7 @@ class Curtain {
     await this.pass(P.shut, id, undefined, was ? 0 : 0.22); if (id !== this.run) return; el.dataset.phase = "full"; this.closed = true; s.mid?.(); chime(CHIME[s.mood]); if (s.voice) announce(s.voice);
     for (const [i, w] of words.entries()) { if (i) await this.pass(gap, id); if (id !== this.run) return; w.classList.add("on"); if (i > 1) sfx.tick(); w.scrollIntoView?.({ block: "nearest" }); }
     void head; let go: () => void = () => {}; const tap = new Promise<void>((ok) => (go = ok));
-    if (still) { await this.pass(Math.max(0.7, PACE.result - PACE.open - 0.1 - P.shut - gap * (words.length - 1)), id); if (id !== this.run) return; const b = this.button("main", go, [s.next ?? t("Next")]); foot.replaceChildren(b); el.dataset.phase = "wait"; b.focus({ preventScroll: true }); await tap; }
+    if (still) { await this.pass(Math.max(0.7, PACE.result - PACE.open - 0.1 - P.shut - gap * (words.length - 1)), id); if (id !== this.run) return; const b = this.button("main" + (s.auto ? " auto" : ""), go, [s.next ?? t("Next")]); if (s.auto) b.style.setProperty("--auto", `${s.auto}s`); foot.replaceChildren(b); el.dataset.phase = "wait"; b.focus({ preventScroll: true }); if (s.auto) { await Promise.race([tap, new Promise((ok) => setTimeout(ok, s.auto! * 1000))]); if (id !== this.run) return; } else await tap; }
     else { // everything is on screen: from here a tap may go on
       const hold = P.rest + (s.more ? P.open : 0); await this.pass(Math.min(0.9, hold), id); if (id !== this.run) return; this.skip = go; el.dataset.phase = "rest"; await this.pass(Math.max(0, hold - 0.9), id, tap, Math.max(0, floor - P.open - (performance.now() - t0) / 1000)); }
     this.skip = null; if (id !== this.run) return; if (s.more) return; await this.open(quick ? PACE.still : PACE.open);
