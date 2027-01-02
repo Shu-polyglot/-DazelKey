@@ -17,6 +17,9 @@ export const saved = {
 /** Mini-games: play them or let them play themselves, and which ones came up lately */
 export const minis = { auto: () => read("mini.auto", false, (x) => typeof x === "boolean"), setAuto: (on: boolean) => write("mini.auto", on), recent: () => read<string[]>("mini.recent", [], (x) => isList(x) && (x as unknown[]).every(isText)), played: (id: string) => write("mini.recent", [...minis.recent().filter((x) => x !== id), id].slice(-30)) };
 
+/** How the 3D games are played on this device */
+export const rig = { sense: () => read<number>("rig.sense", 1, (x) => x === 0.6 || x === 1 || x === 1.6), setSense: (x: number) => write("rig.sense", x), quality: () => read<"auto" | "high" | "low">("rig.quality", "auto", (x) => x === "auto" || x === "high" || x === "low"), setQuality: (x: "auto" | "high" | "low") => write("rig.quality", x) };
+
 /** look is missing as long as nobody has chosen: then the seat plays with its own character */
 export interface Profile { name: string; look?: Look }
 export const NAME_MAX = 12;

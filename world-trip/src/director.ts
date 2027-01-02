@@ -18,10 +18,9 @@ import { prop } from "./ui/prop.ts";
 import { chip } from "./ui/guide.ts";
 import { Hud, souvenirName, type Pictures, type Shown } from "./ui/hud.ts";
 import { endScreen } from "./ui/end.ts";
-import { result as scoreText, runMini } from "./ui/minigame.ts";
+import { L, result as scoreText, runMini } from "./ui/minigame.ts";
 import { does, effect, medal, pict, prizeRow, type Tok } from "./ui/pict.ts";
 import { isYou, lookOf, nameOf, placeName, turnOf } from "./ui/names.ts";
-import { L } from "./mini/engines.ts";
 import { nth, num, t } from "./i18n.ts";
 import { minis, trip } from "./store.ts";
 import { BoardView, sightAt } from "./view/board.ts";
@@ -34,7 +33,6 @@ import { CHARA } from "./view/travelers.ts";
 import { coinShape } from "./view/studio.ts";
 /** One model for each kind of mini-game */
 const VOICE: Partial<Record<string, Word>> = { mission: "intro", round: "round", turn: "turn", hotspots: "hot", mini: "mini", miniresult: "good", duelresult: "good", photo: "photo", win: "win" };
-const CATPIC: Record<string, string> = { reflex: "bolt", memory: "brain", quiz: "ask", luck: "die5", social: "talk", drawing: "pencil", timing: "clock" };
 let COIN: THREE.BufferGeometry | null = null, GOLD: THREE.Material | null = null;
 
 export interface View { stage: Stage; board: BoardView; tokens: Tokens; pic: Pictures; /** opens the winners' stage and returns what closes it */ show: (who: { chara: number; look?: Look; name: string; rank: number; photos: number; coins: number }[]) => () => void }
@@ -94,8 +92,8 @@ export class Director {
   /** The start of a round: everyone on this device plays the same mini-game, or lets it play itself */
   private async mini(s: GameState) {
     const id = s.mini!, people = this.session.seats, scores: (number | null)[] = s.players.map(() => null), g = miniOf(id), auto = minis.auto(); this.skip = false; this.pace(); this.v.board.unmark(); this.v.board.ends([]); this.hud.steps(null); this.hud.map(false); this.root.querySelector(".modal")?.remove(); this.hud.busy(s.players[people[0] ?? 0], t("Mini-game time")); if (s.phase === "mini") minis.played(id); const duel = s.phase === "duel", solo = nameOf(s.players[s.turn]), rivals = s.players.length - 1, D = duelOf(s.players.length), others = s.players.map((p) => p.id).filter((i) => i !== s.turn);
-    await this.page({ id: "mini", mood: "mini", over: duel ? "ONE AGAINST ALL" : "MINI GAME", art: h("span", {}, prop(CATPIC[g.cat], "huge")), title: L(g.name), sub: L(g.rule), parts: duel ? [pict(rivals === 1 ? t("One on one: whoever does better wins.") : t("{n} against {r}. To win, {n} has to beat at least {k} of them.", { n: solo, r: rivals, k: D.need }), this.hud.facePic(s.turn), "VS", ...others.map((i) => this.hud.facePic(i)), rivals > 1 ? h("small", {}, `${D.need}/${rivals}`) : null), h("p", { class: "fx prizes" }, pict(t("{n} wins: +{a}", { n: solo, a: D.one }), this.hud.facePic(s.turn), "@coin", "+" + D.one), pict(rivals === 1 ? t("{n} wins: +{a}", { n: nameOf(s.players[1 - s.turn]), a: D.rest }) : t("The others win: +{a} each", { a: D.rest }), ...others.map((i) => this.hud.facePic(i)), "@coin", "+" + D.rest))] : [prizeRow(MINI_PAY.slice(0, s.players.length))], sec: PACE.mini, mid: () => sfx.intro() }, people[0]); if (this.over) return;
-    if (!auto) { const r = await runMini(this.root, id, people.map((p) => this.hud.seat(p)), duel ? t("One against all") : s.final ? t("Overtime: mini-game") : t("Round {n}: mini-game", { n: s.round }), false, s.players.length); people.forEach((p, i) => (scores[p] = r[i])); } if (!this.over) this.session.send(this.human(s.turn) ? s.turn : people[0], { type: "mini", scores });
+    await this.page({ id: "mini", mood: "mini", over: duel ? "ONE AGAINST ALL" : "MINI GAME", art: h("span", {}, prop("trophy", "huge")), title: L(g.name), sub: L(g.rule), parts: duel ? [pict(rivals === 1 ? t("One on one: whoever does better wins.") : t("{n} against {r}. To win, {n} has to beat at least {k} of them.", { n: solo, r: rivals, k: D.need }), this.hud.facePic(s.turn), "VS", ...others.map((i) => this.hud.facePic(i)), rivals > 1 ? h("small", {}, `${D.need}/${rivals}`) : null), h("p", { class: "fx prizes" }, pict(t("{n} wins: +{a}", { n: solo, a: D.one }), this.hud.facePic(s.turn), "@coin", "+" + D.one), pict(rivals === 1 ? t("{n} wins: +{a}", { n: nameOf(s.players[1 - s.turn]), a: D.rest }) : t("The others win: +{a} each", { a: D.rest }), ...others.map((i) => this.hud.facePic(i)), "@coin", "+" + D.rest))] : [prizeRow(MINI_PAY.slice(0, s.players.length))], sec: PACE.mini, mid: () => sfx.intro() }, people[0]); if (this.over) return;
+    if (!auto) { const r = await runMini(this.root, id, this.hud.rivals(), duel ? t("One against all") : s.final ? t("Overtime: mini-game") : t("Round {n}: mini-game", { n: s.round })); r.forEach((x, i) => (scores[i] = x)); } if (!this.over) this.session.send(this.human(s.turn) ? s.turn : people[0], { type: "mini", scores });
   }
 
   /* ---- one page for everything small that happened in a turn ---- */

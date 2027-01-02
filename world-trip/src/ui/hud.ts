@@ -5,7 +5,6 @@ import type { Action, Card, GameState, Mode, Player } from "../core/types.ts";
 import { isGold, isVehicle, VEHICLE } from "../core/vehicles.ts";
 import { photoOf, SOUVENIRS, THEMES } from "../core/world.ts";
 import { num, t } from "../i18n.ts";
-import { L } from "../mini/engines.ts";
 import { minis } from "../store.ts";
 import { flagImg, hasFlag } from "../view/flags.ts";
 import { flatMap } from "../view/land.ts";
@@ -15,8 +14,9 @@ import { sfx, soundOn, toggle } from "../audio.ts";
 import type { Look } from "../characters.ts";
 import { CARD_ICON, cardBack, cardFace, cardName, cardPic, cardStyle, rare } from "./cards.ts";
 import { h, ic, icon, type Child } from "./dom.ts";
+import type { Rival } from "../mini/index.ts";
 import { chip, help } from "./guide.ts";
-import { miniList, SHORT } from "./minigame.ts";
+import { L, miniList } from "./minigame.ts";
 import { flipBook } from "./book.ts";
 import { prop } from "./prop.ts";
 import { btn, modal, sheet } from "./modal.ts";
@@ -126,7 +126,7 @@ export class Hud {
   }
   /** From round 8 on, last place picks the mini-game */
   pick(s: GameState, send: Send) {
-    const p = s.players[s.turn], P: Record<string, string> = { reflex: "bolt", memory: "brain", quiz: "ask", luck: "die5", social: "talk", drawing: "pencil", timing: "clock" }; this.wares("offer pick", t("Pick 1"), t("Last place chooses: {n}", { n: nameOf(p) }), s.offer.map((id) => { const g = miniOf(id); return { pic: prop(P[g.cat]), name: L(g.name), note: h("span", { class: "short" }, L(SHORT[g.id])), title: true, tag: null, off: false, more: { "data-mini": id } }; }), () => [ic("play"), t("Play")], (i) => send({ type: "pick", i }), null, null);
+    const p = s.players[s.turn]; this.wares("offer pick", t("Pick 1"), t("Last place chooses: {n}", { n: nameOf(p) }), s.offer.map((id) => { const g = miniOf(id); return { pic: prop("trophy"), name: L(g.name), note: h("span", { class: "short" }, L(g.short)), title: true, tag: null, off: false, more: { "data-mini": id } }; }), () => [ic("play"), t("Play")], (i) => send({ type: "pick", i }), null, null);
   }
   /** Three things side by side: the first tap shows what one does, the second tap (or the button) takes it */
   private wares(cls: string, title: string, hint: string, W: { pic: HTMLElement; name: string; note: HTMLElement; title?: boolean; tag: HTMLElement | null; off: boolean; more: Record<string, unknown> }[], label: (i: number) => Child[], take: (i: number) => void, right: HTMLElement | null, no: HTMLElement | null) {
@@ -160,10 +160,11 @@ export class Hud {
     const sw = (name: string, look: () => [Glyph, string, boolean], f: () => void) => { const b = btn("sw", () => { f(); draw(); }, []), draw = () => { const [g, s, on] = look(); b.replaceChildren(ic(g), ...(s ? [h("em", {}, s)] : [])); b.setAttribute("aria-label", `${t(name)}: ${s || t(on ? "On" : "Off")}`); b.setAttribute("aria-pressed", String(on)); }; draw(); return b; };
     const link = (id: string, name: string, g: string, f: () => void) => btn("cell", () => { m.remove(); f(); }, [prop(g), h("span", {}, t(name))], { "data-link": id });
     const m = modal(this.root, t("Menu"), "menu", h("header", {}, h("div", { class: "sws" }, sw(t("Sound"), () => [soundOn() ? "sound" : "mute", "", soundOn()], () => { toggle(); }), sw(t("Speed"), () => ["play", this.fast ? "×2" : "×1", this.fast], () => { this.fast = this.wish.speed(); }), sw(t("Mini-games"), () => ["die", t(minis.auto() ? "Auto" : "Play"), !minis.auto()], () => { minis.setAuto(!minis.auto()); })), btn("back", () => m.remove(), [icon.close()], { "aria-label": t("Keep playing"), "data-close": true })),
-      h("div", { class: "cells" }, link("map", "Map", "globe", () => this.map(true)), link("ranks", "Standings", "podium", () => this.ranks()), link("album", "Album", "album", () => this.album(this.focus())), link("react", "React", "laugh", () => this.reactions()), link("minis", "Games", "die5", () => miniList(this.root, this.seat(this.me))), link("help", "Rules", "ask", () => help(this.root)),
+      h("div", { class: "cells" }, link("map", "Map", "globe", () => this.map(true)), link("ranks", "Standings", "podium", () => this.ranks()), link("album", "Album", "album", () => this.album(this.focus())), link("react", "React", "laugh", () => this.reactions()), link("minis", "Games", "die5", () => miniList(this.root, () => this.rivals())), link("help", "Rules", "ask", () => help(this.root)),
         link("leave", "Leave", "g:home", () => { const q = modal(this.root, t("Leave the game"), "", h("h2", {}, t("Go back to the title?")), h("p", { class: "note" }, pict(t("This trip is saved on this device. You can continue it from the title."), "#suitcase", icon.check())), h("div", { class: "row" }, btn("second", () => q.remove(), [ic("cross"), t("Stay")], { "data-close": true }), btn("main", () => this.wish.quit(), [ic("home"), t("Leave")]))); })));
   }
-  seat(p: number) { return { name: nameOf(this.players[p]), face: this.face(p), color: tint(this.players[p]) }; }
+  /** everybody in this trip, as they take part in a mini-game */
+  rivals(): Rival[] { return this.players.map((p, i) => ({ name: nameOf(p), face: this.face(i), color: tint(p), chara: p.chara, look: lookOf(p), human: p.kind === "human" })); }
 
   /* ---- standings and the race ---- */
   private ranks() {

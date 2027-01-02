@@ -1,0 +1,75 @@
+import * as THREE from "three";
+import { applause, sfx, setMusic, sting, musicNow } from "../audio.ts";
+import { nth, t } from "../i18n.ts";
+import { rig } from "../store.ts";
+import type { Stage } from "../view/stage.ts";
+import { h, icon } from "../ui/dom.ts";
+import { hands } from "../ui/hands.ts";
+import { btn, modal } from "../ui/modal.ts";
+import type { Rival } from "../mini/index.ts";
+import { mind, steer } from "./bots.ts";
+import { Hero } from "./hero.ts";
+import { island } from "./island.ts";
+import { HZ, STEP, TIME } from "./rules.ts";
+import { clock, create, IDLE, lasted, places, step, tileAt, type Input } from "./sim.ts";
+
+/* One match on this device: one person, everybody else steered by the computer. The match itself is sim.ts; this file shows it and passes on what the hands do. */
+const PHASE: Record<string, string> = { free: "Push the others!", crumble: "The island is breaking!", rush: "Faster and faster!", last: "The last tiles!" };
+const time = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
+export function match(root: HTMLElement, stage: Stage, field: Rival[], me: number, seed: number): Promise<number[]> {
+  return new Promise((done) => {
+    const m = create(field.length, seed), minds = field.map((_, i) => mind(0.34 + ((seed >>> (i * 3)) % 5) * 0.08, seed + i * 977)), world = island(stage.lite, stage.scene.environment, m.tiles), cam = new THREE.PerspectiveCamera(55, 1, 0.1, 160), heroes = field.map((f, i) => new Hero(f.chara, f.look, f.name, f.color, i === me)); heroes.forEach((x) => x.into(world.scene));
+    const was = musicNow(), before = m.bodies.map((b) => [b.x, b.y, b.z]), watch = { who: me }, outs: number[] = []; let yaw = m.bodies[me].yaw, tip = 0.5, gone = false, paused = false, last = performance.now(), rest = 0, ended = 0, shake = 0, fx = 0, fy = 0, fz = 0, fresh = true, said = "", lateJump = false, warnT = 0; setMusic("tense");
+    /* ---- on the screen ---- */
+    const big = h("b", {}, time(TIME.end)), face = field.map((f) => h("span", { class: "pf", style: `--c:${f.color}`, role: "img", "aria-label": f.name }, h("img", { src: f.face, alt: "" }), h("em", {}))), note = h("div", { class: "pnote", role: "status" }), count = h("div", { class: "pcount", role: "status" }), eye = h("div", { class: "peye", hidden: true }), area = h("div", { class: "pgame", tabindex: -1, "aria-label": "PLATFORM SURVIVAL" }, h("div", { class: "ptop" }, h("div", { class: "pclock" }, big, h("i", {})), h("div", { class: "pfaces" }, ...face)), btn("pmenu", () => menu(), [icon.menu()], { "aria-label": t("Menu"), "data-tap": "" }), note, count, eye); root.append(area); area.focus({ preventScroll: true });
+    const bar = area.querySelector<HTMLElement>(".pclock i")!, H = hands(area, t("Jump"), () => menu(), () => !paused && !ended); H.sense = rig.sense();
+    const say = (x: string, cls = "") => { note.className = "pnote " + cls; note.textContent = x; void note.offsetWidth; note.classList.add("on"); }, tell = (x: string) => { if (said === x) return; said = x; count.textContent = x; count.classList.remove("on"); if (x) { void count.offsetWidth; count.classList.add("on"); } };
+    say(H.touch ? t("Left thumb: run. Right thumb: look.") : t("WASD: run. Mouse: look. Space: jump."), "pn-how");
+    stage.quality(rig.quality());
+    /* ---- the menu stops the match, because nobody else is waiting ---- */
+    const menu = () => {
+      if (paused || ended) return; paused = true; H.free(); let box: HTMLElement; const back = () => { box.remove(); paused = false; last = performance.now(); area.focus({ preventScroll: true }); }, pick = <T,>(name: string, L: [T, string][], now: () => T, set: (v: T) => void) => { const row = h("div", { class: "psegs", role: "group", "aria-label": name }); const fill = () => row.replaceChildren(...L.map(([v, n]) => btn("pseg", () => { set(v); fill(); (row.children[L.findIndex((x) => x[0] === v)] as HTMLElement).focus(); }, [n], { "aria-pressed": String(now() === v) }))); fill(); return h("div", { class: "pset" }, h("b", {}, name), row); };
+      box = modal(root, t("Menu"), "pbox", h("h2", {}, t("Paused")), pick(t("Look speed"), [[0.6, t("Slow")], [1, t("Normal")], [1.6, t("Fast")]], () => rig.sense(), (v) => { rig.setSense(v); H.sense = v; }), pick(t("Picture"), [["auto", t("Auto")], ["high", t("High")], ["low", t("Light")]] as ["auto" | "high" | "low", string][], () => rig.quality(), (v) => { rig.setQuality(v); stage.quality(v); }), h("p", { class: "note" }, H.touch ? t("Left thumb: run. Right thumb: look.") : t("WASD: run. Mouse: look. Space: jump.")), h("div", { class: "row" }, btn("second", () => { back(); m.bodies[me].out = m.bodies[me].out < 0 ? Math.max(1, m.tick) : m.bodies[me].out; hurry(); }, [t("Give up")]), btn("main", back, [t("Keep playing")], { "data-close": "" })));
+    };
+    /** The person is out and does not want to watch: the rest is calculated at once */
+    const hurry = () => { while (!m.over) one(true); };
+    eye.append(h("b", {}), btn("second", hurry, [t("Skip to the end")], { "data-tap": "" }));
+    /* ---- one step ---- */
+    const one = (quiet = false) => {
+      m.bodies.forEach((b, i) => { before[i][0] = b.x; before[i][1] = b.y; before[i][2] = b.z; }); const [x, y] = H.move(), s = Math.sin(yaw), c = Math.cos(yaw), input = field.map((_, i): Input => (i === me ? (ended ? IDLE : { x: s * y - c * x, z: c * y + s * x, jump: lateJump }) : steer(m, i, minds[i]))); lateJump = false;
+      for (const e of step(m, input)) {
+        if (e.t === "out") { outs.push(e.p); mark(); } if (quiet) continue; const b = "p" in e ? m.bodies[e.p] : null, near = b ? Math.max(0, 1 - Math.hypot(b.x - fx, b.z - fz) / 16) : 1;
+        if (e.t === "jump") { heroes[e.p].hop(); if (e.p === me) sfx.leap(); world.puff(b!.x, b!.y + 0.05, b!.z, 5, "#ffffff", 1.3, 0.09); } else if (e.t === "land") { heroes[e.p].land(1); if (near > 0.4) sfx.hop(e.p === me ? m.tick % 6 : 0); world.puff(b!.x, b!.y + 0.05, b!.z, 7, "#fff6df", 1.7, 0.12); }
+        else if (e.t === "bump") { if (e.hard > 3.2) { heroes[e.p].hit(); heroes[e.q].hit(); const q = m.bodies[e.q]; world.puff((b!.x + q.x) / 2, b!.y + 0.7, (b!.z + q.z) / 2, 8, "#FFE45C", 3, 0.11); if (e.p === me || e.q === me) { sfx.bonk(); shake = Math.max(shake, 0.16); navigator.vibrate?.(25); } } }
+        else if (e.t === "stomp") { heroes[e.p].hop(); heroes[e.q].land(1.5); heroes[e.q].hit(); world.puff(b!.x, b!.y, b!.z, 10, "#FF9CCF", 2.6, 0.12); if (e.p === me || e.q === me) { sfx.boing(); shake = Math.max(shake, 0.12); } }
+        else if (e.t === "warn") { const q = m.tiles[e.i]; if (Math.hypot(q.x - m.bodies[me].x, q.z - m.bodies[me].z) < 1.5 && performance.now() - warnT > 160) { warnT = performance.now(); sfx.alarm(); } } else if (e.t === "drop") { const q = m.tiles[e.i], d = Math.hypot(q.x - fx, q.z - fz); world.puff(q.x, q.y - 0.2, q.z, 7, "#e6c9a0", 2.2, 0.17); if (d < 9) { sfx.crack(); if (d < 4) shake = Math.max(shake, 0.07); } }
+        else if (e.t === "out") { sfx.fall(); world.puff(b!.x, -7, b!.z, 26, "#ffffff", 5, 0.55); if (e.p === me) { shake = 0.3; navigator.vibrate?.([40, 30, 90]); say(t("You fell!"), "pn-bad"); } else if (!m.over) say(t("{n} fell!", { n: field[e.p].name })); }
+        else if (e.t === "phase" && PHASE[e.phase]) { if (e.phase !== "free") sfx.horn(); say(t(PHASE[e.phase]), e.phase === "free" ? "" : "pn-hot"); }
+      }
+      if (m.over && !ended) { ended = performance.now(); paused = false; H.free(); mark(); const P = places(m), win = P.map((p, i) => (p === 1 ? i : -1)).filter((i) => i >= 0); win.forEach((i) => { if (m.bodies[i].out < 0) heroes[i].cheer = true; }); watch.who = m.bodies[me].out < 0 ? me : (win.find((i) => m.bodies[i].out < 0) ?? me); eye.hidden = true; area.classList.add("pdone"); tell(""); sting("result"); applause(P[me] === 1); say(P[me] === 1 ? t(win.length > 1 ? "You made it!" : "You win!") : t("{k} place", { k: nth(P[me]) }), P[me] === 1 ? "pn-win" : "pn-end"); if (P[me] === 1) sfx.win(); setTimeout(finish, 3600); }
+    };
+    const mark = () => { const L = lasted(m), P = places(m); face.forEach((f, i) => { const out = m.bodies[i].out >= 0; f.classList.toggle("pout", out); f.querySelector("em")!.textContent = out || m.over ? nth(P[i] + (m.over ? 0 : 0)) : ""; f.setAttribute("aria-label", `${field[i].name}: ${out ? `${nth(P[i])}, ${time(L[i] / HZ)}` : t("still up")}`); }); };
+    /* ---- the picture ---- */
+    const update = (_dt: number, w: number, hh: number) => {
+      const now = performance.now(), real = Math.min(1, (now - last) / 1000); last = now; if (gone) return; const tall = hh > w, [tx, ty] = H.turn(); yaw += tx; tip = Math.max(0.12, Math.min(1.15, tip + ty)); if (H.jump()) lateJump = true;
+      // real time decides how many steps are due, never the number of pictures
+      if (!paused) { rest += real; while (rest >= STEP) { rest -= STEP; one(); } } const k = rest / STEP, tk = clock(m), pos = m.bodies.map((b, i) => [0, 1, 2].map((j) => before[i][j] + ([b.x, b.y, b.z][j] - before[i][j]) * k));
+      world.tiles(m.tiles, m.tick + k); if (ended && fx === fx && Math.random() < real * 14) { const b = m.bodies[watch.who]; world.puff(b.x + (Math.random() - 0.5) * 3, b.y + 3.4, b.z + (Math.random() - 0.5) * 3, 3, ["#FF6B6B", "#FFD34E", "#4CC3F0", "#7ED957"][Math.floor(Math.random() * 4)], 1.4, 0.1); }
+      // whoever is out looks over the shoulder of somebody who is still up
+      if (!ended && m.bodies[me].out >= 0 && (now - fell(now) > 1500) && (watch.who === me || m.bodies[watch.who].out >= 0)) { const q = m.bodies.findIndex((b) => b.out < 0); if (q >= 0) { watch.who = q; eye.hidden = false; eye.querySelector("b")!.textContent = t("Watching {n}", { n: field[q].name }); } }
+      const on = m.bodies[watch.who], [X, Y, Z] = pos[watch.who], ease = fresh ? 1 : 1 - Math.exp(-(watch.who === me ? 13 : 5) * real); fx += (X - fx) * ease; fz += (Z - fz) * ease; fy += (Math.max(-3, on.out >= 0 ? fy : Y) - fy) * (fresh ? 1 : 1 - Math.exp(-7 * real)); fresh = false;
+      if (watch.who !== me && !ended) { let d = on.yaw - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw += d * (1 - Math.exp(-0.9 * real)); } else if (ended) yaw += real * 0.5; else if (H.touch && tk > TIME.go) { const [mx, my] = H.move(); yaw -= mx * (0.55 + 0.6 * Math.max(0, -my)) * real * 1.15; }
+      // at the start the camera flies round the island and comes down behind the traveler
+      const intro = Math.max(0, 1 - tk / (TIME.go - 3)), q = intro * intro * (3 - 2 * intro), wide = tall ? 8.9 : 7.9, dist = (ended ? wide * 0.62 : wide) + q * 19, pitch = (ended ? 0.28 : tip + (tall ? 0.16 : 0)) * (1 - q) + 0.62 * q, a = yaw + q * 2.6; shake = Math.max(0, shake - real * 0.9); const jx = (Math.random() - 0.5) * shake, jy = (Math.random() - 0.5) * shake, tx2 = fx * (1 - q), tz2 = fz * (1 - q), lift = fy * (1 - q) + 0.95 + (tall && !ended ? -0.2 : 0);
+      cam.fov = tall ? 62 : 50; cam.aspect = w / hh; cam.position.set(tx2 - Math.sin(a) * Math.cos(pitch) * dist + jx, lift + Math.sin(pitch) * dist + jy, tz2 - Math.cos(a) * Math.cos(pitch) * dist); cam.lookAt(tx2, lift, tz2); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      world.sun.target.position.set(tx2, 0, tz2); world.sun.position.set(tx2 - 7, 24, tz2 + 9); world.update(paused ? 0 : real, a, w / hh);
+      heroes.forEach((o, i) => { const [x, y, z] = pos[i], f = tileAt(m.tiles, x, z, 0.1); o.update(m.bodies[i], x, y, z, f < 0 ? null : m.tiles[f].y, paused ? 0 : real, cam.position.distanceTo(new THREE.Vector3(x, y, z))); });
+      const left = TIME.end - Math.max(0, tk); if (!ended) { const s = time(Math.ceil(left)); if (big.textContent !== s) { big.textContent = s; area.classList.toggle("phurry", left < 25); if (left <= 10 && left > 0) sfx.tick(); } bar.style.transform = `scaleX(${Math.max(0, left / TIME.end)})`; }
+      const c = TIME.go - tk; if (c > 0 && c <= 3) { const n = String(Math.ceil(c)); if (said !== n) { tell(n); sfx.count(); } } else if (c <= 0 && c > -0.7) { if (said !== "GO!") { tell("GO!"); sfx.go(); } } else if (said) tell("");
+    };
+    let fellAt = 0; const fell = (n: number) => (fellAt ||= n);
+    const sleep = () => { if (document.hidden) menu(); }; document.addEventListener("visibilitychange", sleep);
+    const finish = () => { if (gone) return; gone = true; document.removeEventListener("visibilitychange", sleep); if (stage.stand?.scene === world.scene) stage.stand = null; H.close(); area.remove(); root.querySelector(".pbox")?.closest(".modal")?.remove(); world.close(); heroes.forEach((x) => x.close()); stage.quality("auto"); if (was) setMusic(was); done(lasted(m).map((x) => Math.round((x / HZ) * 1000))); };
+    stage.stand = { scene: world.scene, camera: cam, update }; mark(); (window as unknown as { PS?: unknown }).PS = new URLSearchParams(location.search).has("debug") ? { m, one, H, get yaw() { return yaw; } } : undefined;
+  });
+}

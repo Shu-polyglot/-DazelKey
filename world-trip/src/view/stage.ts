@@ -40,6 +40,8 @@ export class Stage {
     this.scene.add(new THREE.HemisphereLight("#e9e6cf", "#b99a68", 1.05)); const s = this.sun; s.castShadow = true; s.shadow.mapSize.setScalar(this.lite ? 1024 : 1536); s.shadow.bias = -0.0008; s.shadow.normalBias = 0.03; s.shadow.radius = 2.5; s.shadow.camera.near = 1; s.shadow.camera.far = 90; this.scene.add(s, s.target);
     this.scene.fog = this.fog; this.sky = skyDome(); this.scene.add(this.sky); this.land = new Land(this.lite); this.instrument = new Frame(this.scene.environment); this.scene.add(this.instrument.group, this.land.group, this.camera); this.input(r.domElement); addEventListener("resize", () => this.resize()); this.resize(); r.setAnimationLoop((t) => this.frame(t));
   }
+  /** auto = as sharp as the device can keep smooth; high and low stay as they are */
+  private fixed = false; quality(q: "auto" | "high" | "low") { this.fixed = q !== "auto"; this.slow = 0; this.ratio = q === "high" ? Math.min(devicePixelRatio, 2) : q === "low" ? Math.min(1, devicePixelRatio * 0.75) : Math.min(devicePixelRatio, this.lite ? 1.4 : 1.6); this.skip = q === "low" ? 3 : q === "high" ? 1 : this.lite ? 2 : 1; this.renderer.setPixelRatio(this.ratio); this.resize(); }
   inset(l: number, t: number, r: number, b: number) { this.box = { l, t, r: innerWidth - r, b: innerHeight - b }; }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; if (!this.box.r) this.box = { l: 0, t: 0, r: w, b: h }; }
   /* ---- the hand on the globe: the point that was taken stays under the pointer. Nothing lags behind, and a push lets the globe run on. ---- */
@@ -89,7 +91,7 @@ export class Stage {
   private frame(ms: number) {
     const raw = (ms - this.last) / 1000 || 0.016, dt = Math.min(this.maxStep, raw); this.last = ms; this.t += dt;
     // slow device: lower the resolution step by step, never the frame rate
-    if (raw < 0.5) { this.slow = damp(this.slow, raw > 0.027 ? 1 : 0, 0.5, dt); if (this.slow > 0.85 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.25); this.renderer.setPixelRatio(this.ratio); this.slow = 0; } else if (this.slow > 0.85 && this.skip < 4) { this.skip++; this.slow = 0; } }
+    if (raw < 0.5 && !this.fixed) { this.slow = damp(this.slow, raw > 0.027 ? 1 : 0, 0.5, dt); if (this.slow > 0.85 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.25); this.renderer.setPixelRatio(this.ratio); this.slow = 0; } else if (this.slow > 0.85 && this.skip < 4) { this.skip++; this.slow = 0; } }
     if (!(this.tick++ % this.skip)) this.renderer.shadowMap.needsUpdate = true;
     for (const f of [...this.jobs]) f(dt); if (this.stand) { this.stand.update(dt, innerWidth, innerHeight); if (!this.hidden()) this.renderer.render(this.stand.scene, this.stand.camera); return; } this.place(dt); this.land.update(dt, this); if (this.hidden()) return; this.instrument.update(this); this.sunset(dt); SUNNY.value += ((this.sunny ? 1 : 0) - SUNNY.value) * (1 - Math.exp(-1.3 * dt)); NIGHT.on.value = 1 - SUNNY.value; this.renderer.render(this.scene, this.camera); NIGHT.on.value = 0;
   }

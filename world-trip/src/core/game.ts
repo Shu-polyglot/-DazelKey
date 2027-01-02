@@ -1,6 +1,6 @@
 import { AIRPORTS, BOARD, fromOld, linksAt, NEXT, placeId, SIZE, START, walk } from "./board.ts";
 import { JOBS } from "./jobs.ts";
-import { cpuScore, miniOf, order as miniOrder } from "./mini.ts";
+import { cpuScore, miniOf, MINIS, order as miniOrder } from "./mini.ts";
 import { SURPRISES, type SurpriseId } from "./surprise.ts";
 import type { Action, Card, GameEvent, GameState, Num, Player, PlayerSetup, Result, Source, Vehicle } from "./types.ts";
 import { COMMON, GOLD_GIFT, GOLD_SHOP, isVehicle, VEHICLE } from "./vehicles.ts";
@@ -52,11 +52,11 @@ function newHots(s: GameState, why: "start" | "new" | "final", ev: GameEvent[]) 
 const firstHuman = (s: GameState) => Math.max(0, s.players.findIndex((p) => p.kind === "human"));
 function newRound(s: GameState, ev: GameEvent[]) {
   s.round++; s.mini = null; s.offer = []; s.at = 0; s.turn = firstHuman(s); ev.push({ t: "round", p: s.turn, round: s.round, final: s.final });
-  if (s.round >= PICK_ROUND) { s.phase = "pick"; s.turn = lastPlaced(s); fillBag(s); s.offer = s.bag.slice(0, PICK_OF); return; }
+  if (s.round >= PICK_ROUND && MINIS.length >= PICK_OF) { s.phase = "pick"; s.turn = lastPlaced(s); fillBag(s); s.offer = s.bag.slice(0, PICK_OF); return; }
   s.phase = "mini"; s.mini = nextMini(s);
 }
-/** All 50 mini-games come up before one returns */
-function fillBag(s: GameState) { if (s.bag.length < PICK_OF) { const more = miniOrder(() => next(s), []); s.bag.push(...more.filter((x) => !s.bag.includes(x))); } }
+/** All mini-games come up before one returns. Names of games that are gone (an old saved trip) are dropped. */
+function fillBag(s: GameState) { s.bag = s.bag.filter((x) => miniOf(x).id === x); if (s.bag.length < Math.min(PICK_OF, MINIS.length)) { const more = miniOrder(() => next(s), []); s.bag.push(...more.filter((x) => !s.bag.includes(x))); } }
 const nextMini = (s: GameState) => { fillBag(s); return s.bag.shift()!; };
 const lastPlaced = (s: GameState) => { const R = standing(s.players), low = Math.max(...R); return [...s.order].reverse().find((i) => R[i] === low)!; };
 function startTurn(s: GameState, ev: GameEvent[]) { s.turn = s.order[s.at]; const p = s.players[s.turn]; p.from = null; s.walk = null; s.goods = []; s.phase = "move"; ev.push({ t: "turn", p: p.id, round: s.round }); }
@@ -146,7 +146,7 @@ export function isLegal(s: GameState, by: number, a: Action): boolean {
   if (s.phase === "over" || (by !== s.turn && !(s.phase === "duel" && s.players[by]?.kind === "human"))) return false; const p = s.players[s.turn], int = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < max;
   switch (a.type) {
     case "pick": return s.phase === "pick" && int(a.i, s.offer.length);
-    case "mini": return (s.phase === "mini" || s.phase === "duel") && a.scores.length === s.players.length && a.scores.every((x, i) => x === null || (s.players[i].kind === "human" && Number.isInteger(x) && x >= 0));
+    case "mini": return (s.phase === "mini" || s.phase === "duel") && a.scores.length === s.players.length && a.scores.every((x, i) => x === null || ((s.players[i].kind === "human" || miniOf(s.mini!).live) && Number.isInteger(x) && x >= 0));
     case "card": { if (s.phase !== "move" || !int(a.i, p.hand.length)) return false; const c = p.hand[a.i]; if (typeof c === "number") return a.n === undefined && a.to === undefined; if (c === "plane" || c === "coach") return a.to !== undefined && targets(s, c).includes(a.to); const S = VEHICLE[c].steps; return a.to === undefined && (S && S.length > 1 ? a.n !== undefined && S.includes(a.n) : a.n === undefined); }
     case "go": return s.phase === "fork" && exits(s).includes(a.to);
     case "photo": return s.phase === "photo" || (s.phase === "move" && a.yes && canPhoto(s));
@@ -191,7 +191,9 @@ export function reachable(s: GameState, n: number): number[] { const p = s.playe
 
 /** Earlier versions filled every game up to four seats. A saved trip of one person with three computer travelers goes on with the best placed one only.
     Everything the two have stays as it is. Any other mix that is still allowed is not touched; null = this cannot go on. */
-export function modern(was: GameState): GameState | null {
+export function modern(saved: GameState): GameState | null {
+  // a mini-game that no longer exists: the round goes on with one that does
+  const gone = (saved.mini && miniOf(saved.mini).id !== saved.mini) || saved.phase === "pick" && saved.offer.some((x) => miniOf(x).id !== x), was: GameState = gone ? { ...structuredClone(saved), mini: MINIS[0].id, offer: [], phase: saved.phase === "duel" ? "duel" : saved.phase === "pick" ? "mini" : saved.phase, turn: saved.phase === "pick" ? Math.max(0, saved.players.findIndex((p) => p.kind === "human")) : saved.turn } : saved;
   const old = was.size === SIZE ? was : { ...structuredClone(was), size: SIZE, players: was.players.map((p) => ({ ...structuredClone(p), pos: fromOld(p.pos), from: null })) };
   const people = old.players.filter((p) => p.kind === "human"), cpus = old.players.filter((p) => p.kind === "cpu"), [lo, hi] = cpuRange(people.length); if (!people.length || cpus.length < lo || old.players.length < SEATS.min || old.players.length > SEATS.max) return null; if (cpus.length <= hi) return old;
   const s = structuredClone(old), R = standing(s.players), keep = [...people, ...cpus.sort((a, b) => R[a.id] - R[b.id] || a.id - b.id).slice(0, hi)].map((p) => p.id).sort((a, b) => a - b), at = old.order.indexOf(old.turn), later = old.order.slice(Math.max(0, at)).filter((i) => keep.includes(i)), stays = keep.includes(old.turn), id = (i: number) => keep.indexOf(i);

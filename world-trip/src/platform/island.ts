@@ -1,0 +1,57 @@
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { painted, SUNNY } from "../view/paint.ts";
+import { skyDome } from "../view/sky.ts";
+import { toy } from "../view/models.ts";
+import { FONT } from "../view/look.ts";
+import { HZ, TILE } from "./rules.ts";
+import type { Tile } from "./sim.ts";
+
+/* The floating island in the morning sky: candy-coloured tiles on lumps of rock, a sea of clouds below, small islands with sights around it. */
+const PALETTE = ["#FFD34E", "#4CC3F0", "#7ED957", "#FFB14A", "#B79BF2", "#38CDB4"].map((c) => new THREE.Color(c)), ALERT = new THREE.Color("#FF3B30"), HOT = new THREE.Color("#FFE8DC"), C = new THREE.Color(), O = new THREE.Object3D();
+const hex = (r: number) => { const s = new THREE.Shape(); for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; s[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); } s.closePath(); return s; };
+const dyed = (g: THREE.BufferGeometry, f: (x: number, y: number, z: number) => THREE.Color) => { const q = g.index ? g.toNonIndexed() : g, p = q.attributes.position, a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const c = f(p.getX(i), p.getY(i), p.getZ(i)); a.set([c.r, c.g, c.b], i * 3); } q.setAttribute("color", new THREE.BufferAttribute(a, 3)); q.deleteAttribute("uv"); return q; };
+/** The colored top: a rounded slab, and a lighter field on it */
+function slab() {
+  const R = TILE.r * 0.985, e = (r: number, d: number, b: number) => new THREE.ExtrudeGeometry(hex(r - b), { depth: d, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 3, curveSegments: 1 }).rotateX(-Math.PI / 2), body = e(R, 0.2, 0.1).translate(0, -0.34, 0), field = e(R * 0.74, 0.01, 0.025).translate(0, -0.03, 0);
+  return mergeGeometries([dyed(body, (_x, y) => C.set("#ffffff").multiplyScalar(y > -0.1 ? 0.8 : 0.52)), dyed(field, () => C.set("#ffffff"))]);
+}
+/** The rock below: wide under the slab, a blunt tip at the bottom */
+function rock() { const g = new THREE.CylinderGeometry(TILE.r * 0.9, TILE.r * 0.22, 1.35, 6, 4).rotateY(Math.PI / 2).translate(0, -1.0, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = 1 + 0.16 * Math.sin(p.getX(i) * 5.1 + y * 7) * Math.cos(p.getZ(i) * 4.3 + y * 3); if (y < -0.4) { p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } } g.computeVertexNormals(); const a = new THREE.Color("#E9D3A6"), b = new THREE.Color("#9C7BA6"), q = dyed(g, (_x, y) => C.copy(a).lerp(b, Math.min(1, Math.max(0, (-y - 0.35) / 1.2)))); q.computeVertexNormals(); return q; }
+function sign() { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d")!; g.translate(64, 66); g.lineJoin = "round"; g.beginPath(); g.moveTo(0, -46); g.lineTo(50, 40); g.lineTo(-50, 40); g.closePath(); g.lineWidth = 16; g.strokeStyle = "#fff"; g.stroke(); g.fillStyle = "#D81E1E"; g.fill(); g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `400 62px ${FONT}`; g.fillText("!", 0, 13); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+
+export interface Island { scene: THREE.Scene; sun: THREE.DirectionalLight; /** t = time in ticks, with the part between two steps */ tiles: (T: readonly Tile[], t: number) => void; update: (dt: number, yaw: number, aspect: number) => void; puff: (x: number, y: number, z: number, n: number, color: string, speed?: number, size?: number) => void; close: () => void }
+export function island(lite: boolean, env: THREE.Texture | null, tiles: readonly Tile[]): Island {
+  const scene = new THREE.Scene(), N = tiles.length, trash: { dispose(): void }[] = [], was = SUNNY.value; SUNNY.value = 1; scene.environment = env; scene.environmentIntensity = 0.42; scene.fog = new THREE.Fog("#BFE6F5", 34, 92);
+  const sky = skyDome(), sun = new THREE.DirectionalLight("#fff0cf", 3.1); sun.castShadow = true; sun.shadow.mapSize.setScalar(lite ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3; Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 }); scene.add(sky, sun, sun.target, new THREE.HemisphereLight("#eaf7ff", "#f3c9a0", 1.15));
+  const topG = slab(), rockG = rock(), top = new THREE.InstancedMesh(topG, painted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), 0.35, 1.2), N), base = new THREE.InstancedMesh(rockG, painted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }), 1, 1), N), markT = sign(), mark = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.35, 1.35).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: markT, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }), N);
+  top.castShadow = top.receiveShadow = base.receiveShadow = true; for (const m of [top, base, mark]) { m.frustumCulled = false; scene.add(m); trash.push(m.geometry, m.material as THREE.Material, m); } trash.push(markT);
+  const tint = tiles.map((t, i) => PALETTE[t.ring === 0 ? 0 : t.ring].clone().multiplyScalar(1 - ((i * 7) % 3) * 0.045));
+  let face = 0; const draw = (T: readonly Tile[], time: number) => {
+    for (let i = 0; i < N; i++) {
+      const t = T[i], bob = Math.sin(time * 0.02 + t.x * 0.5 + t.z * 0.3) * 0.0; O.position.set(t.x, t.y + bob, t.z); O.rotation.set(0, 0, 0); O.scale.setScalar(1); let red = 0, flag = 0;
+      if (t.state === 1) { const a = (time - t.from) / HZ, left = (t.at - time) / HZ, k = Math.min(1, a / 0.2), fast = left < 0.7; red = k * (0.72 + 0.28 * Math.sin(a * (fast ? 30 : 15))); const s = 0.018 + 0.05 * Math.max(0, 1 - left / 1.1); O.position.x += Math.sin(time * 1.9 + i) * s; O.position.z += Math.cos(time * 2.3 + i * 2) * s; O.position.y -= 0.05 * k + Math.max(0, 0.25 - left) * 0.5; flag = k * (1 + 0.12 * Math.sin(a * 15)); }
+      else if (t.state === 2) { const a = Math.max(0, (time - t.at) / HZ), q = Math.sin(i * 12.9) * 0.9; red = Math.max(0, 1 - a * 0.7); O.position.y -= 0.05 + 13 * a * a; O.rotation.set(q * a * 1.6, q * a, Math.cos(i * 7.3) * a * 1.4); O.scale.setScalar(a > 1.5 ? 0 : 1 - Math.max(0, a - 0.9) * 0.9); }
+      O.updateMatrix(); top.setMatrixAt(i, O.matrix); base.setMatrixAt(i, O.matrix); C.copy(tint[i]); if (red) C.lerp(ALERT, Math.min(1, red * 1.05)).lerp(HOT, red > 0.93 ? 0.25 : 0); top.setColorAt(i, C); O.position.y += 0.03; O.rotation.set(0, face, 0); O.scale.multiplyScalar(flag || 0.0001); O.updateMatrix(); mark.setMatrixAt(i, O.matrix);
+    } top.instanceMatrix.needsUpdate = base.instanceMatrix.needsUpdate = mark.instanceMatrix.needsUpdate = true; top.instanceColor!.needsUpdate = true;
+  };
+  // the sea of clouds: whoever falls disappears in it
+  const M = lite ? 110 : 190, sea = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 2 : 3), new THREE.MeshStandardMaterial({ color: "#cfe6f4", roughness: 1, emissive: "#8fc4e6", emissiveIntensity: 0.16 }), M), at: number[][] = []; for (let i = 0; i < M; i++) { const a = i * 2.39996, r = 1.6 + Math.sqrt(i / M) * 62, s = 3.2 + ((i * 13) % 7) * 0.55 + r * 0.055; at.push([Math.cos(a) * r, -8.9 - ((i * 5) % 4) * 0.35 - r * 0.02, Math.sin(a) * r, s]); } sea.frustumCulled = false; scene.add(sea); trash.push(sea.geometry, sea.material as THREE.Material, sea);
+  const drift = (t: number) => { at.forEach(([x, y, z, s], i) => { O.position.set(x + Math.sin(t * 0.07 + i) * 1.1, y + Math.sin(t * 0.32 + i * 1.7) * 0.28, z); O.rotation.set(0, i, 0); O.scale.set(s, s * 0.56, s); O.updateMatrix(); sea.setMatrixAt(i, O.matrix); }); sea.instanceMatrix.needsUpdate = true; };
+  // small islands with sights, balloons: something to recognise the directions by
+  const far: [string, number, number, number, number][] = [["lm_paris", 0.5, 33, -2.5, 5.2], ["lm_tokyo", 1.75, 37, -1, 4.8], ["lm_cairo", 2.9, 34, -3.2, 4.6], ["lm_newyork", 4.05, 38, -1.6, 5], ["lm_sydney", 5.2, 34, -2.6, 4.8]], rocks: THREE.Object3D[] = [], stoneM = base.material as THREE.Material;
+  for (const [name, a, r, y, s] of far) { const g = new THREE.Group(), stone = new THREE.Mesh(rockG, stoneM), lawn = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.0, 0.5, 26), painted(new THREE.MeshStandardMaterial({ color: "#8FCB5A", roughness: 0.9 }), 1, 1)); stone.scale.set(2.25, 2.6, 2.25); stone.position.y = 0.35; lawn.position.y = -0.2; g.add(stone, lawn); trash.push(lawn.geometry, lawn.material as THREE.Material); let m: THREE.Mesh | null = null; for (const k of [name, "lm_paris", "lm_tokyo"]) { try { m = toy(k, s * 0.5); break; } catch { /* another sight will do */ } } if (m) { m.position.y = 0.05; g.add(m); } for (const [k, x, z, q] of [["n_round0", 1.9, 0.9, 1.3], ["n_round1", -1.8, 1.2, 1.1], ["n_pine0", -1.6, -1.5, 1.5]] as [string, number, number, number][]) { const t = toy(k, q); t.position.set(x, 0.05, z); g.add(t); } g.position.set(Math.sin(a) * r, y, Math.cos(a) * r); g.rotation.y = a + Math.PI; g.scale.setScalar(1.25); scene.add(g); rocks.push(g); }
+  const air = [[1.1, 22, 7.5, 2.1], [3.5, 24, 9, 2.5], [5.7, 21, 6.2, 1.9]].map(([a, r, y, s]) => { const b = toy("v_balloon", s); b.position.set(Math.sin(a) * r, y, Math.cos(a) * r); scene.add(b); return { b, a, r, y }; });
+  // dust, splashes and confetti: one mesh for all of them
+  const P = lite ? 110 : 220, bits = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.8, emissive: "#ffffff", emissiveIntensity: 0.08 }), P), B = Array.from({ length: P }, () => ({ x: 0, y: 0, z: 0, u: 0, v: 0, w: 0, age: 9, life: 1, s: 0.1 })); let nextBit = 0; bits.frustumCulled = false; scene.add(bits); trash.push(bits.geometry, bits.material as THREE.Material, bits); for (let i = 0; i < P; i++) bits.setColorAt(i, C.set("#ffffff"));
+  let t = 0; draw(tiles, 0); drift(0);
+  return {
+    scene, sun, tiles: draw,
+    puff(x, y, z, n, color, speed = 2, size = 0.16) { for (let i = 0; i < n; i++) { const b = B[nextBit], a = (i / n) * 6.283 + Math.random(), k = speed * (0.55 + Math.random() * 0.6); Object.assign(b, { x, y, z, u: Math.cos(a) * k, v: speed * (0.35 + Math.random() * 0.8), w: Math.sin(a) * k, age: 0, life: 0.45 + Math.random() * 0.4, s: size * (0.6 + Math.random() * 0.8) }); bits.setColorAt(nextBit, C.set(color)); nextBit = (nextBit + 1) % P; } bits.instanceColor!.needsUpdate = true; },
+    update(dt, yaw, aspect) {
+      t += dt; face = yaw + Math.PI; const q = (sky.material as THREE.ShaderMaterial).uniforms; q.time.value = t; q.aspect.value = aspect; q.shift.value.set(-yaw * 0.62, 0); drift(t); rocks.forEach((g, i) => (g.position.y += Math.sin(t * 0.5 + i * 2) * 0.0022)); for (const { b, a, r, y } of air) { const k = a + t * 0.012; b.position.set(Math.sin(k) * r, y + Math.sin(t * 0.4 + a) * 0.5, Math.cos(k) * r); }
+      B.forEach((b, i) => { b.age += dt; const k = b.age / b.life; if (k < 1) { b.x += b.u * dt; b.y += b.v * dt; b.z += b.w * dt; b.v -= 5.5 * dt; b.u *= 1 - 2.2 * dt; b.w *= 1 - 2.2 * dt; } O.position.set(b.x, b.y, b.z); O.rotation.set(0, 0, 0); O.scale.setScalar(k < 1 ? b.s * (k < 0.2 ? 0.5 + k * 2.5 : 1 - (k - 0.2) / 0.8) : 0); O.updateMatrix(); bits.setMatrixAt(i, O.matrix); }); bits.instanceMatrix.needsUpdate = true;
+    },
+    close() { SUNNY.value = was; trash.forEach((x) => x.dispose()); sky.geometry.dispose(); (sky.material as THREE.Material).dispose(); sun.shadow.map?.dispose(); },
+  };
+}

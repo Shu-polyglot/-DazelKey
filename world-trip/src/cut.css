@@ -1,15 +1,12 @@
 /* The look of the printed things: paper cut by hand and painted (src/art/ui-*.webp), thick round letters. See DESIGN_BRIEF.md */
 :root{--pop:"Mochiy Pop One","Noto Sans JP Variable",sans-serif;--serif:var(--pop)}
-h1,h2,.word,.main,.second,.banner,.plank,.count b,.popc strong,.round b,.plate b,.curtain .lead strong,.cd,.dome,.big,.digits,.opts button,.people>.person>b,.spots header,.loop,.num,.nth,.langs button,.mute,.link{font-family:var(--pop)!important;font-weight:400!important;letter-spacing:0!important}
+h1,h2,.word,.main,.second,.banner,.count b,.popc strong,.round b,.plate b,.curtain .lead strong,.big,.digits,.opts button,.people>.person>b,.spots header,.loop,.num,.nth,.langs button,.mute,.link{font-family:var(--pop)!important;font-weight:400!important;letter-spacing:0!important}
 
 .title h1 .w{letter-spacing:-.03em!important;font-size:min(13.6vw,70px)!important;line-height:1.02!important}.title h1 .w:nth-child(2){color:#ffe14d!important}
 #stage::after{display:none!important}.title h1 .loop{margin-top:.75em!important;color:#fff!important;text-shadow:0 2px 0 #1f666e,0 3px 6px rgba(6,40,70,.45)!important}
 @media (min-aspect-ratio:1/1){.title h1 .w{font-size:min(6vw,11.6vh)!important}}
 @media (max-aspect-ratio:1/1){.title .duo{display:grid!important;grid-template-columns:auto 1.35fr auto 1fr!important;gap:5px!important;align-items:center}.title .duo .opts{gap:4px!important}.title .duo button{min-height:44px!important;padding-inline:0!important}.title .duo .lab{font-size:13px}.title .sum{display:none}}
-.stagebox{border-image:var(--s-tray) 46 fill/20px!important;filter:drop-shadow(0 7px 0 var(--c)) drop-shadow(0 12px 9px rgba(8,40,66,.3))!important}
-.minibox:has(.stagebox) header h2,.minibox:has(.stagebox) header h3{text-shadow:0 2px 0 #1c646c!important}
-.area .opt{font-size:min(4.4vw,17px)!important;line-height:1.25!important;word-break:keep-all;overflow-wrap:anywhere}.area .opt small{font-family:"Manrope Variable","Noto Sans JP Variable",sans-serif;font-size:11.5px!important;font-weight:800;word-break:normal}
-.area .opt:has(.p3)>:not(.p3){white-space:nowrap}
+
 .title h1 .loop{background:#1c666e;border-radius:14px;padding:.4em .9em .5em;text-shadow:none!important;font-size:min(3.7vw,17px)!important;box-shadow:0 4px 7px rgba(6,40,70,.35)}
 /* ---- pictures instead of sentences (src/ui/pict.ts) ---- */
 .pict{display:inline-flex;align-items:center;justify-content:center;gap:.32em;flex-wrap:wrap;font-size:1.15em;line-height:1.1;vertical-align:middle}
@@ -19,7 +16,7 @@ h1,h2,.word,.main,.second,.banner,.plank,.count b,.popc strong,.round b,.plate b
 .prizes{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;margin:0}.prizes .pict{gap:.25em}
 .title .corner{gap:8px}.title .langs button,.title .mute{min-width:48px!important;min-height:44px!important;padding:4px 10px 7px!important;font-size:19px!important;display:inline-grid;place-items:center}.title .mute .ic{width:24px;height:24px}
 .title .loop .pict{color:#fff;font-size:1.05em;flex-wrap:nowrap}.title .loop .pict .p3{width:2.1em;height:2.1em}.title .loop .to{opacity:.95}
-.title .lab{display:grid;place-items:center;margin:0}.title .lab .ic{width:26px;height:26px}.title .chars button img{margin:0 auto}
+.title .lab{display:grid;place-items:center;margin:0}.title .lab .ic{width:26px;height:26px}
 .person.cpu>b .ic{width:24px;height:24px}.main .ic,.second .ic{width:1.25em;height:1.25em;flex:none;vertical-align:-.22em}.title .main,.title .second,.act .main,.act .second,.minibox .row button,.modal .main,.modal .second,.end .main,.end .second{display:inline-flex;align-items:center;justify-content:center;gap:.45em}.title .main small{margin-left:.3em}
 .title .extra summary .p3{width:34px;height:34px;margin:0 7px}.title .cells.two{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:8px}.title .cells.two .cell{font-size:12.5px;padding:8px 2px 10px!important;min-width:0}
 .dock .bubble .pict{font-size:1.25em}.dock .bubble h2{margin:0}.dock .bubble .goodie{height:44px;width:44px}.dock .chip .ic,.way small .ic{width:1.15em;height:1.15em;vertical-align:-.2em}.way small{display:inline-flex;align-items:center;gap:4px;font-size:15px!important;font-weight:800}.way small u{display:inline-flex;align-items:center;gap:3px;text-decoration:none;margin-left:6px}.way small u .ic{width:.8em;height:.8em}.dest small .ic{width:1.1em;height:1.1em;vertical-align:-.2em;margin:0 2px}
@@ -36,13 +33,13 @@ h1,h2,.word,.main,.second,.banner,.plank,.count b,.popc strong,.round b,.plate b
 .postcard em{display:inline-flex;align-items:center;gap:4px;font:400 19px/1 var(--pop)!important}.postcard em .ic{width:1.1em;height:1.1em}
 .cap .pict{font-size:1.2em}
 /* mini-games */
-.do{font:400 22px/1.3 var(--pop)!important;margin:6px 0 8px!important}.goalrow{display:grid;justify-items:center;gap:8px;font-size:17px}.goalrow>.pict .p3{width:1.9em;height:1.9em}.minibox details>summary[aria-label]{display:grid;place-items:center}.minibox summary .p3{width:36px;height:36px}.yours em .medal{font-size:20px!important}.dotcat{width:16px;height:16px;border-radius:50%;background:var(--k);box-shadow:inset 0 2px 3px rgba(255,255,255,.5)}.handover .pict{font-size:1.5em}.goods.three .ware .k3{margin:0 auto}
+.do{font:400 22px/1.3 var(--pop)!important;margin:6px 0 8px!important}.minibox details>summary[aria-label]{display:grid;place-items:center}.minibox summary .p3{width:36px;height:36px}.handover .pict{font-size:1.5em}.goods.three .ware .k3{margin:0 auto}
 /* help, tutorial, results */
 .how .rules li>span,.how .spaces li>span{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;flex:1}.how .rules .pict,.how .spaces .pict{font-size:1.08em}.how .rules b,.how .spaces b{font-family:var(--pop);font-weight:400}.how .pict em{font:800 13.5px/1.4 "Noto Sans JP Variable",sans-serif;white-space:normal}.how .vehs li>span{justify-content:center}.how .vehs .pict{font-size:1.35em}.looks{display:flex;align-items:center;justify-content:space-between;gap:10px}
 
 .read summary{display:grid;place-items:center;min-height:44px;cursor:pointer}.read summary .ic{width:24px;height:24px}.read ul{padding:0 4px;list-style:none;font-size:14px;line-height:1.5}.chance.pay th .ic{width:20px;height:20px}.chance .medal{font-size:15px!important}
 .tut-art>.pict{font-size:clamp(24px,7vw,34px);flex-wrap:nowrap}.tut-art .pict .p3{width:2.3em;height:2.3em;margin:0}
-.behind .pict{font-size:1.25em}.ledger th .ic{width:20px;height:20px;vertical-align:-.25em;margin-right:5px}.race th[scope=row]{display:flex;align-items:center;gap:6px}.facts summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.behind .pict{font-size:1.25em}.ledger th .ic{width:20px;height:20px;vertical-align:-.25em;margin-right:5px}.race th[scope=row]{display:flex;align-items:center;gap:6px}
 .way small .ic,.dest small .ic,.behind .ic{display:inline-block!important}.dest small{display:inline-flex!important;align-items:center;gap:3px;white-space:nowrap}.way small{flex-wrap:nowrap;white-space:nowrap}.way b{font-size:15px}
 .how .vehs .card.back{background-size:cover}.race th[scope=row]{border:0}.race thead .ic{display:inline-block}
 .minibox details>summary[aria-label]::after,.title .extra summary::after{margin:0}

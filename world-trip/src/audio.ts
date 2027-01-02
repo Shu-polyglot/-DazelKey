@@ -76,6 +76,7 @@ const SONG: Record<Slot, Song> = {
 };
 let want: Slot | null = null, playing: Slot | null = null;
 /** Changes the music: the old piece fades out while the new one begins */
+export const musicNow = () => want;
 export function setMusic(s: Slot) { if (want === s || (want === "intro" && s === "board")) return; want = s; if (ac) begin(s); }
 function begin(s: Slot) {
   if (!ac || playing === s) return; playing = s; clearTimeout(timer); const old = music, S = SONG[s], e = 30 / S.bpm, o = ac.createGain(), t0 = ac.currentTime; if (old) { const r = (old as GainNode & { room?: GainNode }).room; for (const x of [old, r]) x?.gain.setTargetAtTime(0, t0, 0.35); setTimeout(() => { old.disconnect(); r?.disconnect(); }, 2600); } music = o; o.gain.setValueAtTime(0, t0); o.gain.linearRampToValueAtTime(S.vol, t0 + 0.8); o.connect(master); const w = ac.createGain(); w.gain.setValueAtTime(0, t0); w.gain.linearRampToValueAtTime(S.vol, t0 + 0.8); w.connect(room); (o as GainNode & { room?: GainNode }).room = w; note("music", s);
@@ -113,6 +114,10 @@ const all = {
   /* thick paper: it bends, turns over and lands on the table */
   flip: () => { const t = now(); noise(t, 0.16, 0.24, 1500, master, 0.6, 0.06, 3600); noise(t + 0.18, 0.09, 0.16, 3400, master, 0.8, 0.02, 1700); drum(t + 0.27, 170, 0.22, 0.08); noise(t + 0.27, 0.04, 0.24, 2000, master, 0.8, 0.001); hit("marimba", one(79, 84), t + 0.31, 0.24); }, deal: () => { for (let i = 0; i < 5; i++) { const t = now() + i * 0.085 * rand(0.92, 1.1); noise(t, 0.06, 0.13 + i * 0.012, 2600, master, 0.8, 0.015, 1600); drum(t + 0.05, 210 + i * 12, 0.07, 0.04); } },
   count: () => { drum(now(), 640, 0.22, 0.07); hit("marimba", 72, now(), 0.4); }, go: () => { for (const m of [60, 67, 72, 76, 84]) hit(m < 70 ? "piano" : "marimba", m, late(now(), 0.008), 0.45); drum(now(), 90, 0.35, 0.3); }, intro: () => run("guitar", one([60, 64, 67, 72, 76], [62, 65, 69, 74, 77]), 0.06, 0.34, 1.4), good: () => { run("marimba", one([76, 79, 84], [74, 79, 86]), 0.1, 0.4); hit("celesta", 96, now() + 0.3, 0.16); }, lose: () => { hit("piano", 63, now(), 0.3, master, 0.4); hit("piano", 62, now() + 0.2, 0.28, master, 0.4); for (const m of [53, 58, 60]) hit("piano", m, now() + 0.42 + (m - 53) * 0.002, 0.24, master, 1); },
+  /* the floating island: a leap, two who bump, a head as a springboard, a warning, a tile that breaks, a long way down */
+  leap: () => { noise(now(), 0.12, 0.13, 900, master, 0.7, 0.01, 2600); hit("marimba", one(74, 76), now(), 0.2); hit("marimba", one(81, 83), now() + 0.06, 0.14); }, bonk: () => { drum(now(), 210, 0.4, 0.08); drum(now() + 0.03, 120, 0.3, 0.1); hit("marimba", one(55, 57), now(), 0.35); },
+  boing: () => { run("marimba", [64, 71, 76, 83], 0.045, 0.34); drum(now(), 260, 0.25, 0.06); }, alarm: () => { hit("celesta", 88, now(), 0.3); hit("celesta", 88, now() + 0.1, 0.24); }, crack: () => { noise(now(), 0.16, 0.3, 700, master, 0.8, 0.001, 260); drum(now(), 92, 0.22, 0.16); drum(now() + 0.05, 380, 0.14, 0.05); },
+  fall: () => { [84, 82, 79, 76, 72, 69, 64, 60].forEach((m, i) => hit("flute", m, now() + i * 0.075, 0.2, master, 0.16)); noise(now() + 0.62, 0.5, 0.3, 900, master, 0.5, 0.02, 300); },
   win: () => { run("piano", [60, 64, 67, 72, 76, 79, 84], 0.085, 0.42, 1.2); [48, 60, 67, 72, 76, 84].forEach((m, i) => hit("piano", m, now() + 0.68 + i * 0.014, 0.48)); for (const m of [64, 67, 72]) hit("strings", m, now() + 0.6, 0.26, master, 2.2, 0.3); drum(now() + 0.68, 80, 0.4, 0.5); noise(now() + 0.68, 1.2, 0.1, 6200, master, 0.5, 0.01); run("celesta", [88, 91, 96], 0.11, 0.2, 9, 1.0); },
 };
 export const sfx = Object.fromEntries(Object.entries(all).map(([k, f]) => [k, (...a: number[]) => { note("sfx", k); (f as (...x: number[]) => void)(...a); }])) as unknown as typeof all;
