@@ -15,8 +15,9 @@ const REST = 0.3;
 export function toward(l: Limbs, name: Move, t: number, k = 1) {
   const c = CLIP.get(name); if (!c) return; const at = (t - Math.floor(t === 1 ? 0 : t)) * c.sec;
   for (const { joint: n, read, move } of c.tracks) { const o = joint(l, n), v = read.evaluate(at); if (move) { o.position.x += (v[0] - o.position.x) * k; o.position.y += (v[1] - o.position.y) * k; continue; } Q.set(v[0], v[1], v[2], v[3]); if (l.rest > REST && n.startsWith("arm") && name !== "jump") Q.multiply(W.setFromAxisAngle(Z, (n === "arm1" ? 1 : -1) * (l.rest - REST))); if (l.swing < 0.6 && n.startsWith("leg")) Q.slerp(W.identity(), 1 - l.swing / 0.62); o.quaternion.slerp(Q, k); }
+  l.hind.forEach((h, i) => h.quaternion.copy(l.legs[1 - i].quaternion)); // four legs: the back ones go the other way round
 }
 /** Arms down, legs straight */
-export function rest(l: Limbs) { const S = (i: number) => (i ? 1 : -1); l.inner.position.set(0, 0, 0); for (const o of [l.inner, l.chest, l.head, ...l.legs, ...l.knees]) o.rotation.set(0, 0, 0); l.arms.forEach((a, i) => a.rotation.set(0, 0, S(i) * l.rest)); l.elbows.forEach((e) => e.rotation.copy(E.set(-0.22, 0, 0))); }
+export function rest(l: Limbs) { const S = (i: number) => (i ? 1 : -1); l.inner.position.set(0, 0, 0); for (const o of [l.inner, l.chest, l.head, ...l.legs, ...l.knees, ...l.hind]) o.rotation.set(0, 0, 0); l.arms.forEach((a, i) => a.rotation.set(0, 0, S(i) * l.rest)); l.elbows.forEach((e) => e.rotation.copy(E.set(-0.22, 0, 0))); }
 /** A clip mixed with standing still */
 export function mix(l: Limbs, name: Move, t: number, k = 1) { rest(l); toward(l, name, t, k); }

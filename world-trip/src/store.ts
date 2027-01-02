@@ -1,6 +1,6 @@
 import { dailyPlace, dayNumber } from "./core/daily.ts";
 import { PLACES } from "./core/world.ts";
-import { fromConfig, toConfig, type Look } from "./avatar.ts";
+import { readLook, type Look } from "./characters.ts";
 import { modern } from "./core/game.ts";
 import type { GameState } from "./core/types.ts";
 
@@ -19,13 +19,13 @@ export const saved = {
 /** Mini-games: play them or let them play themselves, and which ones came up lately */
 export const minis = { auto: () => read("mini.auto", false, (x) => typeof x === "boolean"), setAuto: (on: boolean) => write("mini.auto", on), recent: () => read<string[]>("mini.recent", [], (x) => isList(x) && (x as unknown[]).every(isText)), played: (id: string) => write("mini.recent", [...minis.recent().filter((x) => x !== id), id].slice(-30)) };
 
-/** look is missing as long as a person plays with the traveler as it is */
+/** look is missing as long as nobody has chosen: then the seat plays with its own character */
 export interface Profile { name: string; look?: Look }
 export const NAME_MAX = 12;
-export const profile = (seat: number): Profile => { const p = read<Partial<Profile>>("player." + seat, {}, isObj); return { name: typeof p.name === "string" ? p.name.slice(0, NAME_MAX) : "", look: fromConfig((p as { avatar?: unknown }).avatar) ?? fromConfig(p.look) }; };
-/** An earlier version could keep a photo here. It is no longer used, so it is deleted from this device. */
-export const dropPhotos = () => { for (let i = 0; i < 4; i++) if (typeof (read<Record<string, unknown>>("player." + i, {}, isObj).avatar ?? 0) === "string") setProfile(i, {}); };
-export const setProfile = (seat: number, p: Partial<Profile>) => { const n = { ...profile(seat), ...p }; return write("player." + seat, { name: n.name, avatar: n.look && toConfig(n.look) }); };
+export const profile = (seat: number): Profile => { const p = read<Partial<Profile>>("player." + seat, {}, isObj); return { name: typeof p.name === "string" ? p.name.slice(0, NAME_MAX) : "", look: readLook(p.look) }; };
+/** Earlier versions kept an avatar here, or even a photo. It is no longer used, so it is deleted from this device. */
+export const dropAvatars = () => { for (let i = 0; i < 4; i++) if (read<Record<string, unknown>>("player." + i, {}, isObj).avatar !== undefined) setProfile(i, {}); };
+export const setProfile = (seat: number, p: Partial<Profile>) => { const n = { ...profile(seat), ...p }; return write("player." + seat, { name: n.name, look: n.look }); };
 
 /** The trip that is going on. Saved after every action, so it survives a reload. Anything that does not look like a trip is ignored. */
 export const trip = {

@@ -28,7 +28,7 @@ export class Stage {
   speed = 1; maxStep = 0.05; private sun = new THREE.DirectionalLight("#ffeccb", 3.5); private jobs = new Set<(dt: number) => void>(); private last = 0; private sky: THREE.Mesh;
   private was = new THREE.Vector3(0, 0, 1); private since = 0; u = new THREE.Vector3(0, 0, 1); f = new THREE.Vector3(0, 1, 0); focus = new THREE.Vector3(); private high = 0; private target: Target = new THREE.Vector3(0, 0, R); private ahead: THREE.Vector3 | null = null; private to: Full = full(SHOT.map); private now: Full = full(SHOT.map); private saved: { target: Target; to: Full; ahead: THREE.Vector3 | null } | null = null;
   /** what the player changed by hand; the next camera move clears it */
-  private look = { x: 0, y: 0, zoom: 1 }; private resetting = false; moved = () => {}; mapMode = false; private drift = 0; private t = 0;
+  private look = { zoom: 1 }; private resetting = false; moved = () => {}; mapMode = false; private drift = 0; private t = 0;
   /** screen area left free by the panels */
   box = { l: 0, t: 0, r: 0, b: 0 }; cx = 0; cy = 0; private pr = 1; private first = true; private age = 9; private fog = new THREE.FogExp2("#A9B79E", 0.004); private slow = 0; private tick = 0; private skip = 1; private ratio: number;
   /** another set in front of the camera: then the globe is not drawn */
@@ -42,15 +42,38 @@ export class Stage {
   }
   inset(l: number, t: number, r: number, b: number) { this.box = { l, t, r: innerWidth - r, b: innerHeight - b }; }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; if (!this.box.r) this.box = { l: 0, t: 0, r: w, b: h }; }
+  /* ---- the hand on the globe: the point that was taken stays under the pointer. Nothing lags behind, and a push lets the globe run on. ---- */
+  /** free = the view belongs to the hand until the next camera move. hold = the point of the globe that sticks to a place on the screen */
+  private free = false; private hold: { g: THREE.Vector3; x: number; y: number; till: number } | null = null; private fingers = new Map<number, [number, number]>(); private spin = new THREE.Vector3(); private stir = 0; private calm = matchMedia("(prefers-reduced-motion:reduce)");
   private input(el: HTMLElement) {
-    const P = new Map<number, [number, number]>(); let gap = 0;
-    el.addEventListener("pointerdown", (e) => { P.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); gap = 0; });
-    el.addEventListener("pointermove", (e) => { const p = P.get(e.pointerId); if (!p) return; const n = P.size, k = this.now.view / this.pr / n / R, dx = (e.clientX - p[0]) * k, dy = ((e.clientY - p[1]) * k) / Math.max(0.5, Math.sin(this.now.pitch)); this.resetting = false; this.look.x -= dx; this.look.y += dy; if (Math.abs(dx) + Math.abs(dy) > 0.002) this.moved(); P.set(e.pointerId, [e.clientX, e.clientY]); if (n === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) this.zoom(gap / d); gap = d; } });
-    const up = (e: PointerEvent) => { P.delete(e.pointerId); gap = 0; }; el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
-    el.addEventListener("wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * 0.0012)); this.moved(); }, { passive: false });
+    const P = this.fingers; let gap = 0, way = 0; el.style.cursor = "grab";
+    const mid = (): [number, number] => { const L = [...P.values()]; return [L.reduce((n, p) => n + p[0], 0) / L.length, L.reduce((n, p) => n + p[1], 0) / L.length]; }, take = () => { gap = 0; if (!P.size) return; const [x, y] = mid(); this.hold = { g: this.touch(x, y), x, y, till: Infinity }; };
+    el.addEventListener("pointerdown", (e) => { if (e.button > 0) return; P.set(e.pointerId, [e.clientX, e.clientY]); try { el.setPointerCapture(e.pointerId); } catch { /* the finger is gone already */ } if (P.size === 1) way = 0; this.spin.set(0, 0, 0); el.style.cursor = "grabbing"; take(); });
+    el.addEventListener("pointermove", (e) => {
+      const p = P.get(e.pointerId), h = this.hold; if (!p || !h) return; way += Math.hypot(e.clientX - p[0], e.clientY - p[1]); P.set(e.pointerId, [e.clientX, e.clientY]); if (way < 4) return; // a tap is no drag
+      if (!this.free) { this.grip(); h.g = this.touch(h.x, h.y); } this.moved(); this.stir = this.t; [h.x, h.y] = mid(); if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap && d > 8) this.zoom(gap / d); gap = d; }
+    });
+    const up = (e: PointerEvent) => { if (!P.delete(e.pointerId)) return; if (P.size) { take(); return; } this.hold = null; el.style.cursor = "grab"; if (this.t - this.stir > 0.09 || this.calm.matches) this.spin.set(0, 0, 0); this.stir = this.t; if (this.late) { this.late = false; this.recenter(); } }; el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("lostpointercapture", up);
+    // the wheel (or two fingers on a touchpad) zooms toward the pointer
+    el.addEventListener("wheel", (e) => { e.preventDefault(); const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1); this.grip(); this.spin.set(0, 0, 0); this.zoom(Math.exp(Math.max(-90, Math.min(90, px)) * (e.ctrlKey ? 0.01 : 0.0022))); if (!P.size) { const h = this.hold; if (!h || Math.hypot(h.x - e.clientX, h.y - e.clientY) > 3) this.hold = { g: this.touch(e.clientX, e.clientY), x: e.clientX, y: e.clientY, till: 0 }; this.hold!.till = this.t + 0.5; } this.stir = this.t; this.moved(); }, { passive: false });
   }
-  private zoom(k: number) { const v = this.to.view; this.look.zoom = Math.max(2.2 / v, Math.min(20 / v, this.look.zoom * k)); }
-  recenter() { this.resetting = true; }
+  private late = false;
+  private grip() { if (this.free) return; this.free = true; this.resetting = false; this.look.zoom = this.now.view / this.to.view; }
+  /** The point of the globe under a place on the screen, as a direction. Beside the globe it is the nearest point of its edge. */
+  private touch(x: number, y: number) { const c = this.camera, o = c.position, d = new THREE.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(c).sub(o).normalize(), b = o.dot(d), q = b * b - o.lengthSq() + R * R; return o.clone().addScaledVector(d, q > 0 ? -b - Math.sqrt(q) : -b).normalize(); }
+  /** Turns the view so that the point that is held lies under the pointer again */
+  private follow(dt: number) {
+    const h = this.hold, q = new THREE.Quaternion(), ax = new THREE.Vector3(); if (h && this.t > h.till) this.hold = null;
+    if (this.hold) {
+      const p = this.touch(h!.x, h!.y); let a = p.angleTo(h!.g); ax.crossVectors(p, h!.g); if (ax.lengthSq() > 1e-14) { ax.normalize(); // close to the edge a pixel is a very long way: there the globe turns at a speed that can be followed
+        const most = 2.6 * dt; if (a > most) { a = most; } q.setFromAxisAngle(ax, a); this.u.applyQuaternion(q).normalize(); this.f.applyQuaternion(q); if (a >= most) h!.g.copy(p.applyQuaternion(q)); } else a = 0;
+      if (h!.till === Infinity) this.spin.lerp(ax.multiplyScalar(a / Math.max(0.004, dt)), 1 - Math.exp(-dt * 22));
+    } else if (this.spin.lengthSq() > 0.0004) { const v = Math.min(3, this.spin.length()); q.setFromAxisAngle(ax.copy(this.spin).normalize(), v * dt); this.u.applyQuaternion(q).normalize(); this.f.applyQuaternion(q); this.spin.multiplyScalar(Math.exp(-3.4 * dt)); this.stir = this.t; } else this.spin.set(0, 0, 0);
+    flat(this.f, this.u);
+  }
+  private zoom(k: number) { const v = this.to.view, near = this.to.sink > 0.6 ? ((R + 6) * this.pr) / this.focal : 2.2; this.look.zoom = Math.max(near / v, Math.min(Math.max(20, v) / v, this.look.zoom * k)); }
+  /** back to where the game is; while a finger is down it waits for the finger */
+  recenter() { if (this.fingers.size && this.free) { this.late = true; return; } this.free = false; this.hold = null; this.spin.set(0, 0, 0); this.age = 0; this.resetting = true; }
   /** Move the camera. A function as target is followed. ahead = a point the camera looks toward; left out, it keeps its direction. */
   shot(target: Target, s: Shot, ahead?: THREE.Vector3 | null) { const to = full(s), a = ahead ? ahead.clone() : null; this.drift = 0; if (this.mapMode) { this.saved = { target, to, ahead: a }; return; } this.target = target; this.to = to; this.ahead = a; this.age = 0; this.recenter(); }
   /** The whole globe, north up; closing it returns to where the game is */
@@ -62,7 +85,7 @@ export class Stage {
   tween(sec: number, f: (t: number) => void) { return new Promise<void>((ok) => { let t = 0; const off = this.every((dt) => { t = Math.min(1, t + (dt * this.speed) / sec); f(t); if (t >= 1) { off(); ok(); } }); }); }
   wait(sec: number) { return this.tween(sec, () => {}); }
   /** jump to the target without a camera move */
-  cut() { this.day.set(0, 0, 0); this.first = true; }
+  cut() { this.day.set(0, 0, 0); this.first = true; this.fingers.clear(); this.late = false; this.recenter(); }
   private frame(ms: number) {
     const raw = (ms - this.last) / 1000 || 0.016, dt = Math.min(this.maxStep, raw); this.last = ms; this.t += dt;
     // slow device: lower the resolution step by step, never the frame rate
@@ -76,16 +99,19 @@ export class Stage {
   hidden: () => boolean = () => false;
   /** pixels per unit at distance 1 */
   get focal() { return innerHeight / 2 / Math.tan((this.camera.fov * Math.PI) / 360); }
-  private turn = 0;
   private place(dt: number) {
     const b = this.box, n = this.now, l = this.look, fast = Math.sqrt(this.speed), e0 = glide(this.age / 2.1), e1 = glide((this.age += dt * fast) / 2.1), k = this.first ? 1 : Math.max(1 - Math.exp(-2.6 * fast * dt), e0 < 0.995 ? (e1 - e0) / (1 - e0) : 0), k2 = this.first ? 1 : 1 - Math.exp(-6 * dt); this.first = false; const u = this.u, f = this.f;
     if (this.drift) { const a = (this.t - this.since) * this.drift - 0.75, y = 0.34 + Math.sin(a * 0.8) * 0.16; this.target = new THREE.Vector3(Math.cos(a) * Math.cos(y), Math.sin(y), Math.sin(a) * Math.cos(y)).multiplyScalar(R); }
-    if (this.resetting) { l.x -= l.x * k; l.y -= l.y * k; l.zoom += (1 - l.zoom) * k; if (Math.abs(l.x) + Math.abs(l.y) + Math.abs(l.zoom - 1) < 0.004) this.resetting = false; }
-    const goal = (typeof this.target === "function" ? this.target() : this.target).clone(), h = goal.length() - R; goal.normalize(); const right = new THREE.Vector3().crossVectors(f, u).normalize(); if (l.x || l.y) goal.applyAxisAngle(u, 0).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(right, -l.y)).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(f, l.x)).normalize();
+    if (this.resetting) { l.zoom += (1 - l.zoom) * k; if (Math.abs(l.zoom - 1) < 0.004) { l.zoom = 1; this.resetting = false; } }
+    if (this.free && this.drift && !this.fingers.size && this.t - this.stir > 3.5) this.recenter(); // behind the title the flight goes on after a while
+    const mine = this.free; if (mine) { this.follow(dt); if (this.mapMode && !this.hold) { const g = flat(new THREE.Vector3(0, 1, 0), u), a = Math.atan2(new THREE.Vector3().crossVectors(f, g).dot(u), f.dot(g)); f.applyAxisAngle(u, a * (1 - Math.exp(-4 * dt))); } }
+    else {
+    const goal = (typeof this.target === "function" ? this.target() : this.target).clone(), h = goal.length() - R; goal.normalize(); const right = new THREE.Vector3().crossVectors(f, u).normalize(); this.high += (Math.max(0, Math.min(3, h)) - this.high) * k;
     // the direction travels along with the point, then turns toward the way ahead
     if (u.dot(goal) < -0.999) goal.applyAxisAngle(right, 0.05); if (k >= 1) u.copy(goal); else { const w = u.angleTo(goal); if (w > 1e-6) { const ax = new THREE.Vector3().crossVectors(u, goal).normalize(); u.applyAxisAngle(ax, w * k).normalize(); f.applyAxisAngle(ax, w * k); } } flat(f, u);
-    if (this.ahead) { const g = this.ahead.clone().normalize(); if (Math.abs(g.dot(u)) < 0.9995) { flat(g, u); const a = Math.atan2(new THREE.Vector3().crossVectors(f, g).dot(u), f.dot(g)) * k; f.applyAxisAngle(u, a); this.turn += a; } }
-    this.high += (Math.max(0, Math.min(3, h)) - this.high) * k; n.view = Math.exp(Math.log(n.view) + (Math.log(this.to.view * l.zoom) - Math.log(n.view)) * k); n.pitch += (this.to.pitch - n.pitch) * k; n.sink += (this.to.sink - n.sink) * k;
+    if (this.ahead) { const g = this.ahead.clone().normalize(); if (Math.abs(g.dot(u)) < 0.9995) { flat(g, u); const a = Math.atan2(new THREE.Vector3().crossVectors(f, g).dot(u), f.dot(g)) * k; f.applyAxisAngle(u, a); } }
+    }
+    n.view = Math.exp(Math.log(n.view) + (Math.log(this.to.view * l.zoom) - Math.log(n.view)) * (mine ? 1 - Math.exp(-14 * dt) : k)); n.pitch += (this.to.pitch - n.pitch) * k; n.sink += (this.to.sink - n.sink) * k;
     this.cx += ((b.l + b.r) / 2 - this.cx) * k2; this.cy += ((b.t + b.b) / 2 - this.cy) * k2; this.pr += (Math.max(70, Math.min(b.r - b.l, (b.b - b.t) * 1.15) / 2) - this.pr) * k2;
     const d = (n.view * this.focal) / this.pr, W = innerWidth, H = innerHeight, c = this.camera; this.focus.copy(u).multiplyScalar((R + this.high + 0.35) * (1 - n.sink)); c.position.copy(this.focus).addScaledVector(u, Math.sin(n.pitch) * d).addScaledVector(f, -Math.cos(n.pitch) * d); const low = R + 0.9, len = c.position.length(); if (len < low) c.position.multiplyScalar(low / len); c.up.copy(n.pitch > 1.2 ? f : u); c.near = Math.max(0.2, d * 0.06); c.far = 500; c.lookAt(this.focus); c.setViewOffset(W, H, W / 2 - this.cx, H / 2 - this.cy, W, H); c.updateMatrixWorld(); this.fog.density = 0.1 / d;
     const x = new THREE.Vector3().crossVectors(u, f); { const q = (this.sky.material as THREE.ShaderMaterial).uniforms, v = u.clone().sub(this.was); this.was.copy(u); q.shift.value.x += Math.max(-0.2, Math.min(0.2, v.dot(x))); q.shift.value.y = Math.max(-0.12, Math.min(0.12, q.shift.value.y * 0.985 - v.dot(f) * 0.35)); q.time.value = this.t; q.aspect.value = W / H; }

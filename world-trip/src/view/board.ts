@@ -2,12 +2,9 @@ import * as THREE from "three";
 import { AIRPORTS, BOARD, NEXT, PATHS, placeId, SEAPORTS } from "../core/board.ts";
 import type { Mode } from "../core/types.ts";
 import { PLACES } from "../core/world.ts";
-import { localLook } from "../avatar.ts";
-import { localIn } from "../core/locals.ts";
 import { REGION_OF } from "../core/regions.ts";
 import { t as say } from "../i18n.ts";
 import { arc, bearing, beside, course, dots, flat, put, R, radius, slerp, SPOT, through, TOP, UP, upright, way, type Way } from "./globe.ts";
-import { BODY } from "./figure.ts";
 import { flagOf, hasFlag } from "./flags.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { PAINT } from "./kit.ts";
@@ -18,7 +15,6 @@ import { drawStep, FONT, GLYPH, KIND, MODE } from "./look.ts";
 import type { Stage } from "./stage.ts";
 import { geo, house, landmark } from "./models.ts";
 import { villager } from "./towns.ts";
-import { makeTraveler, statue } from "./travelers.ts";
 import { vehicle } from "./vehicles.ts";
 
 /* ---- where the landmark and the houses of every place stand: on the side with the most room between the roads ---- */
@@ -47,7 +43,7 @@ function sprite(p: { t: THREE.Texture; r: number }) { const s = new THREE.Sprite
 export class BoardView {
   group = new THREE.Group(); private stage: Stage; private t = 0; private marks: THREE.Mesh[] = [];
   private signs: { id: number; s: THREE.Sprite; at: THREE.Vector3; town: THREE.Object3D }[] = []; private hots = new Map<string, { g: THREE.Group; s: THREE.Sprite; k: number; on: boolean }>(); private beam = { value: 0 };
-  private rings: THREE.InstancedMesh; private traffic: { o: THREE.Object3D; w: Way; sec: number; off: number; big: number }[] = []; private folk: { m: THREE.Mesh; id: number; a: number; d: number; at: THREE.Vector3 }[] = []; private crowd: { m: THREE.InstancedMesh; list: { up: THREE.Vector3; a: number; d: number; s: number }[] }[] = [];
+  private rings: THREE.InstancedMesh; private traffic: { o: THREE.Object3D; w: Way; sec: number; off: number; big: number }[] = []; private crowd: { m: THREE.InstancedMesh; list: { up: THREE.Vector3; a: number; d: number; s: number }[] }[] = [];
   constructor(stage: Stage) {
     this.stage = stage; this.tiles(); this.routes(); this.places(); this.people(); this.moving();
     this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.1, 6, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }), 64); this.rings.count = 0; this.rings.frustumCulled = false; this.group.add(this.rings);
@@ -80,13 +76,12 @@ export class BoardView {
       if (p.kind === "country") { const g = new THREE.Group(), ring = new THREE.Mesh(new THREE.TorusGeometry(1.13, 0.12, 8, 36).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#D9372B", toneMapped: false })), pin = new THREE.Mesh(geo("x_pin"), PAINT); pin.scale.setScalar(1.75); pin.position.set(1.0, -0.1, -0.35); pin.rotation.set(-0.06, 0.4, -0.13); pin.frustumCulled = false; pin.castShadow = true; g.add(ring, pin, this.pillar()); put(g, UP[id], L.a, TOP); g.visible = false; const hs = sprite(pill(say("HOT SPOT"), "#e25346", "#ffffff", "hot")); hs.visible = false; hs.renderOrder = 11; this.group.add(g, hs); this.hots.set(p.key, { g, s: hs, k: 0, on: false }); }
     }
   }
-  /** The locals beside the disc, and people who stroll near the houses */
+  /** People who stroll near the houses */
   private people() {
-    const stone = new Map<string, THREE.BufferGeometry>(); for (const p of PLACES) { const id = placeId(p.key), L = LAYOUT[id], rg = REGION_OF[id]; let q = stone.get(rg); if (!q) stone.set(rg, (q = statue(makeTraveler(0, localLook(localIn(rg)))).geometry)); const side = [0.62, -0.62, 0.85, -0.85].find((s) => L.ways.every((w) => gapTo(w, L.a + s) * 1.5 > 0.45)) ?? 0.62, at = beside(UP[id], L.a + side, 1.5), m = new THREE.Mesh(q, BODY); m.frustumCulled = false; m.scale.setScalar(1.3); this.stage.land.shade.add(at, 0.42); this.group.add(m); this.folk.push({ m, id, a: bearing(at, UP[id]), d: 0, at }); }
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), rnd = seeded(3); for (let i = 0; i < 3; i++) { const list: { up: THREE.Vector3; a: number; d: number; s: number }[] = []; PLACES.forEach((_, id) => { if ((id + i) % 3 || CROWD[id] > 1) return; const L = LAYOUT[id]; for (let n = 0; n < 12; n++) { const a = L.a + (rnd() - 0.5) * 2.6, d = 1.5 + rnd() * 1.6, u = beside(UP[id], a, d); if (landAt(u) < 0.62 || u.angleTo(L.at) * R < 1.3 || UP.some((q, j) => q.angleTo(u) * R < radius(j) + 0.25)) continue; list.push({ up: u, a: rnd() * 6.3, d: 0.35 + rnd() * 0.3, s: rnd() * 10 }); break; } }); const m = new THREE.InstancedMesh(villager(i), mat, Math.max(1, list.length)); m.frustumCulled = false; this.group.add(m); this.crowd.push({ m, list }); }
   }
   private live() {
-    const T = this.t, st = this.stage, o = new THREE.Object3D(), near = st.dist < 34; for (const f of this.folk) { f.m.visible = near && st.sees(SPOT[f.id], 2); if (f.m.visible) { put(f.m, f.at, f.a + Math.sin(T * 0.5 + f.id) * 0.25, 0.02 + Math.abs(Math.sin(T * 1.6 + f.id)) * 0.03); } }
+    const T = this.t, st = this.stage, o = new THREE.Object3D(), near = st.dist < 34;
     for (const c of this.crowd) { let n = 0; if (near) for (const w of c.list) { if (!st.sees(w.up.clone().multiplyScalar(R), 1)) continue; const q = (T * 0.05 + w.s) % 1, go = q < 0.3 || (q > 0.5 && q < 0.8), u = q < 0.3 ? q / 0.3 : q < 0.5 ? 1 : q < 0.8 ? 1 - (q - 0.5) / 0.3 : 0; put(o, beside(w.up, w.a, w.d * u), w.a + (q >= 0.5 ? Math.PI : 0) + (go ? 0 : Math.sin(T * 0.4 + w.s) * 0.5), go ? Math.abs(Math.sin(T * 7 + w.s)) * 0.045 : 0); o.scale.setScalar(1.08); o.updateMatrix(); c.m.setMatrixAt(n++, o.matrix); } c.m.count = n; c.m.visible = n > 0; c.m.instanceMatrix.needsUpdate = true; }
   }
   /** Ships and planes that belong to the scenery */

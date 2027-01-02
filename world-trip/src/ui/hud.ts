@@ -12,7 +12,7 @@ import { flatMap } from "../view/land.ts";
 import { BRANCH, KIND, type Glyph } from "../view/look.ts";
 import { CHARA } from "../view/travelers.ts";
 import { sfx, soundOn, toggle } from "../audio.ts";
-import type { Look } from "../avatar.ts";
+import type { Look } from "../characters.ts";
 import { CARD_ICON, cardBack, cardFace, cardName, cardPic, cardStyle } from "./cards.ts";
 import { h, ic, icon, type Child } from "./dom.ts";
 import { chip, help } from "./guide.ts";

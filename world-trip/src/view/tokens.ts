@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Mode } from "../core/types.ts";
 import { sfx } from "../audio.ts";
-import type { Look } from "../avatar.ts";
+import type { Look } from "../characters.ts";
 import { drive, rideWay } from "./board.ts";
 import { between, dots, flat, northAt, radius, SPOT, UP, upright } from "./globe.ts";
 import { ease, SHOT, type Stage } from "./stage.ts";

@@ -5,6 +5,7 @@ import { FACTS } from "../src/core/daily.ts";
 import { SURPRISES } from "../src/core/surprise.ts";
 import { VEHICLE } from "../src/core/vehicles.ts";
 import { AREAS, REGIONS } from "../src/core/regions.ts";
+import { CHARACTERS, GROUPS } from "../src/characters.ts";
 import { JOBS } from "../src/core/jobs.ts";
 import { PLACES, SOUVENIRS, THEMES } from "../src/core/world.ts";
 import { firstLang, t, useLang } from "../src/i18n.ts";
@@ -15,6 +16,7 @@ for (const p of PLACES) { add(p.name); } for (const f of Object.values(FACTS)) a
 const files = ["src/ui", "src"].flatMap((d) => readdirSync(d).filter((f) => f.endsWith(".ts") && f !== "ja.ts").map((f) => `${d}/${f}`)).concat("src/view/look.ts", "src/view/travelers.ts"), STR = '"((?:[^"\\\\]|\\\\.)*)"';
 for (const f of files) { const c = readFileSync(f, "utf8"); for (const m of c.matchAll(new RegExp(`(?<![\\w.])(?:t|say|who)\\(\\s*${STR}`, "g"))) add(unq(m[1])); for (const m of c.matchAll(new RegExp(`(?<![\\w.])t\\([^",]*\\? ${STR} : ${STR}`, "g"))) { add(unq(m[1])); add(unq(m[2])); }
   for (const m of c.matchAll(new RegExp(`(?:busy\\([^"]*, |this\\.tool\\([^"]*(?:"[a-z]+")?\\), |link\\((?:"[a-z]+", )?|label: |name: )${STR}`, "g"))) add(unq(m[1])); for (const m of c.matchAll(/const (?:SOURCE)[^=]*= \{([^}]*(?:\{n\}[^}]*)*)\}/g)) for (const x of m[1].matchAll(new RegExp(`: ${STR}`, "g"))) add(unq(x[1])); }
+for (const c of [...CHARACTERS, ...GROUPS]) add(c.name);
 for (const x of ["Basics", "Spaces", "Cards", "Choosing a road", "Choosing a card", "Deciding", "Start a new trip", "Start the trip"]) add(x);
 
 test("every text has a Japanese version with the same blanks", () => {

@@ -4,14 +4,14 @@ import { CHARA } from "../view/travelers.ts";
 import { sfx, soundOn, toggle, unlock } from "../audio.ts";
 import { lang, t, type Lang } from "../i18n.ts";
 import { daily, profile, saved, trip } from "../store.ts";
-import { PRESETS, type Look } from "../avatar.ts";
+import { character, PRESETS, type Look } from "../characters.ts";
 import type { Booth } from "../view/booth.ts";
-import { avatarSheet, type Shoot } from "./avatar.ts";
+import { characterSheet, type Shoot } from "./character.ts";
 import { h, ic, icon } from "./dom.ts";
 import { help, tutorial } from "./guide.ts";
 import { miniList } from "./minigame.ts";
 import { btn } from "./modal.ts";
-import { placeName, worn } from "./names.ts";
+import { cpuLook, placeName, worn } from "./names.ts";
 import { pict } from "./pict.ts";
 import { prop } from "./prop.ts";
 import { dailySheet } from "./panels.ts";
@@ -25,17 +25,19 @@ const sound = () => { const b = btn("mute", () => { toggle(); draw(); }, []), dr
 export function titleScreen(root: HTMLElement, desk: Desk) {
   const { faces, sight, portrait } = desk, faceOf = (i: number, c: number) => { const l = worn(i); return l ? portrait(l) : faces[c]; }, order = () => [0, 1, 2, 3].map((i) => (pick.me + i) % 4).slice(0, pick.people + pick.cpus);
   const group = <T,>(name: string, opts: [T, (Node | string)[], string?, boolean?][], get: () => T, set: (v: T) => void, cls = "") => { const g = h("div", { class: "opts " + cls, role: "group", "aria-label": name }), all = opts.map(([v, kids, c, off]) => { const b = h("button", { type: "button", style: c ? `--c:${c}` : undefined, disabled: off, onclick: () => { unlock(); sfx.tap(); set(v); draw(); } }, ...kids); return [v, b] as const; }), draw = () => all.forEach(([v, b]) => b.setAttribute("aria-pressed", String(get() === v))); g.append(...all.map(([, b]) => b)); draw(); return g; };
-  const whole = (l: Look | undefined, c: number) => { const k = JSON.stringify(l ?? c); let v = bodies.get(k); if (!v) bodies.set(k, (v = desk.shoot(l ?? PRESETS[c], "body", 0.12, 300))); return v; };
-  const start = () => { desk.start(order().map((c, i) => ({ chara: c, kind: i < pick.people ? "human" : "cpu", name: i < pick.people ? profile(i).name.trim() : "", you: i === 0 && pick.people === 1 ? true : undefined }))); };
+  const whole = (l: Look | undefined, c: number) => { const k = l ?? PRESETS[c]; let v = bodies.get(k); if (!v) bodies.set(k, (v = desk.shoot(l ?? PRESETS[c], "body", 0.12, 300))); return v; };
+  /** People without a name of their own go by their character; two of the same are told apart by their number */
+  const called = (i: number, c: number) => { const own = profile(i).name.trim(); if (own || pick.people === 1) return own; const all = order().slice(0, pick.people).map((x, j) => worn(j) ?? PRESETS[x]), me = worn(i) ?? PRESETS[c]; return all.filter((x) => x === me).length > 1 ? `P${i + 1}` : t(character(me).name); };
+  const start = () => { desk.start(order().map((c, i) => ({ chara: c, kind: i < pick.people ? "human" : "cpu", name: i < pick.people ? called(i, c) : "", you: i === 0 && pick.people === 1 ? true : undefined }))); };
   const go = () => { unlock(); if (saved.seen("tutorial")) start(); else tutorial(root, start); };
   // the four travelers stand side by side in front of the globe: a tap makes one of them the first player. Under each one: who plays it (P1, P2 … or the robot) and the pen for face and name.
   const people = h("div", { class: "people crew", role: "group", "aria-label": t("Traveler") }), sum = h("p", { class: "sr sum", role: "status" }), cpuBox = h("div", {}), lines = () => {
     const [lo, hi] = cpuRange(pick.people); pick.cpus = Math.max(lo, Math.min(hi, pick.cpus)); cpuBox.replaceChildren(group(t("Computer travelers"), [0, 1, 2].map((n) => [n, [String(n)], undefined, n < lo || n > hi] as [number, string[], undefined, boolean]), () => pick.cpus, (v) => { pick.cpus = v; lines(); }));
     sum.replaceChildren(pick.people === 1 ? t("1 person plays against 1 computer traveler.") : pick.cpus ? t("{a} people + {b} computer = {n} travelers", { a: pick.people, b: pick.cpus, n: pick.people + pick.cpus }) : hi ? t("{a} people. Computer travelers are optional.", { a: pick.people }) : t("4 people. That is a full group."));
-    const who = order(); desk.dress(who, who.map((_, i) => (i < pick.people ? worn(i) : undefined))); people.replaceChildren(...CHARA.map((ch, c) => {
-      const i = who.indexOf(c), me = i >= 0 && i < pick.people, look = me ? worn(i) : undefined, name = me ? profile(i).name.trim() || (pick.people === 1 ? t("You") : t(ch.name)) : t(ch.name), edit = () => avatarSheet(root, i, c, desk.shoot, desk.booth, lines);
+    const who = order(); desk.dress(who, who.map((c, i) => (i < pick.people ? worn(i) : cpuLook(i, c)))); people.replaceChildren(...CHARA.map((ch, c) => {
+      const i = who.indexOf(c), me = i >= 0 && i < pick.people, look = me ? worn(i) : i < 0 ? undefined : cpuLook(i, c), name = me ? called(i, c) || t("You") : t(character(look ?? PRESETS[c]).name), edit = () => characterSheet(root, i, c, desk.shoot, desk.booth, lines);
       return h("div", { class: `person ${i < 0 ? "away" : me ? "mine" : "cpu"}`, style: `--c:${ch.color}` }, h("button", { type: "button", class: "figure", "aria-label": `${name}${me ? `, P${i + 1}` : i < 0 ? "" : ", CPU"}`, "aria-pressed": String(c === pick.me), onclick: () => { unlock(); sfx.tap(); if (c === pick.me) edit(); else { pick.me = c; lines(); } } }, h("img", { src: whole(look, c), alt: "" })),
-        me ? btn("tag edit", edit, [h("b", {}, `P${i + 1}`), ic("pen")], { "aria-label": `${t("Avatar of player {n}", { n: i + 1 })}. ${t("Name of player {n}", { n: i + 1 })}` }) : h("span", { class: "tag" }, i < 0 ? "" : ic("robot"))); })); };
+        me ? btn("tag edit", edit, [h("b", {}, `P${i + 1}`), ic("pen")], { "aria-label": `${t("Character of player {n}", { n: i + 1 })}. ${t("Name of player {n}", { n: i + 1 })}` }) : h("span", { class: "tag" }, i < 0 ? "" : ic("robot"))); })); };
   lines(); const on = trip.load(), d = daily(), link = (id: string, name: string, g: string, f: () => void, n = "") => btn("cell", f, [prop(g), h("span", {}, t(name) + n)], { "data-link": id });
   root.replaceChildren(h("main", { class: "title" }, h("h1", { "aria-label": "Hot Spot Hunt. " + t("Flip a card, travel the world, collect photos!") }, ...["HOT SPOT", "HUNT"].map((w) => h("span", { class: "w", "data-w": w, "aria-hidden": "true" }, w)), h("span", { class: "loop" }, pict(t("Flip a card, travel the world, collect photos!"), "#g:card", ">", "#globe", ">", "#camera", ">", "#trophy"))),
     h("div", { class: "corner" }, langToggle(desk.setLang), sound()),

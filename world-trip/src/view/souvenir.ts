@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Look } from "../avatar.ts";
+import type { Look } from "../characters.ts";
 import { PLACES, photoOf } from "../core/world.ts";
 import { Kit } from "./kit.ts";
 import { landmark } from "./models.ts";
